@@ -17,23 +17,23 @@ Os endpoints implementados pelo `AuthController` estão sob `/api/v1/auth`.
 
 1. A API valida email e senha e solicita a autenticação ao `AuthenticationManager`.
 2. Se as credenciais forem válidas, `JwtTokenProvider` emite um JWT assinado com HS256 e `RefreshTokenService` cria um refresh token opaco.
-3. A resposta retorna `accessToken`, `refreshToken`, `tokenType` e `expiresIn`; o servidor também define o refresh token no cookie `refresh_token`, com `HttpOnly`, `Secure` e `SameSite=Strict`.
+3. A resposta retorna `accessToken`, `tokenType` e `expiresIn`. O refresh token é enviado somente no cookie `refresh_token`, com `HttpOnly`, `Secure`, `SameSite=Strict` e `Path=/api/v1/auth`.
 4. A validade do access token é configurável por `JWT_EXPIRATION_SECONDS` (padrão: 15 minutos); a do refresh token é configurável por `JWT_REFRESH_EXPIRATION_SECONDS` (padrão: 30 dias).
 
 ## Renovação
 
-`GET /api/v1/auth/refresh`
+`POST /api/v1/auth/refresh`
 
-1. O navegador envia automaticamente o cookie `refresh_token`.
+1. O navegador envia automaticamente o cookie `refresh_token` (o cliente deve habilitar o envio de credenciais).
 2. A API compara o hash SHA-256 com os registros persistidos.
-3. Se válido, revoga o token apresentado, emite um novo refresh token e access token e atualiza o cookie. A expiração absoluta da sessão não é estendida.
-4. Um refresh token revogado ou expirado não pode ser renovado. A reutilização de um token revogado revoga a família da sessão.
+3. Se válido, revoga o token apresentado, emite um novo refresh token e access token e atualiza o cookie. O `Max-Age` usa o tempo restante até a expiração absoluta da família, sem reiniciar os 30 dias.
+4. Um refresh token ausente, revogado ou expirado resulta em `401`; a API limpa o cookie. A reutilização de um token revogado revoga a família da sessão.
 
 ## Logout
 
-`GET /api/v1/auth/logout`
+`POST /api/v1/auth/logout`
 
-O navegador envia o cookie `refresh_token`. A API revoga todos os refresh tokens ativos dessa família e limpa o cookie. Access tokens já emitidos continuam válidos até expirarem.
+O navegador envia o cookie `refresh_token`. A API revoga todos os refresh tokens ativos dessa família e limpa o cookie usando o mesmo `Path` e atributos. Se não houver cookie, a API ainda limpa o cookie e responde sem conteúdo. Access tokens já emitidos continuam válidos até expirarem.
 
 ## Acesso autenticado
 

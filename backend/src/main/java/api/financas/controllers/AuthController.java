@@ -23,6 +23,9 @@ import java.util.Map;
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 public class AuthController {
+  private static final String REFRESH_COOKIE_NAME = "refresh_token";
+  private static final String AUTH_COOKIE_PATH = "/api/v1/auth";
+
   private final RegistrationUseCase registrationUseCase;
   private final AuthenticationManager authenticationManager;
   private final JwtTokenProvider jwtTokenProvider;
@@ -57,51 +60,39 @@ public class AuthController {
 
     var tokens = refreshTokenService.issue(user);
 
-    var cookie = ResponseCookie.from("refresh_token", tokens.refreshToken())
-        .path("/api/v1/auth/refresh")
-        .httpOnly(true)
-        .secure(true)
-        .maxAge(refreshTokenService.getRefreshExpirationSeconds())
-        .sameSite("strict")
-        .build();
-
     return ResponseEntity.ok()
-        .header(HttpHeaders.SET_COOKIE, cookie.toString())
+        .header(HttpHeaders.SET_COOKIE, refreshCookie(tokens))
         .body(tokenResponse(tokens));
   }
 
-  @GetMapping("/refresh")
-  public ResponseEntity<?> refresh(@CookieValue(name = "refresh_token") String refreshToken) {
+  @PostMapping("/refresh")
+  public ResponseEntity<?> refresh(
+      @CookieValue(name = REFRESH_COOKIE_NAME, required = false) String refreshToken
+  ) {
+    if (refreshToken == null || refreshToken.isBlank()) {
+      return unauthorizedAndClearCookie();
+    }
 
     var tokenAndRefresh = refreshTokenService.rotate(refreshToken);
 
     if (tokenAndRefresh.isEmpty()) {
-      return ResponseEntity
-          .status(HttpStatus.UNAUTHORIZED)
-          .body(Map.of("message", "Refresh token invalido ou expirado"));
+      return unauthorizedAndClearCookie();
     }
 
-    var cookie = ResponseCookie.from("refresh_token", tokenAndRefresh.get().refreshToken())
-        .path("/api/v1/auth/refresh")
-        .httpOnly(true)
-        .secure(true)
-        .maxAge(refreshTokenService.getRefreshExpirationSeconds())
-        .sameSite("strict")
-        .build();
-
     return ResponseEntity.ok()
-        .header(HttpHeaders.SET_COOKIE, cookie.toString())
+        .header(HttpHeaders.SET_COOKIE, refreshCookie(tokenAndRefresh.get()))
         .body(tokenResponse(tokenAndRefresh.get()));
   }
 
-  @GetMapping("/logout")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  public ResponseEntity<Void> logout(@CookieValue(name = "refresh_token",  required = false) String refreshToken) {
+  @PostMapping("/logout")
+  public ResponseEntity<Void> logout(
+      @CookieValue(name = REFRESH_COOKIE_NAME, required = false) String refreshToken
+  ) {
 
     refreshTokenService.revoke(refreshToken);
 
-    var cookie = ResponseCookie.from("refresh_token", "")
-        .path("/api/v1/auth/refresh")
+    var cookie = ResponseCookie.from(REFRESH_COOKIE_NAME, "")
+        .path(AUTH_COOKIE_PATH)
         .httpOnly(true)
         .secure(true)
         .maxAge(0)
@@ -116,9 +107,33 @@ public class AuthController {
   private AuthTokenResponse tokenResponse(RefreshTokenService.TokenPair tokens) {
     return new AuthTokenResponse(
         tokens.accessToken(),
-        tokens.refreshToken(),
         "Bearer",
         jwtTokenProvider.getExpirationSeconds()
     );
+  }
+
+  private String refreshCookie(RefreshTokenService.TokenPair tokens) {
+    return ResponseCookie.from(REFRESH_COOKIE_NAME, tokens.refreshToken())
+        .path(AUTH_COOKIE_PATH)
+        .httpOnly(true)
+        .secure(true)
+        .maxAge(tokens.refreshExpiresInSeconds())
+        .sameSite("strict")
+        .build()
+        .toString();
+  }
+
+  private ResponseEntity<Map<String, String>> unauthorizedAndClearCookie() {
+    var clearedCookie = ResponseCookie.from(REFRESH_COOKIE_NAME, "")
+        .path(AUTH_COOKIE_PATH)
+        .httpOnly(true)
+        .secure(true)
+        .maxAge(0)
+        .sameSite("strict")
+        .build();
+
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .header(HttpHeaders.SET_COOKIE, clearedCookie.toString())
+        .body(Map.of("message", "Refresh token invalido ou expirado"));
   }
 }

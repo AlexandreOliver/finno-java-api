@@ -75,6 +75,8 @@ class RefreshTokenServiceTest {
     assertEquals(current.getFamilyId(), replacement.getFamilyId());
     assertEquals(current.getExpiresAt(), replacement.getExpiresAt());
     assertEquals(replacement.getTokenHash(), current.getReplacedByTokenHash());
+    assertTrue(result.get().refreshExpiresInSeconds() > 0);
+    assertTrue(result.get().refreshExpiresInSeconds() <= 3600);
   }
 
   @Test
@@ -88,6 +90,13 @@ class RefreshTokenServiceTest {
 
     verify(refreshTokenRepository).revokeActiveFamily(eq(revoked.getFamilyId()), any(Instant.class));
     verify(refreshTokenRepository, never()).save(any(RefreshTokenEntity.class));
+  }
+
+  @Test
+  void revokeWithoutCookieDoesNotQueryRepository() {
+    refreshTokenService.revoke(null);
+
+    verifyNoInteractions(refreshTokenRepository);
   }
 
   private static UserEntity user() {

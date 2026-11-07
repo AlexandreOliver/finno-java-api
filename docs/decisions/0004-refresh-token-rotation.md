@@ -14,9 +14,10 @@ Um refresh token mantido apenas em memória não sobrevive a reinicializações 
 - Usar refresh tokens opacos, gerados criptograficamente e transportados pelo cookie `refresh_token`, marcado como `HttpOnly`, `Secure` e `SameSite=Strict`.
 - Persistir somente o hash SHA-256 do refresh token, associado ao usuário, à expiração, ao estado de revogação e à família da sessão.
 - Definir validade absoluta de 30 dias para cada família, configurável por `JWT_REFRESH_EXPIRATION_SECONDS`. A rotação não estende esse prazo.
-- Expor `GET /api/v1/auth/refresh`, recebendo o refresh token por cookie. Cada renovação válida revoga o token apresentado e emite novos refresh e access tokens atomicamente.
+- Expor `POST /api/v1/auth/refresh`, recebendo o refresh token por cookie `HttpOnly`, `Secure`, `SameSite=Strict` e `Path=/api/v1/auth`. Cada renovação válida revoga o token apresentado e emite novos refresh e access tokens atomicamente.
 - Se um refresh token revogado for reapresentado, revogar os tokens ativos da mesma família.
-- Expor `GET /api/v1/auth/logout` para revogar a família associada ao refresh token apresentado e limpar o cookie.
+- Expor `POST /api/v1/auth/logout` para revogar a família associada ao refresh token apresentado e limpar o cookie usando o mesmo `Path` e atributos.
+- Configurar o `Max-Age` do cookie com o tempo restante da validade absoluta da família; renovar o cookie não estende a expiração da sessão.
 - A API recebe o refresh token em cookie nos endpoints de renovação e logout. Clientes web devem considerar a proteção contra CSRF conforme a política de origem e implantação; clientes mobile devem manter o token em armazenamento seguro do sistema operacional.
 
 ## Consequências

@@ -95,9 +95,9 @@ A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave d
 ### Autenticação
 
 - `POST /api/v1/auth/register` - Para criar um usuario forneça `email`, `nome` e `senha`.
-- `POST /api/v1/auth/login` - Login com `email` e `password`; retorna o access token e define o cookie de refresh token.
-- `GET /api/v1/auth/refresh` - Rotaciona o refresh token enviado por cookie e retorna novos tokens.
-- `GET /api/v1/auth/logout` - Revoga a família de refresh tokens da sessão e limpa o cookie.
+- `POST /api/v1/auth/login` - Login com `email` e `password`; retorna o access token e define o cookie `HttpOnly` de refresh token.
+- `POST /api/v1/auth/refresh` - Rotaciona o refresh token enviado por cookie e retorna um novo access token.
+- `POST /api/v1/auth/logout` - Revoga a família de refresh tokens da sessão e limpa o cookie.
 - Veja o [fluxo de autenticação](docs/flows/authentication.md) para detalhes.
 - Envie `Authorization: Bearer <accessToken>` nas demais rotas; sem token válido elas respondem `401`.
 

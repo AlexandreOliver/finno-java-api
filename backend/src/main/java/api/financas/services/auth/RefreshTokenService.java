@@ -62,7 +62,7 @@ public class RefreshTokenService {
 
     String accessToken = jwtTokenProvider.generateToken(user);
 
-    return new TokenPair(accessToken, rawRefreshToken);
+    return new TokenPair(accessToken, rawRefreshToken, refreshExpirationSeconds);
   }
 
   @Transactional
@@ -105,14 +105,20 @@ public class RefreshTokenService {
     next.setExpiresAt(current.getExpiresAt());
     refreshTokenRepository.save(next);
 
+    long remainingSeconds = Math.max(0, current.getExpiresAt().getEpochSecond() - now.getEpochSecond());
     return Optional.of(new TokenPair(
         jwtTokenProvider.generateToken(current.getUser()),
-        nextRawRefreshToken
+        nextRawRefreshToken,
+        remainingSeconds
     ));
   }
 
   @Transactional
   public void revoke(String rawRefreshToken) {
+    if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+      return;
+    }
+
     refreshTokenRepository.findByTokenHashForUpdate(hashToken(rawRefreshToken))
         .ifPresent(token -> refreshTokenRepository.revokeActiveFamily(token.getFamilyId(), Instant.now()));
   }
@@ -133,6 +139,6 @@ public class RefreshTokenService {
     }
   }
 
-  public record TokenPair(String accessToken, String refreshToken) {
+  public record TokenPair(String accessToken, String refreshToken, long refreshExpiresInSeconds) {
   }
 }

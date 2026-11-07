@@ -42,8 +42,8 @@ public class SecurityConfiguration {
             .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
             .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
-            .requestMatchers(HttpMethod.GET, "/api/v1/auth/refresh").permitAll()
-            .requestMatchers(HttpMethod.GET, "/api/v1/auth/logout").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/v1/auth/refresh").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").permitAll()
             .anyRequest().authenticated())
         .addFilterBefore(jwtRequestFilter, UsernamePasswordAuthenticationFilter.class)
         .build();
