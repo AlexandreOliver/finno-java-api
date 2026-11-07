@@ -30,5 +30,5 @@ A estrutura pode evoluir quando problemas concretos justificarem mais abstraçõ
 
 ## Referências
 
-- Estrutura atual em `src/main/java/api/financas/`
+- Estrutura atual em `backend/src/main/java/api/financas/`
 - [README: arquitetura](../../README.md#arquitetura)

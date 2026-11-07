@@ -41,12 +41,35 @@ HTTP → Controller → Service → Repository → Entity (JPA) → PostgreSQL
 - **Entities** representam o modelo de persistência JPA.
 - **DTOs** definem os contratos da API; entities não devem ser retornadas diretamente.
 
-Value objects e modelos de domínio separados são usados quando tornam uma regra mais clara ou segura, sem serem exigidos para toda funcionalidade. A estrutura atual dos pacotes está em `src/main/java/api/financas/`: `controllers`, `services`, `persistence`, `entity`, `dtos`, além de `domain` e `enums`.
+Value objects e modelos de domínio separados são usados quando tornam uma regra mais clara ou segura, sem serem exigidos para toda funcionalidade. A estrutura do backend está em `backend/src/main/java/api/financas/`: `controllers`, `services`, `persistence`, `entity`, `dtos`, além de `domain` e `enums`.
 
 Essa abordagem substitui a separação mais estrita anterior. A decisão e seus trade-offs estão registrados na [ADR 0005](docs/decisions/0005-simplified-layered-architecture.md). Outras decisões relevantes incluem:
 
 - **Migrações**: banco de dados versionado com Flyway.
 - **Autenticação**: access tokens JWT e refresh tokens rotacionados, conforme as [ADRs de autenticação](docs/decisions/README.md).
+
+## Estrutura do repositório
+
+```text
+.
+├── backend/       # API Java/Spring Boot e Maven
+├── frontend/      # Aplicação React/TypeScript e package.json
+├── docs/          # Documentação compartilhada do projeto
+└── docker-compose.yaml
+```
+
+Abra a **raiz do repositório** como projeto no IntelliJ. O Maven do backend fica em `backend/pom.xml`; o IntelliJ pode importar esse arquivo como projeto Maven sem mover a raiz do projeto. Para o frontend, use o suporte JavaScript/TypeScript do IntelliJ IDEA Ultimate e configure o Node.js do ambiente. O `frontend/package.json` disponibiliza os scripts `dev`, `typecheck`, `test` e `build`, que podem ser executados pelo painel npm ou pelo terminal integrado, com `frontend/` como diretório de trabalho.
+
+O backend e o frontend continuam sendo aplicações separadas, com dependências e comandos próprios. Não adicione `frontend/` como fonte Java nem exclua sua pasta da indexação se pretende editar o frontend no IntelliJ.
+
+### Configuração inicial no IntelliJ
+
+1. Abra a raiz do repositório (`finno-java-api`), não apenas `backend/`.
+2. Se o Maven não for importado automaticamente, adicione `backend/pom.xml` como projeto Maven.
+3. Configure um Node.js instalado no ambiente em **Settings → Languages & Frameworks → JavaScript Runtime** e habilite o gerenciador npm para `frontend/package.json`.
+4. Execute os scripts do frontend pelo painel npm; para subir a API, use a configuração Spring Boot ou o terminal com diretório de trabalho `backend/`.
+
+O suporte completo a JavaScript/TypeScript e ao painel npm requer IntelliJ IDEA Ultimate com o plugin JavaScript and TypeScript habilitado. O Community permite manter o repositório aberto e usar o terminal integrado, mas não oferece os mesmos recursos de edição e execução para o frontend.
 
 ---
 
@@ -62,7 +85,8 @@ docker compose up -d
 #    - JWT_EXPIRATION_SECONDS (opcional; padrão 900)
 #    - JWT_REFRESH_EXPIRATION_SECONDS (opcional; padrão 2592000)
 
-# 3. Rodar a aplicação
+# 3. Rodar a API (a partir de backend/)
+cd backend
 ./mvnw spring-boot:run
 ```
 
@@ -71,10 +95,10 @@ A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave d
 ### Autenticação
 
 - `POST /api/v1/auth/register` - Para criar um usuario forneça `email`, `nome` e `senha`.
-- `POST /api/v1/auth/login` - Login com `email` e `password`; retorna access token e refresh token.
-- `POST /api/v1/auth/refresh` - Rotaciona o refresh token e retorna um novo par de tokens.
-- `POST /api/v1/auth/logout` - Revoga a família de refresh tokens da sessão.
-- Para renovar tokens e consultar os corpos das requisições, veja o [fluxo de autenticação](docs/flows/authentication.md).
+- `POST /api/v1/auth/login` - Login com `email` e `password`; retorna o access token e define o cookie de refresh token.
+- `GET /api/v1/auth/refresh` - Rotaciona o refresh token enviado por cookie e retorna novos tokens.
+- `GET /api/v1/auth/logout` - Revoga a família de refresh tokens da sessão e limpa o cookie.
+- Veja o [fluxo de autenticação](docs/flows/authentication.md) para detalhes.
 - Envie `Authorization: Bearer <accessToken>` nas demais rotas; sem token válido elas respondem `401`.
 
 ---

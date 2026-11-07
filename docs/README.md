@@ -6,6 +6,7 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 
 - [Roadmap](Roadmap.md): etapas sugeridas, sem datas ou compromissos implícitos.
 - [Fluxo de autenticacao](flows/authentication.md): registro, login e uso do token.
+- [Pendencias para integracao da autenticacao no frontend](flows/authentication-frontend-follow-up.md): ajustes propostos para preparar a API; nao descreve o contrato atual.
 - [Entidade User](Entities/User.md): atributos, regras e persistência.
 - [Entidade Account](Entities/Account.md): atributos, regras e persistência.
 - [Entidade Category](Entities/Category.md): atributos e relacionamento com movimentações.

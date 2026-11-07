@@ -21,6 +21,6 @@ Representa uma conta associada a um user.
 
 ## Persistência e codigo
 
-- Tabela: `accounts`, criada em `src/main/resources/db/migration/V2__create-accounts-table.sql`.
-- Modelo de domínio: `src/main/java/api/financas/domain/entities/Account.java`.
-- Mapeamento JPA: `src/main/java/api/financas/infrastructure/persistence/entities/AccountEntity.java`.
+- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V2__create-accounts-table.sql`.
+- Modelo de domínio: `backend/src/main/java/api/financas/domain/AccountDomain.java`.
+- Entidade JPA: `backend/src/main/java/api/financas/entity/AccountEntity.java`.

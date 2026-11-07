@@ -19,7 +19,7 @@ Representa uma categoria usada para classificar movimentações financeiras. A e
 
 ## Persistência e código
 
-- Tabela: `categories`, criada em `src/main/resources/db/migration/V3__create_categories_table.sql`.
-- Modelo de domínio: `src/main/java/api/financas/domain/entities/Category.java`.
-- Entidade JPA: `src/main/java/api/financas/infrastructure/persistence/entities/CategoryEntity.java`.
-- Relacionamento com transação: `src/main/java/api/financas/infrastructure/persistence/entities/TransactionEntity.java`.
+- Tabela: `categories`, criada em `backend/src/main/resources/db/migration/V3__create_categories_table.sql`.
+- Modelo de domínio: `backend/src/main/java/api/financas/domain/CategoryDomain.java`.
+- Entidade JPA: `backend/src/main/java/api/financas/entity/CategoryEntity.java`.
+- Relacionamento com transação: `backend/src/main/java/api/financas/entity/TransactionEntity.java`.

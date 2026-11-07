@@ -22,4 +22,4 @@
 
 ## Referencias
 
-- `src/main/java/api/financas/domain/entities/Transaction.java`
+- `backend/src/main/java/api/financas/domain/TransactionDomain.java`

@@ -18,4 +18,4 @@ Os valores armazenados em `Money` terão apenas 2 casas decimais.
 
 ## Referencias
 
-- `src/main/java/api/financas/domain/valueobject/Money.java`
+- `backend/src/main/java/api/financas/domain/valueobject/Money.java`

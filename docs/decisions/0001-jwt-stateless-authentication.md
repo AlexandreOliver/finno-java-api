@@ -19,6 +19,6 @@ Usar Spring Security com autenticação stateless e tokens JWT assinados com HS2
 
 ## Referencias
 
-- `src/main/java/api/financas/infrastructure/security/SecurityConfiguration.java`
-- `src/main/java/api/financas/infrastructure/security/JwtTokenProvider.java`
-- `src/main/java/api/financas/infrastructure/security/JWTRequestFilter.java`
+- `backend/src/main/java/api/financas/config/SecurityConfiguration.java`
+- `backend/src/main/java/api/financas/services/auth/JwtTokenProvider.java`
+- `backend/src/main/java/api/financas/config/JWTRequestFilter.java`

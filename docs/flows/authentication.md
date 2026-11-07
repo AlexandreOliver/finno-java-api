@@ -17,23 +17,23 @@ Os endpoints implementados pelo `AuthController` estão sob `/api/v1/auth`.
 
 1. A API valida email e senha e solicita a autenticação ao `AuthenticationManager`.
 2. Se as credenciais forem válidas, `JwtTokenProvider` emite um JWT assinado com HS256 e `RefreshTokenService` cria um refresh token opaco.
-3. A resposta retorna `accessToken`, `refreshToken`, `tokenType` e `expiresIn`.
+3. A resposta retorna `accessToken`, `refreshToken`, `tokenType` e `expiresIn`; o servidor também define o refresh token no cookie `refresh_token`, com `HttpOnly`, `Secure` e `SameSite=Strict`.
 4. A validade do access token é configurável por `JWT_EXPIRATION_SECONDS` (padrão: 15 minutos); a do refresh token é configurável por `JWT_REFRESH_EXPIRATION_SECONDS` (padrão: 30 dias).
 
 ## Renovação
 
-`POST /api/v1/auth/refresh`
+`GET /api/v1/auth/refresh`
 
-1. O cliente envia o refresh token atual no corpo JSON como `refreshToken`.
+1. O navegador envia automaticamente o cookie `refresh_token`.
 2. A API compara o hash SHA-256 com os registros persistidos.
-3. Se válido, revoga o token apresentado e emite um novo refresh token e access token. A expiração absoluta da sessão não é estendida.
+3. Se válido, revoga o token apresentado, emite um novo refresh token e access token e atualiza o cookie. A expiração absoluta da sessão não é estendida.
 4. Um refresh token revogado ou expirado não pode ser renovado. A reutilização de um token revogado revoga a família da sessão.
 
 ## Logout
 
-`POST /api/v1/auth/logout`
+`GET /api/v1/auth/logout`
 
-O cliente envia o refresh token da sessão no corpo JSON. A API revoga todos os refresh tokens ativos dessa família. Access tokens já emitidos continuam válidos até expirarem.
+O navegador envia o cookie `refresh_token`. A API revoga todos os refresh tokens ativos dessa família e limpa o cookie. Access tokens já emitidos continuam válidos até expirarem.
 
 ## Acesso autenticado
 
@@ -42,9 +42,9 @@ Para rotas protegidas, o cliente deve enviar o token no cabeçalho `Authorizatio
 
 ## Referências no codigo
 
-- `infrastructure/http/controllers/AuthController.java`
-- `application/usecases/RegistrationUseCase.java`
-- `infrastructure/security/SecurityConfiguration.java`
-- `infrastructure/security/JwtTokenProvider.java`
-- `infrastructure/security/JWTRequestFilter.java`
-- `infrastructure/security/RefreshTokenService.java`
+- `backend/src/main/java/api/financas/controllers/AuthController.java`
+- `backend/src/main/java/api/financas/services/RegistrationUseCase.java`
+- `backend/src/main/java/api/financas/config/SecurityConfiguration.java`
+- `backend/src/main/java/api/financas/services/auth/JwtTokenProvider.java`
+- `backend/src/main/java/api/financas/config/JWTRequestFilter.java`
+- `backend/src/main/java/api/financas/services/auth/RefreshTokenService.java`

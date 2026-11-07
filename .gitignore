@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Temporariamente fora do commit
+/docs/README.md
+/docs/flows/authentication-frontend-follow-up.md

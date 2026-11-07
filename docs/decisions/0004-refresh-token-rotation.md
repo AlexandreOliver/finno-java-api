@@ -11,13 +11,13 @@ Um refresh token mantido apenas em memória não sobrevive a reinicializações 
 ## Decisão
 
 - Usar access tokens JWT de curta duração, configuráveis por `JWT_EXPIRATION_SECONDS` (padrão: 15 minutos).
-- Usar refresh tokens opacos, gerados criptograficamente e trafegados no corpo JSON dos endpoints de autenticação.
+- Usar refresh tokens opacos, gerados criptograficamente e transportados pelo cookie `refresh_token`, marcado como `HttpOnly`, `Secure` e `SameSite=Strict`.
 - Persistir somente o hash SHA-256 do refresh token, associado ao usuário, à expiração, ao estado de revogação e à família da sessão.
 - Definir validade absoluta de 30 dias para cada família, configurável por `JWT_REFRESH_EXPIRATION_SECONDS`. A rotação não estende esse prazo.
-- Expor `POST /api/v1/auth/refresh`. Cada renovação válida revoga o token apresentado e emite novos refresh e access tokens atomicamente.
+- Expor `GET /api/v1/auth/refresh`, recebendo o refresh token por cookie. Cada renovação válida revoga o token apresentado e emite novos refresh e access tokens atomicamente.
 - Se um refresh token revogado for reapresentado, revogar os tokens ativos da mesma família.
-- Expor `POST /api/v1/auth/logout` para revogar a família associada ao refresh token apresentado.
-- Clientes web que optarem por cookies devem usar `HttpOnly`, `Secure` e `SameSite` e implementar proteção contra CSRF. A API atual usa JSON; clientes mobile devem manter o token em armazenamento seguro do sistema operacional.
+- Expor `GET /api/v1/auth/logout` para revogar a família associada ao refresh token apresentado e limpar o cookie.
+- A API recebe o refresh token em cookie nos endpoints de renovação e logout. Clientes web devem considerar a proteção contra CSRF conforme a política de origem e implantação; clientes mobile devem manter o token em armazenamento seguro do sistema operacional.
 
 ## Consequências
 
@@ -30,7 +30,7 @@ Um refresh token mantido apenas em memória não sobrevive a reinicializações 
 ## Referências
 
 - [ADR 0001: Autenticação stateless com JWT](0001-jwt-stateless-authentication.md)
-- `src/main/java/api/financas/infrastructure/security/RefreshTokenService.java`
-- `src/main/java/api/financas/infrastructure/persistence/entities/RefreshTokenEntity.java`
-- `src/main/resources/db/migration/V5__create_refresh_tokens_table.sql`
-- `src/main/java/api/financas/infrastructure/security/JwtTokenProvider.java`
+- `backend/src/main/java/api/financas/services/auth/RefreshTokenService.java`
+- `backend/src/main/java/api/financas/entity/RefreshTokenEntity.java`
+- `backend/src/main/resources/db/migration/V5__create_refresh_tokens_table.sql`
+- `backend/src/main/java/api/financas/services/auth/JwtTokenProvider.java`

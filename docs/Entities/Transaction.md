@@ -25,7 +25,7 @@ Representa uma movimentação financeira executada.
 
 ## Persistência e código
 
-- Tabela `transactions`: `src/main/resources/db/migration/V4__create_transactions_table.sql`
-- Modelo de domínio: `src/main/java/api/financas/domain/entities/Transaction.java`.
-- Tipos de movimentação: `src/main/java/api/financas/domain/enums/TransactionType.java`.
-- Mapeamento JPA: `src/main/java/api/financas/infrastructure/persistence/entities/TransactionEntity.java`
+- Tabela `transactions`: `backend/src/main/resources/db/migration/V4__create_transactions_table.sql`
+- Modelo de domínio: `backend/src/main/java/api/financas/domain/TransactionDomain.java`.
+- Tipos de movimentação: `backend/src/main/java/api/financas/enums/TransactionType.java`.
+- Entidade JPA: `backend/src/main/java/api/financas/entity/TransactionEntity.java`
