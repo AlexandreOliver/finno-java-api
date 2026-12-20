@@ -1,22 +1,71 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, KeyRound, UserRound } from 'lucide-react';
+import { ApiError } from '../../../../shared/api/ApiError';
+import { registerAccount } from '../../api/authApi';
+import { useAuth } from '../../context/AuthContext';
 
 type FormMode = 'login' | 'register';
+type FeedbackType = 'error' | 'success';
 
 export default function HomeLoginForm() {
+  const { login } = useAuth();
   const [mode, setMode] = useState<FormMode>('login');
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [feedbackType, setFeedbackType] = useState<FeedbackType>('error');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const isRegistering = mode === 'register';
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFeedback('A conexão segura com a API será configurada na próxima etapa.');
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    setFeedback('');
+    setIsSubmitting(true);
+
+    try {
+      const passwordInput = form.elements.namedItem('password');
+      const email = String(formData.get('email') ?? '');
+      const password = String(formData.get('password') ?? '');
+
+      if (isRegistering) {
+        await registerAccount({
+          name: String(formData.get('name') ?? ''),
+          email,
+          password,
+        });
+
+        if (passwordInput instanceof HTMLInputElement) {
+          passwordInput.value = '';
+        }
+        setMode('login');
+        setShowPassword(false);
+        setFeedbackType('success');
+        setFeedback('Cadastro concluído. Entre com seu e-mail e senha.');
+        return;
+      }
+
+      await login(email, password);
+      if (passwordInput instanceof HTMLInputElement) {
+        passwordInput.value = '';
+      }
+    } catch (error) {
+      setFeedbackType('error');
+      setFeedback(
+        error instanceof ApiError
+          ? error.message
+          : 'Não foi possível conectar à API. Verifique sua conexão e tente novamente.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   function switchMode(nextMode: FormMode) {
     setMode(nextMode);
     setFeedback('');
+    setFeedbackType('error');
   }
 
   return (
@@ -37,7 +86,7 @@ export default function HomeLoginForm() {
         </div>
       </div>
 
-      <form className="flex flex-col" onSubmit={handleSubmit}>
+      <form aria-busy={isSubmitting} className="flex flex-col" onSubmit={handleSubmit}>
         <div
           aria-hidden={!isRegistering}
           className={`grid overflow-hidden transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${
@@ -52,6 +101,7 @@ export default function HomeLoginForm() {
               className="mt-2 h-12 w-full rounded-md border border-finno-border bg-finno-canvas px-3.5 text-base font-normal text-finno-ink placeholder:text-finno-muted/70 focus:border-finno-green focus:bg-white focus:outline-none"
               disabled={!isRegistering}
               name="name"
+              maxLength={100}
               placeholder="Como podemos te chamar?"
               required={isRegistering}
             />
@@ -65,6 +115,7 @@ export default function HomeLoginForm() {
             autoComplete="email"
             className="mt-2 h-12 w-full rounded-md border border-finno-border bg-finno-canvas px-3.5 text-base font-normal text-finno-ink placeholder:text-finno-muted/70 focus:border-finno-green focus:bg-white focus:outline-none"
             name="email"
+            maxLength={120}
             placeholder="voce@exemplo.com"
             required
             type="email"
@@ -78,6 +129,8 @@ export default function HomeLoginForm() {
               autoComplete={isRegistering ? 'new-password' : 'current-password'}
               className="h-12 w-full rounded-md border border-finno-border bg-finno-canvas px-3.5 pr-12 text-base font-normal text-finno-ink placeholder:text-finno-muted/70 focus:border-finno-green focus:bg-white focus:outline-none"
               name="password"
+              maxLength={isRegistering ? 72 : undefined}
+              minLength={isRegistering ? 8 : undefined}
               placeholder="Sua senha"
               required
               type={showPassword ? 'text' : 'password'}
@@ -96,13 +149,18 @@ export default function HomeLoginForm() {
 
         <button
           className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-finno-green px-5 text-sm font-bold text-white transition-colors hover:bg-finno-green-deep active:translate-y-px"
+          disabled={isSubmitting}
           type="submit"
         >
-          {isRegistering ? 'Criar minha conta' : 'Entrar'}
+          {isSubmitting ? (isRegistering ? 'Criando conta...' : 'Entrando...') : isRegistering ? 'Criar minha conta' : 'Entrar'}
         </button>
       </form>
 
-      <p className="mt-5 min-h-5 text-center text-sm text-finno-muted" aria-live="polite">
+      <p
+        className={`mt-5 min-h-5 text-center text-sm ${feedbackType === 'success' ? 'text-finno-positive' : 'text-finno-muted'}`}
+        aria-live="polite"
+        role={feedback ? (feedbackType === 'error' ? 'alert' : 'status') : undefined}
+      >
         {feedback}
       </p>
 
@@ -110,6 +168,7 @@ export default function HomeLoginForm() {
         {isRegistering ? 'Já tem uma conta?' : 'Ainda não tem conta?'}{' '}
         <button
           className="font-bold text-finno-green underline decoration-finno-yellow decoration-2 underline-offset-4 hover:text-finno-green-deep"
+          disabled={isSubmitting}
           onClick={() => switchMode(isRegistering ? 'login' : 'register')}
           type="button"
         >
