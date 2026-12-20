@@ -20,14 +20,14 @@ public class UserService {
 
   public UserResponse create(UserCreateDTO userCreateDTO) {
 
-    if (this.userRepository.existsByEmail(userCreateDTO.email().value())) {
+    if (this.userRepository.existsByEmail(userCreateDTO.email())) {
       throw new DuplicatedEmailError("O Email fornecido ja esta registrado");
     }
 
     var userEntity = new UserEntity();
 
     userEntity.setName(userCreateDTO.name());
-    userEntity.setEmail(userCreateDTO.email().value());
+    userEntity.setEmail(userCreateDTO.email());
     userEntity.setPassword(passwordEncoder.encode(userCreateDTO.rawPassword()));
     userEntity.setCreatedAt(Instant.now());
     userEntity.setUpdatedAt(Instant.now());

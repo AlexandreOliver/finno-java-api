@@ -23,6 +23,14 @@ Representa uma movimentação financeira executada.
 - `paidAt` representa uma transação executada e não pode estar no futuro.
 - A tabela `transactions` deve conter apenas transações executadas; agendamento não está incluído nessa decisão.
 
+## Consulta pela API
+
+`GET /api/v1/transactions` lista as movimentações das contas pertencentes ao
+usuário autenticado. Os parâmetros opcionais `from` e `to` usam `YYYY-MM-DD`;
+quando informados, ambos os dias são inclusivos no fuso `America/Sao_Paulo`.
+Uma data inicial posterior à final resulta em `400 Bad Request`. A resposta
+inclui a conta e a categoria, e o valor é convertido de centavos para reais.
+
 ## Persistência e código
 
 - Tabela `transactions`: `backend/src/main/resources/db/migration/V4__create_transactions_table.sql`

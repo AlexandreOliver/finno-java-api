@@ -6,7 +6,6 @@ import api.financas.exception.DuplicatedEmailError;
 import api.financas.dtos.UserCreateDTO;
 import api.financas.persistence.UserRepository;
 import api.financas.services.UserService;
-import api.financas.domain.valueobject.Email;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -41,7 +40,7 @@ class UserServiceTest {
   @Test
   public void deveCriarUsuarioComSenhaHasheada() {
 
-    UserCreateDTO input = new UserCreateDTO("Alexandre", Email.of("alex@gmail.com"), "senha123");
+    UserCreateDTO input = new UserCreateDTO("Alexandre", "alex@gmail.com", "senha123");
     String hash = "hash-da-senha";
 
     when(passwordHasher.encode(input.rawPassword())).thenReturn(hash);
@@ -58,14 +57,14 @@ class UserServiceTest {
 
     assertEquals(resultado.id(), userEntityInDb.getId());
     assertEquals(input.name(), userEntityInDb.getName());
-    assertEquals(input.name(), userEntityInDb.getEmail());
+    assertEquals(input.email(), userEntityInDb.getEmail());
     assertEquals(hash, userEntityInDb.getPassword());
 
   }
 
   @Test
   public void DaErroAoCriarUsuarioComEmailDuplicado() {
-    UserCreateDTO input = new UserCreateDTO("Alexandre", Email.of("alex@gmail.com"), "senha123");
+    UserCreateDTO input = new UserCreateDTO("Alexandre", "alex@gmail.com", "senha123");
 
     when(userRepository.existsByEmail(any(String.class))).thenReturn(true);
 

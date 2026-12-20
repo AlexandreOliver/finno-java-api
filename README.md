@@ -76,17 +76,21 @@ O suporte completo a JavaScript/TypeScript e ao painel npm requer IntelliJ IDEA 
 ## Como rodar localmente
 
 ```bash
-# 1. Subir o banco de dados
-docker compose up -d
-
-# 2. Configurar variáveis de ambiente
-#    - DB_USERNAME, DB_PASSWORD
+# 1. Configure as credenciais locais, se ainda não existir .env
+test -f .env || cp .env.example .env
 #    - JWT_SECRET: chave aleatória Base64 com pelo menos 256 bits
 #    - JWT_EXPIRATION_SECONDS (opcional; padrão 900)
 #    - JWT_REFRESH_EXPIRATION_SECONDS (opcional; padrão 2592000)
+#    - FRONTEND_ORIGIN (opcional; padrão http://localhost:3000)
 
-# 3. Rodar a API (a partir de backend/)
+# 2. Subir o banco de dados
+docker compose up -d
+
+# 3. Rodar a API (a partir de backend/; o Compose lê .env, a API precisa exportar)
 cd backend
+set -a
+. ../.env
+set +a
 ./mvnw spring-boot:run
 ```
 
@@ -94,12 +98,37 @@ A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave d
 
 ### Autenticação
 
-- `POST /api/v1/auth/register` - Para criar um usuario forneça `email`, `nome` e `senha`.
+- `POST /api/v1/auth/register` - Para criar um usuário envie `name`, `email` e `password`; a resposta contém o identificador e uma conta financeira inicial é criada.
 - `POST /api/v1/auth/login` - Login com `email` e `password`; retorna o access token e define o cookie `HttpOnly` de refresh token.
 - `POST /api/v1/auth/refresh` - Rotaciona o refresh token enviado por cookie e retorna um novo access token.
 - `POST /api/v1/auth/logout` - Revoga a família de refresh tokens da sessão e limpa o cookie.
+- `GET /api/v1/accounts` e `POST /api/v1/accounts` - Listam e cadastram locais de dinheiro (dinheiro físico ou conta bancária) do usuário autenticado. O cadastro recebe saldo inicial em reais.
+- `GET /api/v1/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD` - Lista movimentações do usuário autenticado; os limites são inclusivos e opcionais.
 - Veja o [fluxo de autenticação](docs/flows/authentication.md) para detalhes.
 - Envie `Authorization: Bearer <accessToken>` nas demais rotas; sem token válido elas respondem `401`.
+
+### Dashboard e dados de demonstração
+
+Para abrir o dashboard, inicie o frontend a partir de `frontend/` com `npm ci` e
+`npm run dev`, além da API e do PostgreSQL. O dashboard começa mostrando o mês
+atual e consulta carteiras e transações pela API autenticada.
+
+Para popular um banco local novo com dados fictícios, ative explicitamente o
+perfil Spring `demo` ao iniciar a API:
+
+```bash
+cd backend
+set -a
+. ../.env
+set +a
+SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
+```
+
+O perfil cria o usuário `demo@finno.local` com senha `FinnoDemo123!`, duas
+carteiras/contas, categorias e movimentações de exemplo. O seed é aditivo e
+idempotente: se o usuário demo já existir, não modifica os dados existentes.
+Essas credenciais são públicas e servem somente para desenvolvimento local;
+não ative o perfil `demo` em produção.
 
 ---
 

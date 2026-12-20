@@ -1,5 +1,6 @@
 package api.financas;
 
+import api.financas.controllers.AuthController;
 import api.financas.dtos.request.LoginRequest;
 import api.financas.dtos.response.AuthTokenResponse;
 import api.financas.entity.UserEntity;
