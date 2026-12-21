@@ -1,6 +1,6 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
-import type { SaveTransactionInput, Transaction } from '../model/transaction';
+import type { SaveTransactionInput, Transaction, TransactionPage, TransactionQuery } from '../model/transaction';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -21,15 +21,33 @@ function isTransaction(value: unknown): value is Transaction {
     && typeof value.categoryLabel === 'string';
 }
 
-export async function fetchTransactions(from: string, to: string): Promise<Transaction[]> {
-  const search = new URLSearchParams({ from, to });
-  const response = await authorizedFetch(`/api/v1/transactions?${search.toString()}`);
+function isTransactionPage(value: unknown): value is TransactionPage {
+  return isRecord(value)
+    && Array.isArray(value.items)
+    && value.items.every(isTransaction)
+    && Number.isInteger(value.page)
+    && Number.isInteger(value.size)
+    && Number.isInteger(value.totalElements)
+    && Number.isInteger(value.totalPages)
+    && Number.isInteger(value.revenueCents)
+    && Number.isInteger(value.expenseCents);
+}
+
+export async function fetchTransactions(query: TransactionQuery = {}): Promise<TransactionPage> {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') {
+      search.set(key, String(value));
+    }
+  }
+  const suffix = search.size > 0 ? `?${search.toString()}` : '';
+  const response = await authorizedFetch(`/api/v1/transactions${suffix}`);
   if (!response.ok) {
     return throwResponseError(response, 'Não foi possível carregar as transações.');
   }
 
   const result: unknown = await response.json();
-  if (!Array.isArray(result) || !result.every(isTransaction)) {
+  if (!isTransactionPage(result)) {
     throw new ApiError('A API retornou uma lista de transações inválida.');
   }
   return result;

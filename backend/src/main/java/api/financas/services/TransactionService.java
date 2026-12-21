@@ -1,6 +1,8 @@
 package api.financas.services;
 
 import api.financas.dtos.request.SaveTransactionRequest;
+import api.financas.dtos.request.TransactionSearchRequest;
+import api.financas.dtos.response.TransactionPageResponse;
 import api.financas.dtos.response.TransactionResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
@@ -9,7 +11,9 @@ import api.financas.entity.UserEntity;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
+import api.financas.persistence.TransactionFilter;
 import api.financas.persistence.TransactionRepository;
+import api.financas.persistence.TransactionTotals;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
@@ -33,18 +36,79 @@ public class TransactionService {
   private final AccountRepository accountRepository;
   private final CategoryRepository categoryRepository;
 
-  /** {@code from} e {@code to} são datas locais inclusivas, comparadas com a data local de cada movimentação. */
+  /**
+   * Uma página das movimentações do usuário, mais recentes primeiro. Os filtros são combinados com "e";
+   * os totais e as somas de entradas e saídas valem para o filtro inteiro, não só para a página.
+   * Conta ou categoria de outro usuário não geram erro: apenas não encontram nada.
+   */
   @Transactional(readOnly = true)
-  public List<TransactionResponse> findAll(UserEntity owner, LocalDate from, LocalDate to) {
-    OccurrenceTime.requireOrderedPeriod(from, to);
-    return transactionRepository.findAllForOwnerAndPeriod(
-            owner.getId(),
-            OccurrenceTime.startOf(from),
-            OccurrenceTime.endExclusiveOf(to)
-        )
-        .stream()
-        .map(TransactionService::toResponse)
-        .toList();
+  public TransactionPageResponse findPage(UserEntity owner, TransactionSearchRequest request) {
+    OccurrenceTime.requireOrderedPeriod(request.from(), request.to());
+    int page = pageOf(request.page());
+    int size = sizeOf(request.size());
+    TransactionFilter filter = new TransactionFilter(
+        owner.getId(),
+        OccurrenceTime.startOf(request.from()),
+        OccurrenceTime.endExclusiveOf(request.to()),
+        request.type(),
+        request.accountId(),
+        request.categoryId(),
+        searchOf(request.q())
+    );
+
+    TransactionTotals totals = transactionRepository.summarize(filter);
+    long offset = (long) page * size;
+    List<TransactionResponse> items = offset >= totals.count()
+        ? List.of()
+        : transactionRepository.findPage(filter, (int) offset, size)
+            .stream()
+            .map(TransactionService::toResponse)
+            .toList();
+
+    return new TransactionPageResponse(
+        items,
+        page,
+        size,
+        totals.count(),
+        (int) ((totals.count() + size - 1) / size),
+        totals.revenueCents(),
+        totals.expenseCents()
+    );
+  }
+
+  private static int pageOf(Integer page) {
+    if (page == null) {
+      return 0;
+    }
+    if (page < 0) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A página deve ser 0 ou maior.");
+    }
+    return page;
+  }
+
+  private static int sizeOf(Integer size) {
+    if (size == null) {
+      return TransactionSearchRequest.DEFAULT_SIZE;
+    }
+    if (size < 1 || size > TransactionSearchRequest.MAX_SIZE) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "O tamanho da página deve ficar entre 1 e " + TransactionSearchRequest.MAX_SIZE + "."
+      );
+    }
+    return size;
+  }
+
+  /** Busca vazia não filtra; espaços repetidos contam como um só. */
+  private static String searchOf(String q) {
+    String search = TextNormalizer.normalizeOptional(q);
+    if (search != null && search.length() > TransactionSearchRequest.MAX_QUERY_LENGTH) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "A busca deve ter no máximo " + TransactionSearchRequest.MAX_QUERY_LENGTH + " caracteres."
+      );
+    }
+    return search;
   }
 
   @Transactional

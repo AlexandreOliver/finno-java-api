@@ -1,8 +1,11 @@
 package api.financas.controllers;
 
 import api.financas.dtos.request.SaveTransactionRequest;
+import api.financas.dtos.request.TransactionSearchRequest;
+import api.financas.dtos.response.TransactionPageResponse;
 import api.financas.dtos.response.TransactionResponse;
 import api.financas.entity.UserEntity;
+import api.financas.enums.TransactionType;
 import api.financas.services.TransactionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +24,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -31,12 +33,21 @@ public class TransactionController {
   private final TransactionService transactionService;
 
   @GetMapping
-  public List<TransactionResponse> findAll(
+  public TransactionPageResponse findPage(
       @AuthenticationPrincipal UserEntity owner,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false) TransactionType type,
+      @RequestParam(required = false) UUID accountId,
+      @RequestParam(required = false) UUID categoryId,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) Integer page,
+      @RequestParam(required = false) Integer size
   ) {
-    return transactionService.findAll(owner, from, to);
+    return transactionService.findPage(
+        owner,
+        new TransactionSearchRequest(from, to, type, accountId, categoryId, q, page, size)
+    );
   }
 
   @PostMapping

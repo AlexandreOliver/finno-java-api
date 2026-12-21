@@ -2,10 +2,12 @@ package api.financas.persistence;
 
 import api.financas.entity.TransactionEntity;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 public interface TransactionRepositoryCustom {
-  List<TransactionEntity> findAllForOwnerAndPeriod(UUID ownerId, LocalDateTime fromAt, LocalDateTime toExclusive);
+  /** Uma página do filtro, mais recentes primeiro; empates de data e hora são ordenados por id. */
+  List<TransactionEntity> findPage(TransactionFilter filter, int offset, int limit);
+
+  /** Totais do filtro inteiro, sem paginação. */
+  TransactionTotals summarize(TransactionFilter filter);
 }

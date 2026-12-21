@@ -1,6 +1,7 @@
 package api.financas;
 
 import api.financas.dtos.request.SaveTransactionRequest;
+import api.financas.dtos.request.TransactionSearchRequest;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.TransactionEntity;
@@ -9,7 +10,9 @@ import api.financas.enums.AccountType;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
+import api.financas.persistence.TransactionFilter;
 import api.financas.persistence.TransactionRepository;
+import api.financas.persistence.TransactionTotals;
 import api.financas.services.TransactionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +30,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,33 +52,113 @@ class TransactionServiceTest {
 
   @Test
   void returnsTransactionDetailsForOwnerAndInclusiveDateRange() {
-    UserEntity owner = new UserEntity();
-    UUID ownerId = UUID.randomUUID();
-    owner.setId(ownerId);
+    UserEntity owner = owner();
     LocalDate from = LocalDate.of(2026, 12, 1);
     LocalDate to = LocalDate.of(2026, 12, 31);
-
-    when(transactionRepository.findAllForOwnerAndPeriod(
-        ownerId,
-        from.atStartOfDay(),
-        to.plusDays(1).atStartOfDay()
-    )).thenReturn(List.of(transaction()));
-
-    var result = transactionService.findAll(owner, from, to);
-
-    assertEquals(1, result.size());
-    assertEquals("Mercado", result.getFirst().description());
-    assertEquals(TransactionType.SAIDA, result.getFirst().type());
-    assertEquals(42_350, result.getFirst().amountCents());
-    assertEquals("Conta principal", result.getFirst().accountLabel());
-    assertEquals("Alimentação", result.getFirst().categoryLabel());
-    assertEquals(LocalDateTime.of(2026, 12, 20, 14, 35), result.getFirst().paidAt());
-    assertEquals(TIME_ZONE, result.getFirst().timeZone());
-    verify(transactionRepository).findAllForOwnerAndPeriod(
-        ownerId,
-        from.atStartOfDay(),
-        to.plusDays(1).atStartOfDay()
+    TransactionFilter filter = new TransactionFilter(
+        owner.getId(), from.atStartOfDay(), to.plusDays(1).atStartOfDay(), null, null, null, null
     );
+    when(transactionRepository.summarize(filter)).thenReturn(new TransactionTotals(1, 0, 42_350));
+    when(transactionRepository.findPage(filter, 0, TransactionSearchRequest.DEFAULT_SIZE))
+        .thenReturn(List.of(transaction()));
+
+    var result = transactionService.findPage(owner, search(from, to, null, null));
+
+    assertEquals(1, result.items().size());
+    var item = result.items().getFirst();
+    assertEquals("Mercado", item.description());
+    assertEquals(TransactionType.SAIDA, item.type());
+    assertEquals(42_350, item.amountCents());
+    assertEquals("Conta principal", item.accountLabel());
+    assertEquals("Alimentação", item.categoryLabel());
+    assertEquals(LocalDateTime.of(2026, 12, 20, 14, 35), item.paidAt());
+    assertEquals(TIME_ZONE, item.timeZone());
+    assertEquals(0, result.page());
+    assertEquals(TransactionSearchRequest.DEFAULT_SIZE, result.size());
+    assertEquals(1, result.totalElements());
+    assertEquals(1, result.totalPages());
+    assertEquals(0, result.revenueCents());
+    assertEquals(42_350, result.expenseCents());
+  }
+
+  @Test
+  void passesEveryFilterToTheRepositoryAndPaginatesByOffset() {
+    UserEntity owner = owner();
+    UUID accountId = UUID.randomUUID();
+    UUID categoryId = UUID.randomUUID();
+    TransactionFilter filter = new TransactionFilter(
+        owner.getId(),
+        LocalDateTime.of(1970, 1, 1, 0, 0),
+        LocalDateTime.of(9999, 12, 31, 0, 0),
+        TransactionType.SAIDA,
+        accountId,
+        categoryId,
+        "pet shop"
+    );
+    when(transactionRepository.summarize(filter)).thenReturn(new TransactionTotals(45, 0, 90_000));
+    when(transactionRepository.findPage(filter, 40, 20)).thenReturn(List.of(transaction()));
+
+    var result = transactionService.findPage(owner, new TransactionSearchRequest(
+        null, null, TransactionType.SAIDA, accountId, categoryId, "  pet   shop ", 2, 20
+    ));
+
+    assertEquals(2, result.page());
+    assertEquals(20, result.size());
+    assertEquals(45, result.totalElements());
+    assertEquals(3, result.totalPages());
+    assertEquals(90_000, result.expenseCents());
+    assertEquals(1, result.items().size());
+  }
+
+  @Test
+  void keepsTotalsButSkipsTheQueryForPagesPastTheEnd() {
+    UserEntity owner = owner();
+    when(transactionRepository.summarize(any())).thenReturn(new TransactionTotals(3, 10_000, 2_000));
+
+    var result = transactionService.findPage(owner, search(null, null, 5, 10));
+
+    assertTrue(result.items().isEmpty());
+    assertEquals(3, result.totalElements());
+    assertEquals(1, result.totalPages());
+    assertEquals(10_000, result.revenueCents());
+    verify(transactionRepository, never()).findPage(any(), anyInt(), anyInt());
+  }
+
+  @Test
+  void returnsAnEmptyPageWhenNothingMatches() {
+    when(transactionRepository.summarize(any())).thenReturn(TransactionTotals.EMPTY);
+
+    var result = transactionService.findPage(owner(), search(null, null, null, null));
+
+    assertTrue(result.items().isEmpty());
+    assertEquals(0, result.totalElements());
+    assertEquals(0, result.totalPages());
+  }
+
+  @Test
+  void ignoresBlankSearch() {
+    UserEntity owner = owner();
+    when(transactionRepository.summarize(any())).thenReturn(TransactionTotals.EMPTY);
+
+    transactionService.findPage(owner, new TransactionSearchRequest(null, null, null, null, null, "   ", null, null));
+
+    verify(transactionRepository).summarize(argThat(filter -> filter.search() == null));
+  }
+
+  @Test
+  void rejectsInvalidPaginationAndLongSearches() {
+    UserEntity owner = owner();
+
+    assertThrows(ResponseStatusException.class, () -> transactionService.findPage(owner, search(null, null, -1, null)));
+    assertThrows(ResponseStatusException.class, () -> transactionService.findPage(owner, search(null, null, null, 0)));
+    assertThrows(ResponseStatusException.class, () -> transactionService.findPage(
+        owner, search(null, null, null, TransactionSearchRequest.MAX_SIZE + 1)
+    ));
+    assertThrows(ResponseStatusException.class, () -> transactionService.findPage(
+        owner,
+        new TransactionSearchRequest(null, null, null, null, null, "a".repeat(201), null, null)
+    ));
+    verifyNoInteractions(transactionRepository);
   }
 
   @Test
@@ -83,9 +167,13 @@ class TransactionServiceTest {
 
     assertThrows(
         ResponseStatusException.class,
-        () -> transactionService.findAll(owner, LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1))
+        () -> transactionService.findPage(owner, search(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1), null, null))
     );
     verifyNoInteractions(transactionRepository);
+  }
+
+  private static TransactionSearchRequest search(LocalDate from, LocalDate to, Integer page, Integer size) {
+    return new TransactionSearchRequest(from, to, null, null, null, null, page, size);
   }
 
   @Test

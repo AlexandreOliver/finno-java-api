@@ -26,11 +26,42 @@ Representa uma movimentação financeira executada.
 
 ## Consulta pela API
 
-`GET /api/v1/transactions` lista as movimentações das contas pertencentes ao
-usuário autenticado. Os parâmetros opcionais `from` e `to` usam `YYYY-MM-DD`;
-quando informados, ambos os dias são inclusivos e comparados com a data local de cada movimentação.
-Uma data inicial posterior à final resulta em `400 Bad Request`. A resposta
-inclui a conta e a categoria, e o valor vem em centavos inteiros (`amountCents`).
+`GET /api/v1/transactions` lista, em páginas, as movimentações das contas pertencentes ao
+usuário autenticado, das mais recentes para as mais antigas. Todos os parâmetros são opcionais e se combinam com "e":
+
+| Parâmetro | Efeito |
+|---|---|
+| `from`, `to` | Datas `YYYY-MM-DD`, inclusivas, comparadas com a data local de cada movimentação. Data inicial posterior à final responde `400`. |
+| `type` | `ENTRADA` ou `SAIDA`. |
+| `accountId` | Só movimentações dessa conta. |
+| `categoryId` | Só movimentações dessa categoria. |
+| `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas; espaços nas pontas e repetidos são ignorados, e `%` e `_` valem como texto. Acentos contam (`cafe` não encontra `Café`). Até 200 caracteres. |
+| `page` | Página, a partir de `0` (padrão `0`). |
+| `size` | Itens por página, de `1` a `100` (padrão `50`). |
+
+Valores fora desses limites, `type` desconhecido ou id que não é UUID respondem `400`. Conta ou
+categoria de outro usuário não geram erro: o resultado só vem vazio.
+
+A resposta é um objeto:
+
+```json
+{
+  "items": [ { "id": "…", "description": "Mercado", "type": "SAIDA", "amountCents": 42350,
+               "paidAt": "2026-12-20T14:35", "timeZone": "America/Sao_Paulo",
+               "accountId": "…", "accountLabel": "Conta principal", "accountType": "BANK",
+               "categoryId": "…", "categoryLabel": "Alimentação" } ],
+  "page": 0,
+  "size": 50,
+  "totalElements": 18,
+  "totalPages": 1,
+  "revenueCents": 1533000,
+  "expenseCents": 677900
+}
+```
+
+`totalElements`, `totalPages`, `revenueCents` e `expenseCents` valem para o filtro inteiro, não
+só para a página. Uma página além da última vem com `items` vazio e os mesmos totais. Empates de
+data e hora são desempatados pelo `id`, para que a ordem seja estável entre páginas.
 
 ### Cadastro, edição e exclusão
 
