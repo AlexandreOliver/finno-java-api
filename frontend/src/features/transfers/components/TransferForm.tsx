@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
-import { formatBRL, parseAmountToCents, todayISO } from '../../../shared/lib/format';
+import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
+import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import type { Account } from '../../accounts/model/account';
 import type { SaveTransferInput } from '../model/transfer';
 
@@ -10,8 +11,10 @@ interface TransferFormProps {
   feedback: string;
   feedbackType: 'error' | 'success';
   onSubmit: (input: SaveTransferInput) => Promise<boolean>;
-  /** Data de hoje (YYYY-MM-DD); injetável para testes. */
-  today?: string;
+  /** Data e hora local de agora ("YYYY-MM-DDTHH:mm"); injetável para testes. */
+  now?: string;
+  /** Fuso IANA enviado com a transferência; por padrão, o do navegador. */
+  timeZone?: string;
 }
 
 /** Limite da API: o valor em centavos é um inteiro de 32 bits. */
@@ -32,12 +35,13 @@ export default function TransferForm({
   feedback,
   feedbackType,
   onSubmit,
-  today = todayISO(),
+  now = nowLocalDateTime(),
+  timeZone = browserTimeZone(),
 }: TransferFormProps) {
   const [sourceAccountId, setSourceAccountId] = useState(accounts[0]?.id ?? '');
   const [targetAccountId, setTargetAccountId] = useState(accounts[1]?.id ?? '');
   const [amount, setAmount] = useState('');
-  const [executedAt, setExecutedAt] = useState(today);
+  const [executedAt, setExecutedAt] = useState(now);
   const [description, setDescription] = useState('');
   const [localError, setLocalError] = useState('');
 
@@ -48,8 +52,9 @@ export default function TransferForm({
     if (amountCents === null || amountCents <= 0 || amountCents > MAX_AMOUNT_CENTS) {
       return 'Informe um valor positivo, como 150,00.';
     }
-    if (!executedAt || executedAt > today) {
-      return 'Informe uma data que não esteja no futuro.';
+    // Mesmo formato dos dois lados, então a comparação de texto respeita a ordem.
+    if (!executedAt || executedAt > now) {
+      return 'Informe uma data e hora que não estejam no futuro.';
     }
     return '';
   }
@@ -68,6 +73,7 @@ export default function TransferForm({
       targetAccountId,
       amountCents,
       executedAt,
+      timeZone,
       description: description.trim() || null,
     });
     if (saved) {
@@ -124,13 +130,13 @@ export default function TransferForm({
           </label>
 
           <label className="block text-xs text-finno-muted">
-            Data da transferência
+            Data e hora da transferência
             <input
               className="field mt-1"
-              max={today}
+              max={now}
               name="executedAt"
               onChange={event => setExecutedAt(event.target.value)}
-              type="date"
+              type="datetime-local"
               value={executedAt}
             />
           </label>

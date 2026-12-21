@@ -11,7 +11,8 @@ Representa uma movimentação financeira executada.
 | `type`        | `TypeTransaction` | varchar      | `SAIDA` para despesa ou `ENTRADA` para receita.                         |
 | `amount`      | `Money`           | Integer      | Valor em centavos, encapsulado por `Money`; na API, `amountCents`.      |
 | `accountId`   | `UUID`            | account_id   | Conta à qual a movimentação está associada.                             |
-| `paidAt`      | `Instant`         | timestamp    | Data da execução no formato `YYYY-MM-DDTHH:MM:SS`; não pode ser futura. |
+| `paidAt`      | `LocalDateTime`   | timestamp    | Data e hora local em que aconteceu, com minutos; não pode ser futura.  |
+| `timeZone`    | `String`          | time_zone    | Fuso IANA de quem registrou, como `America/Sao_Paulo`.                  |
 | `category`    | `Category`        | category_id  | Categoria da transação.                                                 |
 
 ## Regras e comportamento definido
@@ -20,14 +21,14 @@ Representa uma movimentação financeira executada.
 - Os tipos definidos são `SAIDA` e `ENTRADA`.
 - O valor não é negativo e é representado no domínio por `Money`, persistido em centavos.
 - A movimentação pertence a uma [Account](./Account.md).
-- `paidAt` representa uma transação executada e não pode estar no futuro.
+- `paidAt` representa uma transação executada e não pode estar no futuro: convertido para um instante no fuso `timeZone`, não pode passar do agora (com 5 minutos de folga). Veja a [ADR 0011](../decisions/0011-data-hora-local-com-fuso.md).
 - A tabela `transactions` deve conter apenas transações executadas; agendamento não está incluído nessa decisão.
 
 ## Consulta pela API
 
 `GET /api/v1/transactions` lista as movimentações das contas pertencentes ao
 usuário autenticado. Os parâmetros opcionais `from` e `to` usam `YYYY-MM-DD`;
-quando informados, ambos os dias são inclusivos no fuso `America/Sao_Paulo`.
+quando informados, ambos os dias são inclusivos e comparados com a data local de cada movimentação.
 Uma data inicial posterior à final resulta em `400 Bad Request`. A resposta
 inclui a conta e a categoria, e o valor vem em centavos inteiros (`amountCents`).
 
@@ -37,8 +38,8 @@ inclui a conta e a categoria, e o valor vem em centavos inteiros (`amountCents`)
 - `PUT /api/v1/transactions/{id}` substitui os dados editáveis e retorna `200 OK`.
 - `DELETE /api/v1/transactions/{id}` exclui permanentemente e retorna `204 No Content`.
 - As três operações exigem autenticação JWT. A conta deve pertencer ao usuário autenticado; registros de outros usuários são tratados como inexistentes.
-- O corpo de criação/edição recebe `description`, `type` (`ENTRADA` ou `SAIDA`), `amountCents` (inteiro positivo, em centavos; decimais respondem `400`), `paidAt` como data `YYYY-MM-DD`, `accountId` e `categoryId`.
-- A data não pode estar no futuro. A API grava a data no início do dia em `America/Sao_Paulo`.
+- O corpo de criação/edição recebe `description`, `type` (`ENTRADA` ou `SAIDA`), `amountCents` (inteiro positivo, em centavos; decimais respondem `400`), `paidAt` como data e hora local (`"2026-12-20T14:35"`), `timeZone` com o nome IANA do fuso (`"America/Sao_Paulo"`), `accountId` e `categoryId`.
+- A data e hora não podem estar no futuro no fuso informado. Segundos são descartados, e fusos fora da base IANA (como `-03:00`) respondem `400`. A resposta devolve `paidAt` e `timeZone` no mesmo formato.
 - A categoria deve ser do sistema ou do próprio usuário (`404` caso contrário) e do mesmo tipo da movimentação (`400` caso contrário). A API não cria categorias implicitamente; veja a [entidade Category](./Category.md) e a [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
 - Criar, editar ou excluir uma movimentação atualiza o saldo da conta na mesma transação de banco: receitas somam e despesas subtraem. Na edição, o efeito anterior é revertido antes de aplicar os novos dados.
 - A exclusão é definitiva; não existe lixeira nem recuperação. O motivo e os trade-offs estão na [ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md).

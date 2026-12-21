@@ -18,8 +18,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -31,7 +31,8 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class TransactionServiceTest {
-  private static final ZoneId FINANCIAL_ZONE = ZoneId.of("America/Sao_Paulo");
+  private static final String TIME_ZONE = "America/Sao_Paulo";
+  private static final ZoneId ZONE = ZoneId.of(TIME_ZONE);
 
   @Mock
   private TransactionRepository transactionRepository;
@@ -55,8 +56,8 @@ class TransactionServiceTest {
 
     when(transactionRepository.findAllForOwnerAndPeriod(
         ownerId,
-        from.atStartOfDay(FINANCIAL_ZONE).toInstant(),
-        to.plusDays(1).atStartOfDay(FINANCIAL_ZONE).toInstant()
+        from.atStartOfDay(),
+        to.plusDays(1).atStartOfDay()
     )).thenReturn(List.of(transaction()));
 
     var result = transactionService.findAll(owner, from, to);
@@ -67,10 +68,12 @@ class TransactionServiceTest {
     assertEquals(42_350, result.getFirst().amountCents());
     assertEquals("Conta principal", result.getFirst().accountLabel());
     assertEquals("Alimentação", result.getFirst().categoryLabel());
+    assertEquals(LocalDateTime.of(2026, 12, 20, 14, 35), result.getFirst().paidAt());
+    assertEquals(TIME_ZONE, result.getFirst().timeZone());
     verify(transactionRepository).findAllForOwnerAndPeriod(
         ownerId,
-        from.atStartOfDay(FINANCIAL_ZONE).toInstant(),
-        to.plusDays(1).atStartOfDay(FINANCIAL_ZONE).toInstant()
+        from.atStartOfDay(),
+        to.plusDays(1).atStartOfDay()
     );
   }
 
@@ -220,12 +223,100 @@ class TransactionServiceTest {
         "Compra",
         TransactionType.SAIDA,
         1000,
-        LocalDate.now(FINANCIAL_ZONE).plusDays(1),
+        LocalDateTime.now(ZONE).plusDays(1),
+        TIME_ZONE,
         UUID.randomUUID(),
         UUID.randomUUID()
     );
 
     assertThrows(ResponseStatusException.class, () -> transactionService.create(owner, request));
+    verifyNoInteractions(accountRepository, categoryRepository, transactionRepository);
+  }
+
+  @Test
+  void storesLocalTimeToTheMinuteWithItsTimeZone() {
+    UserEntity owner = owner();
+    AccountEntity account = account(owner, 0);
+    CategoryEntity category = category("Alimentação", TransactionType.SAIDA);
+    LocalDateTime paidAt = LocalDateTime.now(ZONE).minusHours(2).withSecond(42).withNano(123);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
+        .thenReturn(Optional.of(account));
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
+    when(transactionRepository.save(any(TransactionEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    var response = transactionService.create(owner, requestAt(paidAt, TIME_ZONE, account.getId(), category.getId()));
+
+    assertEquals(paidAt.withSecond(0).withNano(0), response.paidAt());
+    assertEquals(TIME_ZONE, response.timeZone());
+  }
+
+  @Test
+  void comparesWithNowUsingTheInformedTimeZone() {
+    UserEntity owner = owner();
+    AccountEntity account = account(owner, 0);
+    CategoryEntity category = category("Alimentação", TransactionType.SAIDA);
+    // Kiritimati está em UTC+14: a hora de lá ainda não chegou em São Paulo (UTC-3).
+    LocalDateTime nowInKiritimati = LocalDateTime.now(ZoneId.of("Pacific/Kiritimati"));
+
+    assertThrows(
+        ResponseStatusException.class,
+        () -> transactionService.create(owner, requestAt(nowInKiritimati, TIME_ZONE, account.getId(), category.getId()))
+    );
+
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
+        .thenReturn(Optional.of(account));
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
+    when(transactionRepository.save(any(TransactionEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    var response = transactionService.create(
+        owner,
+        requestAt(nowInKiritimati, "Pacific/Kiritimati", account.getId(), category.getId())
+    );
+    assertEquals("Pacific/Kiritimati", response.timeZone());
+  }
+
+  @Test
+  void acceptsSmallClockDifferencesButNotLaterTimes() {
+    UserEntity owner = owner();
+    AccountEntity account = account(owner, 0);
+    CategoryEntity category = category("Alimentação", TransactionType.SAIDA);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
+        .thenReturn(Optional.of(account));
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
+    when(transactionRepository.save(any(TransactionEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    transactionService.create(
+        owner,
+        requestAt(LocalDateTime.now(ZONE).plusMinutes(2), TIME_ZONE, account.getId(), category.getId())
+    );
+
+    assertThrows(
+        ResponseStatusException.class,
+        () -> transactionService.create(
+            owner,
+            requestAt(LocalDateTime.now(ZONE).plusMinutes(10), TIME_ZONE, account.getId(), category.getId())
+        )
+    );
+  }
+
+  @Test
+  void rejectsTimeZonesThatAreNotIanaNames() {
+    UserEntity owner = owner();
+
+    for (String timeZone : new String[] {"-03:00", "GMT-3", "Brasil/Sao_Paulo", ""}) {
+      ResponseStatusException exception = assertThrows(
+          ResponseStatusException.class,
+          () -> transactionService.create(
+              owner,
+              requestAt(LocalDateTime.now(ZONE).minusHours(1), timeZone, UUID.randomUUID(), UUID.randomUUID())
+          ),
+          timeZone
+      );
+      assertEquals(400, exception.getStatusCode().value());
+    }
     verifyNoInteractions(accountRepository, categoryRepository, transactionRepository);
   }
 
@@ -288,10 +379,15 @@ class TransactionServiceTest {
         "Compra",
         type,
         amountCents,
-        LocalDate.now(FINANCIAL_ZONE),
+        LocalDateTime.now(ZONE).minusHours(1),
+        TIME_ZONE,
         accountId,
         categoryId
     );
+  }
+
+  private static SaveTransactionRequest requestAt(LocalDateTime paidAt, String timeZone, UUID accountId, UUID categoryId) {
+    return new SaveTransactionRequest("Compra", TransactionType.SAIDA, 1000, paidAt, timeZone, accountId, categoryId);
   }
 
   private static UserEntity owner() {
@@ -338,7 +434,8 @@ class TransactionServiceTest {
     transaction.setDescription("Mercado");
     transaction.setType(TransactionType.SAIDA);
     transaction.setAmount(42350);
-    transaction.setPaidAt(Instant.parse("2026-12-20T03:00:00Z"));
+    transaction.setPaidAt(LocalDateTime.of(2026, 12, 20, 14, 35));
+    transaction.setTimeZone(TIME_ZONE);
     transaction.setAccount(account);
     transaction.setCategory(category);
     return transaction;

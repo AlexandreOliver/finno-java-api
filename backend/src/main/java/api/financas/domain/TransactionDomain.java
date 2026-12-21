@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.NonNull;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -20,7 +20,8 @@ public class TransactionDomain {
   private String category;
   private Money amount;
   private UUID accountId;
-  private Instant paidAt;
+  private LocalDateTime paidAt;
+  private String timeZone;
 
   public TransactionDomain(UUID id,
                            @NonNull String description,
@@ -28,7 +29,8 @@ public class TransactionDomain {
                            @NonNull String category,
                            @NonNull Money amount,
                            @NonNull UUID accountId,
-                           @NonNull Instant paidAt) {
+                           @NonNull LocalDateTime paidAt,
+                           @NonNull String timeZone) {
 
     if (amount.isNegative())
       throw new IllegalArgumentException("O amount nao pode ser negativo.");
@@ -43,5 +45,6 @@ public class TransactionDomain {
     this.amount = amount;
     this.accountId = accountId;
     this.paidAt = paidAt;
+    this.timeZone = timeZone;
   }
 }

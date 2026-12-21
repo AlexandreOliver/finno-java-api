@@ -29,24 +29,19 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class TransactionService {
-  private static final ZoneId FINANCIAL_ZONE = ZoneId.of("America/Sao_Paulo");
-
   private final TransactionRepository transactionRepository;
   private final AccountRepository accountRepository;
   private final CategoryRepository categoryRepository;
 
+  /** {@code from} e {@code to} são datas locais inclusivas, comparadas com a data local de cada movimentação. */
   @Transactional(readOnly = true)
   public List<TransactionResponse> findAll(UserEntity owner, LocalDate from, LocalDate to) {
-    if (from != null && to != null && from.isAfter(to)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data inicial deve ser anterior à data final.");
-    }
-
-    Instant fromAt = from == null ? null : from.atStartOfDay(FINANCIAL_ZONE).toInstant();
-    Instant toExclusive = to == null || to.equals(LocalDate.MAX)
-        ? null
-        : to.plusDays(1).atStartOfDay(FINANCIAL_ZONE).toInstant();
-
-    return transactionRepository.findAllForOwnerAndPeriod(owner.getId(), fromAt, toExclusive)
+    OccurrenceTime.requireOrderedPeriod(from, to);
+    return transactionRepository.findAllForOwnerAndPeriod(
+            owner.getId(),
+            OccurrenceTime.startOf(from),
+            OccurrenceTime.endExclusiveOf(to)
+        )
         .stream()
         .map(TransactionService::toResponse)
         .toList();
@@ -54,13 +49,13 @@ public class TransactionService {
 
   @Transactional
   public TransactionResponse create(UserEntity owner, SaveTransactionRequest request) {
-    validatePaidAt(request.paidAt());
+    ZoneId zone = validatePaidAt(request);
     int amountInCents = request.amountCents();
     AccountEntity account = findAccountForUpdate(owner, request.accountId());
     CategoryEntity category = findCategory(owner, request);
 
     TransactionEntity transaction = new TransactionEntity();
-    applyRequest(transaction, request, account, category, amountInCents);
+    applyRequest(transaction, request, zone, account, category, amountInCents);
     applyBalanceChange(account, signedAmount(request.type(), amountInCents));
     accountRepository.save(account);
 
@@ -69,7 +64,7 @@ public class TransactionService {
 
   @Transactional
   public TransactionResponse update(UserEntity owner, UUID transactionId, SaveTransactionRequest request) {
-    validatePaidAt(request.paidAt());
+    ZoneId zone = validatePaidAt(request);
     int amountInCents = request.amountCents();
     TransactionEntity transaction = findTransactionForUpdate(owner, transactionId);
     UUID previousAccountId = transaction.getAccount().getId();
@@ -81,7 +76,7 @@ public class TransactionService {
     applyBalanceChange(previousAccount, -signedAmount(transaction.getType(), transaction.getAmount()));
     applyBalanceChange(nextAccount, signedAmount(request.type(), amountInCents));
     accountRepository.saveAll(accounts.values());
-    applyRequest(transaction, request, nextAccount, category, amountInCents);
+    applyRequest(transaction, request, zone, nextAccount, category, amountInCents);
 
     return toResponse(transactionRepository.save(transaction));
   }
@@ -104,6 +99,7 @@ public class TransactionService {
         transaction.getType(),
         transaction.getAmount(),
         transaction.getPaidAt(),
+        transaction.getTimeZone(),
         account.getId(),
         account.getLabel(),
         account.getType(),
@@ -151,6 +147,7 @@ public class TransactionService {
   private static void applyRequest(
       TransactionEntity transaction,
       SaveTransactionRequest request,
+      ZoneId zone,
       AccountEntity account,
       CategoryEntity category,
       int amountInCents
@@ -158,15 +155,16 @@ public class TransactionService {
     transaction.setDescription(request.description().trim());
     transaction.setType(request.type());
     transaction.setAmount(amountInCents);
-    transaction.setPaidAt(request.paidAt().atStartOfDay(FINANCIAL_ZONE).toInstant());
+    transaction.setPaidAt(OccurrenceTime.toMinutes(request.paidAt()));
+    transaction.setTimeZone(zone.getId());
     transaction.setAccount(account);
     transaction.setCategory(category);
   }
 
-  private static void validatePaidAt(LocalDate paidAt) {
-    if (paidAt.isAfter(LocalDate.now(FINANCIAL_ZONE))) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data da movimentação não pode ser futura.");
-    }
+  private static ZoneId validatePaidAt(SaveTransactionRequest request) {
+    ZoneId zone = OccurrenceTime.zone(request.timeZone());
+    OccurrenceTime.requireNotFuture(request.paidAt(), zone, "A data e a hora da movimentação não podem ser futuras.");
+    return zone;
   }
 
   private static int signedAmount(TransactionType type, int amount) {

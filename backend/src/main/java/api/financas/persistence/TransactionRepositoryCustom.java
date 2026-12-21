@@ -2,10 +2,10 @@ package api.financas.persistence;
 
 import api.financas.entity.TransactionEntity;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 public interface TransactionRepositoryCustom {
-  List<TransactionEntity> findAllForOwnerAndPeriod(UUID ownerId, Instant fromAt, Instant toExclusive);
+  List<TransactionEntity> findAllForOwnerAndPeriod(UUID ownerId, LocalDateTime fromAt, LocalDateTime toExclusive);
 }

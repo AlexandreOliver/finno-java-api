@@ -42,7 +42,7 @@ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.m
 | Filtros por tipo, conta, categoria e busca textual | Só `from` e `to` | O frontend teria de baixar o período inteiro e filtrar localmente |
 | Paginação | Devolve a lista inteira | Pode ficar pesado com o histórico crescendo |
 | Totais de entradas e saídas do filtro | Não existe | O cabeçalho da tela mostra esses totais; com paginação, o frontend não consegue calculá-los |
-| `paidAt` como data local (`YYYY-MM-DD`) | O `POST` recebe `LocalDate`, mas a resposta devolve um `Instant` no início do dia em `America/Sao_Paulo` | Um navegador em outro fuso pode exibir o dia anterior |
+| `paidAt` como data local (`YYYY-MM-DD`) | `paidAt` como data e hora local (`YYYY-MM-DDTHH:mm`) e `timeZone` | Decidido pela [ADR 0011](../decisions/0011-data-hora-local-com-fuso.md): o contrato do frontend deve passar a guardar a hora e o fuso |
 | `amountCents` inteiro | `amountCents` inteiro | Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md) |
 
 ### Painel (visão geral)
@@ -72,14 +72,14 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 1. ~~**Categorias globais e criadas por texto.**~~ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
 2. ~~**Tipo de conta.**~~ Resolvido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): a conta é um local de dinheiro (`CASH` ou `BANK`), com nome livre e instituição opcional; nome e instituição não se repetem por usuário. O `AccountKind` do frontend deve passar a usar `CASH`/`BANK`.
 3. ~~**Representação monetária na API.**~~ Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md): todo valor trafega como centavos inteiros, e decimais respondem `400`.
-4. **Fuso horário fixo.** `TransactionService` usa `America/Sao_Paulo` para converter datas e validar a regra de data não futura. Isso precisa virar decisão explícita: ou guardar a data local (`LocalDate`), ou receber o fuso do usuário.
+4. ~~**Fuso horário fixo.**~~ Resolvido pela [ADR 0011](../decisions/0011-data-hora-local-com-fuso.md): movimentações e transferências guardam a data e hora local e o fuso IANA de quem registrou, e a regra de não futura compara instantes.
 5. **Transferências entre contas.** A API já tem `GET`, `POST` e `DELETE /api/v1/transfers` ([ADR 0007](../decisions/0007-transferencias-entre-locais.md)), e o frontend já tem o cliente e os componentes em `src/features/transfers/`, mas eles ainda não aparecem nas telas: o contrato de `features/finance` não tem transferências, e os dados de exemplo continuam representando a reserva como conta própria. Na integração, o contrato do frontend deve adotar `CASH`/`BANK` (item 2), que é o que a transferência e o resumo por tipo de local usam.
 
 ## Ordem sugerida
 
 1. ~~Decidir o modelo de categorias, criar as rotas e trocar `categoryLabel` por `categoryId`.~~ Feito ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
-2. ~~Ajustar o tipo de conta e passar o JSON para centavos inteiros.~~ Feito ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md) e [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)).
+2. ~~Ajustar o tipo de conta e passar o JSON para centavos inteiros.~~ Feito ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md) e [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Data e hora local com fuso também feito ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)).
 3. Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.
 4. Criar as rotas de resumo.
-5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`.
+5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`. O contrato de `features/finance/model.ts` deve adotar o que já foi decidido: `CASH`/`BANK` no lugar de `AccountKind` (ADR 0009), `description` e `custom` nas categorias (ADR 0008) e `paidAt` com hora mais `timeZone` (ADR 0011).
 6. Incluir as transferências no contrato de `FinanceDataContext` e mostrar `src/features/transfers/` e o resumo por tipo de local na tela de contas.

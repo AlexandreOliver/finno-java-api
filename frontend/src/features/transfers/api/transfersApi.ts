@@ -21,7 +21,8 @@ function isTransfer(value: unknown): value is Transfer {
     && isAccountType(value.targetAccountType)
     && Number.isInteger(value.amountCents)
     && (typeof value.description === 'string' || value.description === null)
-    && typeof value.executedAt === 'string';
+    && typeof value.executedAt === 'string'
+    && typeof value.timeZone === 'string';
 }
 
 export async function fetchTransfers(): Promise<Transfer[]> {

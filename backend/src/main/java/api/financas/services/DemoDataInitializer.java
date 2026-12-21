@@ -23,7 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,7 +39,8 @@ public class DemoDataInitializer implements ApplicationRunner {
   public static final String DEMO_PASSWORD = "FinnoDemo123!";
 
   private static final Logger logger = LoggerFactory.getLogger(DemoDataInitializer.class);
-  private static final ZoneId FINANCIAL_ZONE = ZoneId.of("America/Sao_Paulo");
+  /** Os dados de demonstração são de uma pessoa no Brasil (ADR 0011: cada lançamento guarda seu fuso). */
+  private static final ZoneId DEMO_ZONE = ZoneId.of("America/Sao_Paulo");
 
   private final RegistrationUseCase registrationUseCase;
   private final UserRepository userRepository;
@@ -86,6 +89,7 @@ public class DemoDataInitializer implements ApplicationRunner {
       transaction.setType(demoTransaction.type());
       transaction.setAmount(demoTransaction.amountInCents());
       transaction.setPaidAt(paidAt(demoTransaction.daysAgo()));
+      transaction.setTimeZone(DEMO_ZONE.getId());
       transaction.setCategory(demoTransaction.category());
       transaction.setAccount(demoTransaction.account());
       transactions.add(transaction);
@@ -117,8 +121,8 @@ public class DemoDataInitializer implements ApplicationRunner {
       AccountEntity bankAccount,
       Map<String, CategoryEntity> categories
   ) {
-    int currentMonthRecent = Math.min(2, LocalDate.now(FINANCIAL_ZONE).getDayOfMonth() - 1);
-    int currentMonthYesterday = Math.min(1, LocalDate.now(FINANCIAL_ZONE).getDayOfMonth() - 1);
+    int currentMonthRecent = Math.min(2, LocalDate.now(DEMO_ZONE).getDayOfMonth() - 1);
+    int currentMonthYesterday = Math.min(1, LocalDate.now(DEMO_ZONE).getDayOfMonth() - 1);
 
     return List.of(
         entry("Salário", "Salário", bankAccount, categories, 480000, currentMonthRecent),
@@ -164,11 +168,11 @@ public class DemoDataInitializer implements ApplicationRunner {
     return new DemoTransaction(description, TransactionType.SAIDA, categories.get(category), account, amountInCents, daysAgo);
   }
 
-  private static Instant paidAt(int daysAgo) {
-    return LocalDate.now(FINANCIAL_ZONE)
-        .minusDays(daysAgo)
-        .atStartOfDay(FINANCIAL_ZONE)
-        .toInstant();
+  /** 9h30 do dia, ou agora se esse horário de hoje ainda não chegou. */
+  private static LocalDateTime paidAt(int daysAgo) {
+    LocalDateTime now = LocalDateTime.now(DEMO_ZONE).truncatedTo(ChronoUnit.MINUTES);
+    LocalDateTime candidate = now.toLocalDate().minusDays(daysAgo).atTime(9, 30);
+    return candidate.isAfter(now) ? now : candidate;
   }
 
   private record DemoTransaction(

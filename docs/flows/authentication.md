@@ -51,7 +51,7 @@ O frontend mantém o access token em memória e chama `POST /api/v1/auth/refresh
 ## Movimentações e dashboard
 
 - `GET /api/v1/transactions` lista transações das contas do usuário autenticado.
-- `from` e `to` são parâmetros opcionais no formato `YYYY-MM-DD`; quando usados, incluem o dia inteiro no fuso `America/Sao_Paulo`. Intervalo invertido retorna `400`.
+- `from` e `to` são parâmetros opcionais no formato `YYYY-MM-DD`; quando usados, incluem o dia inteiro e são comparados com a data local de cada movimentação ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)). Intervalo invertido retorna `400`.
 - A resposta inclui conta, categoria, tipo, valor em centavos (`amountCents`) e data da movimentação. O proprietário é sempre inferido do JWT.
 - O frontend consulta o mês atual por padrão e permite alterar o período para atualizar a lista e o resumo de receitas/despesas.
 

@@ -11,7 +11,8 @@ Representa dinheiro movido entre dois locais (`Account`) do mesmo usuário: um s
 | `targetAccount` | `Account`       | `target_account_id` | Local para onde o dinheiro vai; diferente da origem.          |
 | `amount`        | `Money`         | `integer`           | Valor positivo em centavos; na API, `amountCents` (inteiro).  |
 | `description`   | `String?`       | `varchar(200)`      | Observação opcional; texto em branco vira `null`.             |
-| `executedAt`    | `Instant`       | `timestamp`         | Dia da transferência, no início do dia em `America/Sao_Paulo`; não pode ser futuro. |
+| `executedAt`    | `LocalDateTime` | `timestamp`         | Data e hora local da transferência, com minutos; não pode ser futura ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)). |
+| `timeZone`      | `String`        | `time_zone`         | Fuso IANA de quem registrou, como `America/Sao_Paulo`.        |
 | `createdAt`     | `Instant`       | `timestamp`         | Momento do registro; desempata a ordenação.                   |
 
 ## Regras
@@ -27,7 +28,7 @@ Representa dinheiro movido entre dois locais (`Account`) do mesmo usuário: um s
 
 Todas as rotas exigem `Authorization: Bearer <accessToken>`.
 
-- `GET /api/v1/transfers?from=YYYY-MM-DD&to=YYYY-MM-DD` lista as transferências do usuário, da mais recente para a mais antiga. Os limites são opcionais e inclusivos; `from` posterior a `to` retorna `400`.
+- `GET /api/v1/transfers?from=YYYY-MM-DD&to=YYYY-MM-DD` lista as transferências do usuário, da mais recente para a mais antiga. Os limites são opcionais e inclusivos, comparados com a data local de cada transferência; `from` posterior a `to` retorna `400`.
 - `POST /api/v1/transfers` cria uma transferência e retorna `201 Created`. Corpo:
 
   ```json
@@ -35,7 +36,8 @@ Todas as rotas exigem `Authorization: Bearer <accessToken>`.
     "sourceAccountId": "uuid",
     "targetAccountId": "uuid",
     "amountCents": 12050,
-    "executedAt": "2026-12-20",
+    "executedAt": "2026-12-20T14:35",
+    "timeZone": "America/Sao_Paulo",
     "description": "Depósito em espécie"
   }
   ```
@@ -57,7 +59,8 @@ Formato da resposta:
   "targetAccountType": "BANK",
   "amountCents": 12050,
   "description": "Depósito em espécie",
-  "executedAt": "2026-12-20T03:00:00Z"
+  "executedAt": "2026-12-20T14:35",
+  "timeZone": "America/Sao_Paulo"
 }
 ```
 

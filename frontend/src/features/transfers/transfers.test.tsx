@@ -26,7 +26,8 @@ const transfer: Transfer = {
   targetAccountType: 'CASH',
   amountCents: 15000,
   description: 'Saque',
-  executedAt: '2026-12-20T03:00:00Z',
+  executedAt: '2026-12-20T14:35',
+  timeZone: 'America/Sao_Paulo',
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -50,7 +51,7 @@ describe('BalanceSummary', () => {
 describe('TransferForm', () => {
   function renderForm(onSubmit = vi.fn(async () => true)) {
     render(
-      <TransferForm accounts={accounts} feedback="" feedbackType="success" isSubmitting={false} onSubmit={onSubmit} today="2026-12-20" />,
+      <TransferForm accounts={accounts} feedback="" feedbackType="success" isSubmitting={false} onSubmit={onSubmit} now="2026-12-20T15:00" timeZone="America/Sao_Paulo" />,
     );
     return onSubmit;
   }
@@ -69,7 +70,8 @@ describe('TransferForm', () => {
       sourceAccountId: 'cash',
       targetAccountId: 'bank',
       amountCents: 123456,
-      executedAt: '2026-12-20',
+      executedAt: '2026-12-20T15:00',
+      timeZone: 'America/Sao_Paulo',
       description: 'Depósito',
     }));
     await waitFor(() => expect((screen.getByLabelText('Valor transferido') as HTMLInputElement).value).toBe(''));
@@ -91,7 +93,7 @@ describe('TransferForm', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/valor positivo/i);
 
     fireEvent.change(screen.getByLabelText('Valor transferido'), { target: { value: '10' } });
-    fireEvent.change(screen.getByLabelText(/data da transferência/i), { target: { value: '2026-12-21' } });
+    fireEvent.change(screen.getByLabelText(/data e hora da transferência/i), { target: { value: '2026-12-20T15:01' } });
     submit();
     expect(screen.getByRole('alert').textContent).toMatch(/futuro/i);
     expect(onSubmit).not.toHaveBeenCalled();
@@ -102,7 +104,7 @@ describe('TransferList', () => {
   test('lista as transferências e pede a exclusão', () => {
     const onDelete = vi.fn();
     render(<TransferList deletingId={null} isLoading={false} onDelete={onDelete} transfers={[transfer]} />);
-    expect(screen.getByRole('list', { name: 'Transferências' }).textContent).toMatch(/20 de dez\.? de 2026 · Saque/);
+    expect(screen.getByRole('list', { name: 'Transferências' }).textContent).toMatch(/20 dez 2026, 14:35 · Saque/);
     fireEvent.click(screen.getByRole('button', { name: 'Excluir transferência Conta corrente para Carteira' }));
     expect(onDelete).toHaveBeenCalledWith(transfer);
   });
@@ -127,7 +129,7 @@ describe('transfersApi', () => {
 
   test('envia o cadastro como JSON', async () => {
     authorizedFetchMock.mockResolvedValueOnce(jsonResponse(transfer, 201));
-    const input = { sourceAccountId: 'bank', targetAccountId: 'cash', amountCents: 15000, executedAt: '2026-12-20', description: null };
+    const input = { sourceAccountId: 'bank', targetAccountId: 'cash', amountCents: 15000, executedAt: '2026-12-20T14:35', timeZone: 'America/Sao_Paulo', description: null };
     await createTransfer(input);
     expect(authorizedFetchMock).toHaveBeenCalledWith('/api/v1/transfers', {
       method: 'POST',

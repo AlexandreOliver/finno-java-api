@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -35,8 +36,13 @@ public class TransferEntity {
   @Column(name = "description", length = 200)
   private String description;
 
+  /** Data e hora local em que a transferência aconteceu, no fuso {@link #timeZone} (ADR 0011). */
   @Column(name = "executed_at", nullable = false)
-  private Instant executedAt;
+  private LocalDateTime executedAt;
+
+  /** Fuso IANA de quem registrou, como "America/Sao_Paulo". */
+  @Column(name = "time_zone", nullable = false, length = 64)
+  private String timeZone;
 
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;

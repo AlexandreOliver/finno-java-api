@@ -15,8 +15,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -34,7 +34,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TransferServiceTest {
-  private static final ZoneId FINANCIAL_ZONE = ZoneId.of("America/Sao_Paulo");
+  private static final String TIME_ZONE = "America/Sao_Paulo";
+  private static final ZoneId ZONE = ZoneId.of(TIME_ZONE);
 
   @Mock
   private TransferRepository transferRepository;
@@ -102,7 +103,8 @@ class TransferServiceTest {
         UUID.randomUUID(),
         UUID.randomUUID(),
         1000,
-        LocalDate.now(FINANCIAL_ZONE).plusDays(1),
+        LocalDateTime.now(ZONE).plusDays(1),
+        TIME_ZONE,
         null
     );
 
@@ -179,13 +181,14 @@ class TransferServiceTest {
     transfer.setSourceAccount(bank);
     transfer.setTargetAccount(wallet);
     transfer.setAmount(20_000);
-    transfer.setExecutedAt(Instant.parse("2026-12-10T03:00:00Z"));
+    transfer.setExecutedAt(LocalDateTime.of(2026, 12, 10, 18, 5));
+    transfer.setTimeZone(TIME_ZONE);
     LocalDate from = LocalDate.of(2026, 12, 1);
     LocalDate to = LocalDate.of(2026, 12, 31);
     when(transferRepository.findAllForOwnerAndPeriod(
         owner.getId(),
-        from.atStartOfDay(FINANCIAL_ZONE).toInstant(),
-        to.plusDays(1).atStartOfDay(FINANCIAL_ZONE).toInstant()
+        from.atStartOfDay(),
+        to.plusDays(1).atStartOfDay()
     )).thenReturn(List.of(transfer));
 
     var result = transferService.findAll(owner, from, to);
@@ -193,6 +196,8 @@ class TransferServiceTest {
     assertEquals(1, result.size());
     assertEquals(20_000, result.getFirst().amountCents());
     assertEquals(bank.getId(), result.getFirst().sourceAccountId());
+    assertEquals(LocalDateTime.of(2026, 12, 10, 18, 5), result.getFirst().executedAt());
+    assertEquals(TIME_ZONE, result.getFirst().timeZone());
   }
 
   @Test
@@ -211,7 +216,9 @@ class TransferServiceTest {
   }
 
   private static SaveTransferRequest request(UUID sourceId, UUID targetId, int amountCents, String description) {
-    return new SaveTransferRequest(sourceId, targetId, amountCents, LocalDate.now(FINANCIAL_ZONE), description);
+    return new SaveTransferRequest(
+        sourceId, targetId, amountCents, LocalDateTime.now(ZONE).minusHours(1), TIME_ZONE, description
+    );
   }
 
   private static UserEntity owner() {

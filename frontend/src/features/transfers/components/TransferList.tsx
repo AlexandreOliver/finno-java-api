@@ -1,4 +1,5 @@
 import { ArrowRight, Trash2 } from 'lucide-react';
+import { formatLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL } from '../../../shared/lib/format';
 import type { Transfer } from '../model/transfer';
 
@@ -8,14 +9,6 @@ interface TransferListProps {
   deletingId: string | null;
   onDelete: (transfer: Transfer) => void;
 }
-
-/** A API grava `executedAt` no início do dia em America/Sao_Paulo (ADR 0007). */
-const dateFormatter = new Intl.DateTimeFormat('pt-BR', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'America/Sao_Paulo',
-});
 
 export function transferName(transfer: Transfer): string {
   return `${transfer.sourceAccountLabel} para ${transfer.targetAccountLabel}`;
@@ -44,7 +37,7 @@ export default function TransferList({ transfers, isLoading, deletingId, onDelet
               <span>{transfer.targetAccountLabel}</span>
             </p>
             <p className="mt-0.5 truncate text-xs text-finno-muted">
-              {dateFormatter.format(new Date(transfer.executedAt))}
+              {formatLocalDateTime(transfer.executedAt)}
               {transfer.description ? ` · ${transfer.description}` : ''}
             </p>
           </div>

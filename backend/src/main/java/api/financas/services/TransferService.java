@@ -33,24 +33,19 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class TransferService {
-  private static final ZoneId FINANCIAL_ZONE = ZoneId.of("America/Sao_Paulo");
-  private static final Instant EARLIEST = Instant.parse("1970-01-01T00:00:00Z");
 
   private final TransferRepository transferRepository;
   private final AccountRepository accountRepository;
 
+  /** {@code from} e {@code to} são datas locais inclusivas, comparadas com a data local de cada transferência. */
   @Transactional(readOnly = true)
   public List<TransferResponse> findAll(UserEntity owner, LocalDate from, LocalDate to) {
-    if (from != null && to != null && from.isAfter(to)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data inicial deve ser anterior à data final.");
-    }
-
-    // Transferências não podem ter data futura, então "amanhã" é um limite superior seguro.
-    Instant fromAt = from == null ? EARLIEST : from.atStartOfDay(FINANCIAL_ZONE).toInstant();
-    LocalDate lastDay = to == null ? LocalDate.now(FINANCIAL_ZONE) : to;
-    Instant toExclusive = lastDay.plusDays(1).atStartOfDay(FINANCIAL_ZONE).toInstant();
-
-    return transferRepository.findAllForOwnerAndPeriod(owner.getId(), fromAt, toExclusive)
+    OccurrenceTime.requireOrderedPeriod(from, to);
+    return transferRepository.findAllForOwnerAndPeriod(
+            owner.getId(),
+            OccurrenceTime.startOf(from),
+            OccurrenceTime.endExclusiveOf(to)
+        )
         .stream()
         .map(TransferService::toResponse)
         .toList();
@@ -61,9 +56,8 @@ public class TransferService {
     if (request.sourceAccountId().equals(request.targetAccountId())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escolha locais de origem e destino diferentes.");
     }
-    if (request.executedAt().isAfter(LocalDate.now(FINANCIAL_ZONE))) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data da transferência não pode ser futura.");
-    }
+    ZoneId zone = OccurrenceTime.zone(request.timeZone());
+    OccurrenceTime.requireNotFuture(request.executedAt(), zone, "A data e a hora da transferência não podem ser futuras.");
     int amountInCents = request.amountCents();
 
     Map<UUID, AccountEntity> accounts = lockAccounts(owner, request.sourceAccountId(), request.targetAccountId());
@@ -79,7 +73,8 @@ public class TransferService {
     transfer.setTargetAccount(target);
     transfer.setAmount(amountInCents);
     transfer.setDescription(normalizeDescription(request.description()));
-    transfer.setExecutedAt(request.executedAt().atStartOfDay(FINANCIAL_ZONE).toInstant());
+    transfer.setExecutedAt(OccurrenceTime.toMinutes(request.executedAt()));
+    transfer.setTimeZone(zone.getId());
     transfer.setCreatedAt(Instant.now());
 
     return toResponse(transferRepository.save(transfer));
@@ -147,7 +142,8 @@ public class TransferService {
         target.getType(),
         transfer.getAmount(),
         transfer.getDescription(),
-        transfer.getExecutedAt()
+        transfer.getExecutedAt(),
+        transfer.getTimeZone()
     );
   }
 }

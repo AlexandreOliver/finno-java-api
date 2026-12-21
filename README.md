@@ -107,6 +107,7 @@ A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave d
 - `GET /api/v1/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD` - Lista movimentações do usuário autenticado; os limites são inclusivos e opcionais.
 - `POST /api/v1/transactions`, `PUT /api/v1/transactions/{id}` e `DELETE /api/v1/transactions/{id}` - Cadastram, editam e excluem movimentações; a categoria é informada por `categoryId`. A exclusão é permanente e recalcula o saldo afetado.
 - `GET /api/v1/transfers`, `POST /api/v1/transfers` e `DELETE /api/v1/transfers/{id}` - Listam, registram e excluem transferências entre locais do usuário (por exemplo, um saque ou um depósito em espécie). Debitam a origem e creditam o destino sem alterar o total nem gerar receita ou despesa. Veja a [entidade Transfer](docs/Entities/Transfer.md).
+- Datas de movimentações e transferências são data e hora local (`"2026-12-20T14:35"`) com o fuso IANA de quem registrou (`timeZone`); não podem ser futuras ([ADR 0011](docs/decisions/0011-data-hora-local-com-fuso.md)).
 - Todos os valores monetários, nas requisições e nas respostas, são centavos inteiros (`amountCents`, `balanceCents`, `openingBalanceCents`); decimais respondem `400` ([ADR 0010](docs/decisions/0010-valores-em-centavos-na-api.md)).
 - Veja o [fluxo de autenticação](docs/flows/authentication.md) para detalhes.
 - Envie `Authorization: Bearer <accessToken>` nas demais rotas; sem token válido elas respondem `401`.

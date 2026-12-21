@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record SaveTransactionRequest(
@@ -14,7 +14,10 @@ public record SaveTransactionRequest(
     @NotNull TransactionType type,
     /** Valor positivo em centavos (ADR 0010). */
     @NotNull @Positive Integer amountCents,
-    @NotNull LocalDate paidAt,
+    /** Data e hora local, como "2026-12-20T14:35" (ADR 0011). */
+    @NotNull LocalDateTime paidAt,
+    /** Fuso IANA de quem registra, como "America/Sao_Paulo". */
+    @NotBlank @Size(max = 64) String timeZone,
     @NotNull UUID accountId,
     @NotNull UUID categoryId
 ) { }

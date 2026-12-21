@@ -13,6 +13,7 @@ function isTransaction(value: unknown): value is Transaction {
     && (value.type === 'SAIDA' || value.type === 'ENTRADA')
     && Number.isInteger(value.amountCents)
     && typeof value.paidAt === 'string'
+    && typeof value.timeZone === 'string'
     && typeof value.accountId === 'string'
     && typeof value.accountLabel === 'string'
     && (value.accountType === 'CASH' || value.accountType === 'BANK')

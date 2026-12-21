@@ -15,7 +15,7 @@ Até aqui, o único jeito de registrar um saque seria lançar uma despesa numa c
 ## Decisão
 
 - A transferência é uma entidade própria (`transfers`), separada de `transactions`. Não tem tipo `ENTRADA`/`SAIDA` nem categoria, e não entra nos totais de receitas e despesas.
-- Ela registra a conta de origem, a conta de destino, o valor positivo em centavos, a data de execução (não futura, gravada no início do dia em `America/Sao_Paulo`) e uma observação opcional.
+- Ela registra a conta de origem, a conta de destino, o valor positivo em centavos, a data e hora local de execução, com o fuso de quem registrou (não futura; ver [ADR 0011](0011-data-hora-local-com-fuso.md)) e uma observação opcional.
 - Origem e destino devem ser diferentes, e os dois devem pertencer ao usuário autenticado. Conta de outro usuário é tratada como inexistente (`404`). A regra de contas diferentes também é garantida por um `CHECK` no banco.
 - Vale entre quaisquer tipos de local: `CASH`→`BANK`, `BANK`→`CASH`, `BANK`→`BANK` e `CASH`→`CASH`.
 - Criar uma transferência debita a origem e credita o destino pelo mesmo valor, na mesma transação de banco de dados. Assim, a soma dos saldos do usuário fica inalterada.

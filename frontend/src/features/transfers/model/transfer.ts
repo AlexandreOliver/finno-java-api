@@ -15,7 +15,10 @@ export interface Transfer {
   /** Valor positivo em centavos (ADR 0010). */
   amountCents: number;
   description: string | null;
+  /** Data e hora local, como "2026-12-20T14:35" (ADR 0011). */
   executedAt: string;
+  /** Fuso IANA de quem registrou, como "America/Sao_Paulo". */
+  timeZone: string;
 }
 
 export interface SaveTransferInput {
@@ -23,6 +26,9 @@ export interface SaveTransferInput {
   targetAccountId: string;
   /** Valor positivo em centavos (ADR 0010). */
   amountCents: number;
+  /** Data e hora local, como "2026-12-20T14:35" (ADR 0011). */
   executedAt: string;
+  /** Fuso IANA de quem registrou, como "America/Sao_Paulo". */
+  timeZone: string;
   description: string | null;
 }
