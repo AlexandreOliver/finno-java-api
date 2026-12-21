@@ -1,6 +1,6 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
-import type { Account, CreateAccountInput } from '../model/account';
+import type { Account, CreateAccountInput, UpdateAccountInput } from '../model/account';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -45,4 +45,29 @@ export async function createAccount(input: CreateAccountInput): Promise<Account>
     throw new ApiError('A API retornou uma conta inválida.');
   }
   return result;
+}
+
+export async function updateAccount(id: string, input: UpdateAccountInput): Promise<Account> {
+  const response = await authorizedFetch(`/api/v1/accounts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível salvar esta conta.');
+  }
+
+  const result: unknown = await response.json();
+  if (!isAccount(result)) {
+    throw new ApiError('A API retornou uma conta inválida.');
+  }
+  return result;
+}
+
+/** Só funciona com saldo zero e sem movimentações nem transferências; senão a API responde 409. */
+export async function deleteAccount(id: string): Promise<void> {
+  const response = await authorizedFetch(`/api/v1/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!response.ok) {
+    await throwResponseError(response, 'Não foi possível excluir esta conta. Ela precisa estar com saldo zero e sem lançamentos.');
+  }
 }

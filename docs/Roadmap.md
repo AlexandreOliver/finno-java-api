@@ -34,6 +34,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Editar contas (nome, instituição, saldo inicial e data de abertura) e excluir contas com saldo zero e sem lançamentos ([ADR 0015](decisions/0015-edicao-e-exclusao-de-contas.md)).
 - [x] Expor os dados do usuário autenticado em `GET /api/v1/users/me`.
 - [x] Guardar o saldo inicial e a data de abertura das contas, para o histórico de saldo não contar o saldo inicial antes da abertura ([ADR 0014](decisions/0014-saldo-inicial-e-data-de-abertura.md)).
 - [x] Resumos do painel (mês e saldo ao longo do ano) calculados sob demanda, sem tabela de totais ([ADR 0013](decisions/0013-resumos-calculados-sob-demanda.md)).

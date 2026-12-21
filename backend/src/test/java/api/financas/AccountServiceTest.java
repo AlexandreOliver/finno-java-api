@@ -4,7 +4,10 @@ import api.financas.dtos.request.CreateAccountRequest;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
+import api.financas.dtos.request.UpdateAccountRequest;
 import api.financas.persistence.AccountRepository;
+import api.financas.persistence.TransactionRepository;
+import api.financas.persistence.TransferRepository;
 import api.financas.services.AccountService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,6 +38,12 @@ class AccountServiceTest {
 
   @Mock
   private AccountRepository accountRepository;
+
+  @Mock
+  private TransactionRepository transactionRepository;
+
+  @Mock
+  private TransferRepository transferRepository;
 
   @InjectMocks
   private AccountService accountService;
@@ -206,6 +216,142 @@ class AccountServiceTest {
     accountService.findAll(owner);
 
     verify(accountRepository).findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
+  }
+
+  @Test
+  void updatesEditableFieldsAndShiftsTheBalanceByTheOpeningBalanceChange() {
+    UserEntity owner = owner();
+    // Abriu com 1.000,00 e hoje tem 1.250,00: os lançamentos somaram 250,00.
+    AccountEntity account = existing(owner, AccountType.BANK, 100_000, 125_000);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId())).thenReturn(Optional.of(account));
+    when(accountRepository.saveAndFlush(account)).thenReturn(account);
+
+    var response = accountService.update(owner, account.getId(), new UpdateAccountRequest(
+        "  Reserva   de emergência ", " Banco Aurora ", 80_000, LocalDate.of(2025, 3, 1)
+    ));
+
+    assertEquals("Reserva de emergência", response.label());
+    assertEquals("Banco Aurora", response.institutionName());
+    assertEquals(80_000, response.openingBalanceCents());
+    assertEquals(LocalDate.of(2025, 3, 1), response.openedOn());
+    assertEquals(105_000, response.balanceCents(), "os 250,00 dos lançamentos continuam somados");
+    assertEquals(AccountType.BANK, response.type());
+    verify(accountRepository).existsWithLabelAndInstitutionExcept(
+        owner.getId(), account.getId(), "Reserva de emergência", "Banco Aurora"
+    );
+  }
+
+  @Test
+  void rejectsADuplicatedNameFromAnotherAccountWhenEditing() {
+    UserEntity owner = owner();
+    AccountEntity account = existing(owner, AccountType.BANK, 0, 0);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId())).thenReturn(Optional.of(account));
+    when(accountRepository.existsWithLabelAndInstitutionExcept(owner.getId(), account.getId(), "Nubank", ""))
+        .thenReturn(true);
+
+    var exception = assertThrows(ResponseStatusException.class, () -> accountService.update(
+        owner, account.getId(), new UpdateAccountRequest("Nubank", null, 0, OPENED_ON)
+    ));
+
+    assertEquals(409, exception.getStatusCode().value());
+    verify(accountRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void keepsCashAccountsWithoutInstitutionWhenEditing() {
+    UserEntity owner = owner();
+    AccountEntity account = existing(owner, AccountType.CASH, 0, 0);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId())).thenReturn(Optional.of(account));
+
+    assertThrows(ResponseStatusException.class, () -> accountService.update(
+        owner, account.getId(), new UpdateAccountRequest("Carteira", "Banco", 0, OPENED_ON)
+    ));
+    assertThrows(ResponseStatusException.class, () -> accountService.update(
+        owner, account.getId(), new UpdateAccountRequest("Carteira", null, 0, LocalDate.now(ZoneOffset.UTC).plusDays(2))
+    ));
+    verify(accountRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void rejectsEditsThatWouldOverflowTheBalance() {
+    UserEntity owner = owner();
+    AccountEntity account = existing(owner, AccountType.BANK, 0, Integer.MAX_VALUE - 10);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId())).thenReturn(Optional.of(account));
+
+    assertThrows(ResponseStatusException.class, () -> accountService.update(
+        owner, account.getId(), new UpdateAccountRequest("Conta", null, 100, OPENED_ON)
+    ));
+    verify(accountRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void treatsAnotherUsersAccountAsMissing() {
+    UserEntity owner = owner();
+    UUID otherAccountId = UUID.randomUUID();
+    when(accountRepository.findOwnedByIdForUpdate(otherAccountId, owner.getId())).thenReturn(Optional.empty());
+
+    var onUpdate = assertThrows(ResponseStatusException.class, () -> accountService.update(
+        owner, otherAccountId, new UpdateAccountRequest("Conta", null, 0, OPENED_ON)
+    ));
+    var onDelete = assertThrows(ResponseStatusException.class, () -> accountService.delete(owner, otherAccountId));
+
+    assertEquals(404, onUpdate.getStatusCode().value());
+    assertEquals(404, onDelete.getStatusCode().value());
+  }
+
+  @Test
+  void deletesAnAccountWithZeroBalanceAndNoHistory() {
+    UserEntity owner = owner();
+    AccountEntity account = existing(owner, AccountType.CASH, 0, 0);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId())).thenReturn(Optional.of(account));
+
+    accountService.delete(owner, account.getId());
+
+    verify(accountRepository).delete(account);
+  }
+
+  @Test
+  void refusesToDeleteAnAccountWithBalance() {
+    UserEntity owner = owner();
+    AccountEntity account = existing(owner, AccountType.BANK, 0, -1);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId())).thenReturn(Optional.of(account));
+
+    var exception = assertThrows(ResponseStatusException.class, () -> accountService.delete(owner, account.getId()));
+
+    assertEquals(409, exception.getStatusCode().value());
+    verify(accountRepository, never()).delete(any());
+  }
+
+  @Test
+  void refusesToDeleteAnAccountWithTransactionsOrTransfers() {
+    UserEntity owner = owner();
+    AccountEntity withTransactions = existing(owner, AccountType.BANK, 0, 0);
+    AccountEntity withTransfers = existing(owner, AccountType.BANK, 0, 0);
+    when(accountRepository.findOwnedByIdForUpdate(withTransactions.getId(), owner.getId()))
+        .thenReturn(Optional.of(withTransactions));
+    when(accountRepository.findOwnedByIdForUpdate(withTransfers.getId(), owner.getId()))
+        .thenReturn(Optional.of(withTransfers));
+    when(transactionRepository.existsByAccount_Id(withTransactions.getId())).thenReturn(true);
+    when(transferRepository.existsForAccount(withTransfers.getId())).thenReturn(true);
+
+    var first = assertThrows(ResponseStatusException.class, () -> accountService.delete(owner, withTransactions.getId()));
+    var second = assertThrows(ResponseStatusException.class, () -> accountService.delete(owner, withTransfers.getId()));
+
+    assertEquals(409, first.getStatusCode().value());
+    assertEquals(409, second.getStatusCode().value());
+    verify(accountRepository, never()).delete(any());
+  }
+
+  private static AccountEntity existing(UserEntity owner, AccountType type, int openingBalance, int balance) {
+    AccountEntity account = new AccountEntity();
+    account.setId(UUID.randomUUID());
+    account.setOwner(owner);
+    account.setLabel("Conta");
+    account.setType(type);
+    account.setOpeningBalance(openingBalance);
+    account.setOpenedOn(OPENED_ON);
+    account.setBalance(balance);
+    return account;
   }
 
   private static UserEntity owner() {

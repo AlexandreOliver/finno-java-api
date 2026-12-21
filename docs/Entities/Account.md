@@ -32,7 +32,8 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco. Os
 - O saldo pode ser negativo, por exemplo, quando uma conta bancária usa limite.
 - A conta “Principal” criada junto com o usuário é uma carteira (`CASH`) com saldo zero, aberta no dia do cadastro em UTC. A migração classifica contas existentes como `CASH` sem apagar seus dados.
 - `GET /api/v1/accounts` lista os locais do usuário autenticado. `POST /api/v1/accounts` cria um local; nome, tipo, instituição (opcional, só para `BANK`), saldo inicial (`openingBalanceCents`) e data de abertura (`openedOn`) são informados no corpo. A resposta traz `balanceCents`, `openingBalanceCents` e `openedOn`.
-- Nesta etapa não há endpoints para editar ou excluir locais.
+- `PUT /api/v1/accounts/{id}` edita nome, instituição, saldo inicial e data de abertura, com as mesmas validações do cadastro. O tipo não muda. O saldo atual muda pela mesma diferença do saldo inicial, porque é o saldo inicial mais os lançamentos ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)).
+- `DELETE /api/v1/accounts/{id}` exclui o local permanentemente, mas só com saldo zero e sem movimentações nem transferências. Caso contrário, responde `409`. Local de outro usuário responde `404`.
 - Os endpoints exigem JWT Bearer. A API obtém o proprietário da identidade autenticada e não recebe `ownerId` do cliente.
 - Contas de investimento e cartões não fazem parte deste modelo inicial.
 

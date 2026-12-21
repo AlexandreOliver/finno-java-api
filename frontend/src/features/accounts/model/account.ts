@@ -22,3 +22,12 @@ export interface CreateAccountInput {
   /** Data local de abertura, como "2026-01-15"; não pode ser futura (ADR 0014). */
   openedOn: string;
 }
+
+/** Campos editáveis de uma conta (ADR 0015). O tipo não muda. */
+export interface UpdateAccountInput {
+  label: string;
+  institutionName: string | null;
+  /** Novo saldo na data de abertura; o saldo atual muda pela mesma diferença. */
+  openingBalanceCents: number;
+  openedOn: string;
+}

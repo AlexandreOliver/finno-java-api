@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createAccount, fetchAccounts } from './accountsApi';
+import { createAccount, deleteAccount, fetchAccounts, updateAccount } from './accountsApi';
 
 vi.mock('../../auth/api/authApi', () => ({ authorizedFetch: vi.fn() }));
 const { authorizedFetch } = await import('../../auth/api/authApi');
@@ -45,5 +45,36 @@ describe('accountsApi', () => {
     authorizedFetchMock.mockResolvedValue(jsonResponse([withoutOpenedOn]));
 
     await expect(fetchAccounts()).rejects.toThrow('A API retornou uma lista de contas inválida.');
+  });
+
+  test('edita nome, saldo inicial e data de abertura', async () => {
+    authorizedFetchMock.mockResolvedValue(jsonResponse({ ...account, label: 'Reserva de emergência', openingBalanceCents: 80000 }));
+
+    const result = await updateAccount('a1', {
+      label: 'Reserva de emergência',
+      institutionName: 'Banco Exemplo',
+      openingBalanceCents: 80000,
+      openedOn: '2026-03-01',
+    });
+
+    const [path, init] = authorizedFetchMock.mock.calls[0];
+    expect(path).toBe('/api/v1/accounts/a1');
+    expect(init?.method).toBe('PUT');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      label: 'Reserva de emergência',
+      institutionName: 'Banco Exemplo',
+      openingBalanceCents: 80000,
+      openedOn: '2026-03-01',
+    });
+    expect(result.label).toBe('Reserva de emergência');
+  });
+
+  test('exclui uma conta e propaga a recusa da API', async () => {
+    authorizedFetchMock.mockResolvedValueOnce({ ok: true, status: 204 } as Response);
+    await expect(deleteAccount('a1')).resolves.toBeUndefined();
+    expect(authorizedFetchMock).toHaveBeenCalledWith('/api/v1/accounts/a1', { method: 'DELETE' });
+
+    authorizedFetchMock.mockResolvedValueOnce(jsonResponse({ status: 409 }, 409));
+    await expect(deleteAccount('a1')).rejects.toThrow();
   });
 });

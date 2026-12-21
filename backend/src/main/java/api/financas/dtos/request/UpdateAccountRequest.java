@@ -1,0 +1,21 @@
+package api.financas.dtos.request;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.time.LocalDate;
+
+/**
+ * Corpo de {@code PUT /api/v1/accounts/{id}}: substitui os campos editáveis (ADR 0015).
+ * O tipo ({@code CASH} ou {@code BANK}) não muda; o saldo atual é recalculado a partir do saldo inicial.
+ *
+ * @param openingBalanceCents novo saldo na data de abertura, em centavos; pode ser negativo
+ * @param openedOn            nova data local de abertura; não pode ser futura
+ */
+public record UpdateAccountRequest(
+    @NotBlank @Size(max = 100) String label,
+    @Size(max = 120) String institutionName,
+    @NotNull Integer openingBalanceCents,
+    @NotNull LocalDate openedOn
+) { }

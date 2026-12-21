@@ -12,6 +12,7 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 |---|---|
 | `GET /api/v1/users/me` | `id`, `name` e `email` do usuário autenticado |
 | `GET /api/v1/accounts` | Contas do usuário, em ordem de criação: `id`, `label`, `type` (`CASH` ou `BANK`), `institutionName`, `balanceCents`, `openingBalanceCents` e `openedOn` |
+| `PUT /api/v1/accounts/{id}` e `DELETE /api/v1/accounts/{id}` | Edita nome, instituição, saldo inicial e data de abertura; exclui uma conta com saldo zero e sem lançamentos ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)) |
 | `POST /api/v1/accounts` | Cria uma conta com `label`, `type`, `institutionName`, `openingBalanceCents` e `openedOn` ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)) |
 | `GET /api/v1/categories` | Categorias do sistema e do usuário: `id`, `label`, `description`, `appliesTo`, `custom` ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)) |
 | `POST /api/v1/categories` | Cria uma categoria do usuário com `label`, `description` e `appliesTo`; nome repetido responde `409` |
@@ -36,7 +37,7 @@ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.m
 | `kind`: `CHECKING`, `SAVINGS` ou `CASH` (corrente, poupança, dinheiro) | `type`: `CASH` ou `BANK` | Decidido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): a API mantém `CASH`/`BANK`, e o contrato do frontend é que muda, ao ligar as telas à API |
 | Variação de cada conta no mês | Só o saldo atual | Exige um resumo por conta, ou o saldo no início do mês |
 | Saldo em centavos (ADR 0002) | `balanceCents` inteiro | Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md) |
-| Editar ou arquivar conta | Não existe | Não há `PUT` nem `DELETE` de conta, nem forma de corrigir o saldo inicial ou a data de abertura. O frontend também ainda não oferece essas ações |
+| Editar ou excluir conta | `PUT` e `DELETE /api/v1/accounts/{id}` | Resolvido pela [ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md). A exclusão exige saldo zero e nenhum lançamento; não há arquivamento. O frontend ainda não oferece essas ações |
 
 ### Transações
 
@@ -60,7 +61,7 @@ Resolvido: `GET /api/v1/users/me` devolve `id`, `name` e `email`, e o frontend t
 
 | Método e rota | Resposta ou efeito |
 |---|---|
-| Nenhuma no momento | As rotas que faltavam para o contrato do frontend existem. Falta a edição de contas (veja a tabela de contas acima) |
+| Nenhuma no momento | As rotas que faltavam para o contrato do frontend existem |
 
 ## Lacunas no modelo
 

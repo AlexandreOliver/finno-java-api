@@ -15,6 +15,12 @@ import java.util.UUID;
 
 public interface TransferRepository extends JpaRepository<TransferEntity, UUID> {
   @Query("""
+      select count(transfer) > 0 from TransferEntity transfer
+      where transfer.sourceAccount.id = :accountId or transfer.targetAccount.id = :accountId
+      """)
+  boolean existsForAccount(@Param("accountId") UUID accountId);
+
+  @Query("""
       select transfer from TransferEntity transfer
       join fetch transfer.sourceAccount source
       join fetch transfer.targetAccount target

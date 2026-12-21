@@ -30,6 +30,21 @@ public interface AccountRepository extends JpaRepository<AccountEntity, UUID> {
       @Param("institutionName") String institutionName
   );
 
+  /** Como {@link #existsWithLabelAndInstitution}, ignorando a própria conta, para a edição. */
+  @Query("""
+      select count(account) > 0 from AccountEntity account
+      where account.owner.id = :ownerId
+        and account.id <> :accountId
+        and lower(account.label) = lower(:label)
+        and lower(coalesce(account.institutionName, '')) = lower(:institutionName)
+      """)
+  boolean existsWithLabelAndInstitutionExcept(
+      @Param("ownerId") UUID ownerId,
+      @Param("accountId") UUID accountId,
+      @Param("label") String label,
+      @Param("institutionName") String institutionName
+  );
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select account from AccountEntity account where account.id = :accountId and account.owner.id = :ownerId")
   Optional<AccountEntity> findOwnedByIdForUpdate(

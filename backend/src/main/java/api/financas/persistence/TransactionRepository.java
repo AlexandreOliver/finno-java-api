@@ -93,6 +93,8 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
 
   boolean existsByCategory_Id(UUID categoryId);
 
+  boolean existsByAccount_Id(UUID accountId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("""
       select transaction from TransactionEntity transaction
