@@ -35,11 +35,11 @@ public class CategoryService {
 
   @Transactional
   public CategoryResponse create(UserEntity owner, CreateCategoryRequest request) {
-    String label = normalizeText(request.label());
+    String label = TextNormalizer.normalize(request.label());
     if (label.length() < 2) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A categoria precisa ter pelo menos 2 caracteres.");
     }
-    String description = normalizeText(request.description());
+    String description = TextNormalizer.normalize(request.description());
     if (description.length() < 2) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A descrição precisa ter pelo menos 2 caracteres.");
     }
@@ -71,11 +71,6 @@ public class CategoryService {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "A categoria está em uso por movimentações.");
     }
     categoryRepository.delete(category);
-  }
-
-  /** Remove espaços nas pontas e junta espaços repetidos: " Pet  shop " vira "Pet shop". */
-  static String normalizeText(String text) {
-    return text.trim().replaceAll("\\s+", " ");
   }
 
   private static CategoryResponse toResponse(CategoryEntity category) {

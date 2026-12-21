@@ -102,7 +102,7 @@ A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave d
 - `POST /api/v1/auth/login` - Login com `email` e `password`; retorna o access token e define o cookie `HttpOnly` de refresh token.
 - `POST /api/v1/auth/refresh` - Rotaciona o refresh token enviado por cookie e retorna um novo access token.
 - `POST /api/v1/auth/logout` - Revoga a família de refresh tokens da sessão e limpa o cookie.
-- `GET /api/v1/accounts` e `POST /api/v1/accounts` - Listam e cadastram locais de dinheiro (dinheiro físico ou conta bancária) do usuário autenticado. O cadastro recebe saldo inicial em reais.
+- `GET /api/v1/accounts` e `POST /api/v1/accounts` - Listam e cadastram locais de dinheiro (`CASH` para espécie ou `BANK` para banco) do usuário autenticado. O cadastro recebe nome, instituição opcional (só para `BANK`) e saldo inicial em reais; nome repetido na mesma instituição responde `409`. Veja a [entidade Account](docs/Entities/Account.md).
 - `GET /api/v1/categories`, `POST /api/v1/categories` e `DELETE /api/v1/categories/{id}` - Listam as categorias do sistema e as do usuário, criam uma categoria do usuário (`label`, `description` e `appliesTo`) e excluem uma categoria do usuário sem uso. Nomes repetidos respondem `409`. Veja a [entidade Category](docs/Entities/Category.md).
 - `GET /api/v1/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD` - Lista movimentações do usuário autenticado; os limites são inclusivos e opcionais.
 - `POST /api/v1/transactions`, `PUT /api/v1/transactions/{id}` e `DELETE /api/v1/transactions/{id}` - Cadastram, editam e excluem movimentações; a categoria é informada por `categoryId`. A exclusão é permanente e recalcula o saldo afetado.

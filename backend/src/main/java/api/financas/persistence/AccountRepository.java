@@ -14,6 +14,22 @@ import java.util.UUID;
 public interface AccountRepository extends JpaRepository<AccountEntity, UUID> {
   List<AccountEntity> findAllByOwner_IdOrderByCreatedAtAsc(UUID ownerId);
 
+  /**
+   * Verifica o nome junto com a instituição, sem diferenciar maiúsculas (ADR 0009).
+   * Passe {@code ""} como instituição para contas sem instituição.
+   */
+  @Query("""
+      select count(account) > 0 from AccountEntity account
+      where account.owner.id = :ownerId
+        and lower(account.label) = lower(:label)
+        and lower(coalesce(account.institutionName, '')) = lower(:institutionName)
+      """)
+  boolean existsWithLabelAndInstitution(
+      @Param("ownerId") UUID ownerId,
+      @Param("label") String label,
+      @Param("institutionName") String institutionName
+  );
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select account from AccountEntity account where account.id = :accountId and account.owner.id = :ownerId")
   Optional<AccountEntity> findOwnedByIdForUpdate(

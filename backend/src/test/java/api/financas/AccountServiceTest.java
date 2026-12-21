@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,18 +40,18 @@ class AccountServiceTest {
     UserEntity owner = new UserEntity();
     owner.setId(UUID.randomUUID());
     CreateAccountRequest request = new CreateAccountRequest(
-        "  Conta corrente  ",
+        "  Conta   corrente  ",
         AccountType.BANK,
         "  Banco Finno  ",
         new BigDecimal("1250.75")
     );
-    when(accountRepository.save(any(AccountEntity.class)))
+    when(accountRepository.saveAndFlush(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     var response = accountService.create(owner, request);
 
     ArgumentCaptor<AccountEntity> accountCaptor = ArgumentCaptor.forClass(AccountEntity.class);
-    verify(accountRepository).save(accountCaptor.capture());
+    verify(accountRepository).saveAndFlush(accountCaptor.capture());
     AccountEntity savedAccount = accountCaptor.getValue();
     assertEquals(owner, savedAccount.getOwner());
     assertEquals("Conta corrente", savedAccount.getLabel());
@@ -69,7 +71,7 @@ class AccountServiceTest {
         null,
         new BigDecimal("-15.50")
     );
-    when(accountRepository.save(any(AccountEntity.class)))
+    when(accountRepository.saveAndFlush(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     var response = accountService.create(owner, request);
@@ -79,15 +81,86 @@ class AccountServiceTest {
   }
 
   @Test
-  void requiresInstitutionForBankAccounts() {
-    CreateAccountRequest request = new CreateAccountRequest(
-        "Conta corrente",
+  void createsBankAccountWithoutInstitutionWhenLeftBlank() {
+    UserEntity owner = owner();
+    when(accountRepository.existsWithLabelAndInstitution(owner.getId(), "Nubank", "")).thenReturn(false);
+    when(accountRepository.saveAndFlush(any(AccountEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    var response = accountService.create(owner, new CreateAccountRequest(
+        "Nubank",
         AccountType.BANK,
         " ",
         BigDecimal.ZERO
+    ));
+
+    assertEquals(AccountType.BANK, response.type());
+    assertNull(response.institutionName());
+  }
+
+  @Test
+  void rejectsInstitutionForCashAccounts() {
+    ResponseStatusException exception = assertThrows(
+        ResponseStatusException.class,
+        () -> accountService.create(owner(), new CreateAccountRequest(
+            "Espécie",
+            AccountType.CASH,
+            "Nubank",
+            BigDecimal.ZERO
+        ))
     );
 
-    assertThrows(ResponseStatusException.class, () -> accountService.create(new UserEntity(), request));
+    assertEquals(400, exception.getStatusCode().value());
+    verify(accountRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void rejectsSameLabelAtTheSameInstitutionWithConflict() {
+    UserEntity owner = owner();
+    when(accountRepository.existsWithLabelAndInstitution(owner.getId(), "Reserva", "Nubank")).thenReturn(true);
+
+    ResponseStatusException exception = assertThrows(
+        ResponseStatusException.class,
+        () -> accountService.create(owner, new CreateAccountRequest(
+            "  Reserva ",
+            AccountType.BANK,
+            "  Nubank ",
+            BigDecimal.ZERO
+        ))
+    );
+
+    assertEquals(409, exception.getStatusCode().value());
+    verify(accountRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void turnsConcurrentDuplicateIntoConflict() {
+    UserEntity owner = owner();
+    when(accountRepository.existsWithLabelAndInstitution(owner.getId(), "Espécie", "")).thenReturn(false);
+    when(accountRepository.saveAndFlush(any(AccountEntity.class)))
+        .thenThrow(new DataIntegrityViolationException("uq_accounts_owner_label_institution"));
+
+    ResponseStatusException exception = assertThrows(
+        ResponseStatusException.class,
+        () -> accountService.create(owner, new CreateAccountRequest(
+            "Espécie",
+            AccountType.CASH,
+            null,
+            BigDecimal.ZERO
+        ))
+    );
+
+    assertEquals(409, exception.getStatusCode().value());
+  }
+
+  @Test
+  void rejectsLabelThatIsOnlySpaces() {
+    ResponseStatusException exception = assertThrows(
+        ResponseStatusException.class,
+        () -> accountService.create(owner(), new CreateAccountRequest("   ", AccountType.CASH, null, BigDecimal.ZERO))
+    );
+
+    assertEquals(400, exception.getStatusCode().value());
   }
 
   @Test
@@ -99,5 +172,11 @@ class AccountServiceTest {
     accountService.findAll(owner);
 
     verify(accountRepository).findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
+  }
+
+  private static UserEntity owner() {
+    UserEntity owner = new UserEntity();
+    owner.setId(UUID.randomUUID());
+    return owner;
   }
 }
