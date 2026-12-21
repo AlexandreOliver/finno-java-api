@@ -1,10 +1,10 @@
 # Rotas e dados pendentes para o frontend
 
-- Status: proposta (ainda não é decisão; pode mudar na implementação)
+- Status: concluída. As telas usam a API desde a [ADR 0016](../decisions/0016-frontend-ligado-a-api.md); a página fica como registro do que foi preciso.
 
-O frontend define o próprio contrato de dados em `frontend/src/features/finance/model.ts` e, por enquanto, usa dados de exemplo (`frontend/src/features/finance/sampleData.ts`), guardados em memória por `FinanceDataContext`. O login e o cadastro usam a API de verdade; as telas de visão geral, transações e contas ainda não leem nem gravam dados nela.
+As telas do frontend foram desenhadas sobre um contrato de dados próprio e dados de exemplo guardados em memória. Esta página comparou esse contrato com a API (`AccountController`, `CategoryController`, `TransactionController`, `TransferController` e seus DTOs) e listou o que faltava para trocar os dados de exemplo por dados reais.
 
-Esta página compara esse contrato com o que a API oferece hoje (`AccountController`, `CategoryController`, `TransactionController`, `TransferController` e seus DTOs) e lista o que falta para trocar os dados de exemplo por dados reais. Os clientes HTTP em `frontend/src/features/accounts/api/` e `frontend/src/features/transactions/api/` já falam com as rotas atuais e podem servir de base para um adaptador para o contrato do frontend.
+Tudo foi resolvido. Os dados de exemplo saíram, e `frontend/src/features/finance/model.ts` reexporta os tipos dos clientes HTTP ([ADR 0016](../decisions/0016-frontend-ligado-a-api.md)). Uma nova necessidade de dados do frontend deve entrar no roadmap ou em uma ADR, não aqui.
 
 ## O que a API oferece hoje
 
@@ -23,21 +23,22 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 | `DELETE /api/v1/transactions/{id}` | Exclui permanentemente uma transação e reverte o saldo ([ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md)) |
 | `GET /api/v1/summary/monthly?month=YYYY-MM` | Totais do mês e do anterior, despesas por categoria e variação de cada conta ([ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md)) |
 | `GET /api/v1/summary/balance-history?year=YYYY&timeZone=…` | Saldo total no fim de cada mês do ano |
+| `GET`, `POST` e `DELETE /api/v1/transfers` | Lista, registra e exclui transferências entre contas ([ADR 0007](../decisions/0007-transferencias-entre-locais.md)) |
 
-## Dados que o frontend precisa e a API não fornece
+## Dados que o frontend precisava
 
 ### Categorias
 
-Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md): a API lista, cria e exclui categorias, cada uma com `appliesTo`, e as transações usam `categoryId`. A cor continua sendo resolvida no frontend. O contrato do frontend (`Category`) ainda não tem os campos `description` e `custom` (este diz quais categorias o usuário pode excluir); eles entram junto com o adaptador.
+Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md): a API lista, cria e exclui categorias, cada uma com `appliesTo`, e as transações usam `categoryId`. A cor continua sendo resolvida no frontend, pela ordem das categorias de cada tipo ([ADR 0016](../decisions/0016-frontend-ligado-a-api.md)). O `Category` do frontend tem `description` e `custom`.
 
 ### Contas
 
 | Contrato do frontend | API atual | Lacuna |
 |---|---|---|
-| `kind`: `CHECKING`, `SAVINGS` ou `CASH` (corrente, poupança, dinheiro) | `type`: `CASH` ou `BANK` | Decidido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): a API mantém `CASH`/`BANK`, e o contrato do frontend é que muda, ao ligar as telas à API |
-| Variação de cada conta no mês | Só o saldo atual | Exige um resumo por conta, ou o saldo no início do mês |
+| `kind`: `CHECKING`, `SAVINGS` ou `CASH` (corrente, poupança, dinheiro) | `type`: `CASH` ou `BANK` | Resolvido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): as telas usam `CASH`/`BANK` ("Espécie" e "Banco") |
+| Variação de cada conta no mês | `changeCents` em `GET /api/v1/summary/monthly` | Resolvido pela [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md) |
 | Saldo em centavos (ADR 0002) | `balanceCents` inteiro | Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md) |
-| Editar ou excluir conta | `PUT` e `DELETE /api/v1/accounts/{id}` | Resolvido pela [ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md). A exclusão exige saldo zero e nenhum lançamento; não há arquivamento. O frontend ainda não oferece essas ações |
+| Editar ou excluir conta | `PUT` e `DELETE /api/v1/accounts/{id}` | Resolvido pela [ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md). A exclusão exige saldo zero e nenhum lançamento; não há arquivamento. A tela de contas oferece as duas ações |
 
 ### Transações
 
@@ -46,7 +47,7 @@ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.m
 | Filtros por tipo, conta, categoria e busca textual | `type`, `accountId`, `categoryId` e `q` | Resolvido. A busca não ignora acentos |
 | Paginação | `page` e `size` (até 100) | Resolvido |
 | Totais de entradas e saídas do filtro | `totalElements`, `revenueCents` e `expenseCents` | Resolvido |
-| `paidAt` como data local (`YYYY-MM-DD`) | `paidAt` como data e hora local (`YYYY-MM-DDTHH:mm`) e `timeZone` | Decidido pela [ADR 0011](../decisions/0011-data-hora-local-com-fuso.md): o contrato do frontend deve passar a guardar a hora e o fuso |
+| `paidAt` como data local (`YYYY-MM-DD`) | `paidAt` como data e hora local (`YYYY-MM-DDTHH:mm`) e `timeZone` | Resolvido pela [ADR 0011](../decisions/0011-data-hora-local-com-fuso.md): o formulário pede data e hora e envia o fuso do navegador |
 | `amountCents` inteiro | `amountCents` inteiro | Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md) |
 
 ### Painel (visão geral)
@@ -55,21 +56,19 @@ Resolvido pela [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md): 
 
 ### Usuário
 
-Resolvido: `GET /api/v1/users/me` devolve `id`, `name` e `email`, e o frontend tem o cliente `fetchCurrentUser`. Nenhuma tela mostra o nome ainda.
+Resolvido: `GET /api/v1/users/me` devolve `id`, `name` e `email`, e o espaço autenticado mostra o nome de quem entrou.
 
 ## Rotas propostas
 
-| Método e rota | Resposta ou efeito |
-|---|---|
-| Nenhuma no momento | As rotas que faltavam para o contrato do frontend existem |
+Nenhuma. As rotas que faltavam existem.
 
 ## Lacunas no modelo
 
 1. ~~**Categorias globais e criadas por texto.**~~ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
-2. ~~**Tipo de conta.**~~ Resolvido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): a conta é um local de dinheiro (`CASH` ou `BANK`), com nome livre e instituição opcional; nome e instituição não se repetem por usuário. O `AccountKind` do frontend deve passar a usar `CASH`/`BANK`.
+2. ~~**Tipo de conta.**~~ Resolvido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): a conta é um local de dinheiro (`CASH` ou `BANK`), com nome livre e instituição opcional; nome e instituição não se repetem por usuário. O frontend usa `CASH`/`BANK`.
 3. ~~**Representação monetária na API.**~~ Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md): todo valor trafega como centavos inteiros, e decimais respondem `400`.
 4. ~~**Fuso horário fixo.**~~ Resolvido pela [ADR 0011](../decisions/0011-data-hora-local-com-fuso.md): movimentações e transferências guardam a data e hora local e o fuso IANA de quem registrou, e a regra de não futura compara instantes.
-5. **Transferências entre contas.** A API já tem `GET`, `POST` e `DELETE /api/v1/transfers` ([ADR 0007](../decisions/0007-transferencias-entre-locais.md)), e o frontend já tem o cliente e os componentes em `src/features/transfers/`, mas eles ainda não aparecem nas telas: o contrato de `features/finance` não tem transferências, e os dados de exemplo continuam representando a reserva como conta própria. Na integração, o contrato do frontend deve adotar `CASH`/`BANK` (item 2), que é o que a transferência e o resumo por tipo de local usam.
+5. ~~**Transferências entre contas.**~~ Resolvido: a tela de contas lista, registra e exclui transferências e mostra o total em espécie e em bancos ([ADR 0007](../decisions/0007-transferencias-entre-locais.md), [ADR 0016](../decisions/0016-frontend-ligado-a-api.md)).
 
 ## Ordem sugerida
 
@@ -77,5 +76,5 @@ Resolvido: `GET /api/v1/users/me` devolve `id`, `name` e `email`, e o frontend t
 2. ~~Ajustar o tipo de conta e passar o JSON para centavos inteiros.~~ Feito ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md) e [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Data e hora local com fuso também feito ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)).
 3. ~~Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.~~ Feito.
 4. ~~Criar as rotas de resumo.~~ Feito ([ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md)).
-5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`. O contrato de `features/finance/model.ts` deve adotar o que já foi decidido: `CASH`/`BANK` no lugar de `AccountKind` (ADR 0009), `description` e `custom` nas categorias (ADR 0008), `paidAt` com hora mais `timeZone` (ADR 0011) e `openedOn` nas contas, pedido no formulário de cadastro (ADR 0014).
-6. Incluir as transferências no contrato de `FinanceDataContext` e mostrar `src/features/transfers/` e o resumo por tipo de local na tela de contas.
+5. ~~No frontend, substituir os dados de exemplo pelas rotas.~~ Feito ([ADR 0016](../decisions/0016-frontend-ligado-a-api.md)). Em vez de um adaptador, o contrato das telas passou a ser o da API.
+6. ~~Mostrar as transferências e o resumo por tipo de local na tela de contas.~~ Feito.

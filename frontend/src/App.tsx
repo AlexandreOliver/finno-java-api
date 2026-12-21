@@ -2,14 +2,16 @@ import { AuthProvider } from './features/auth/context/AuthContext';
 import HomePage from './pages/HomePage';
 
 type AppProps = {
-  /** Data de hoje (YYYY-MM-DD); injetável para testes. */
-  today?: string;
+  /** Data e hora local de agora ("YYYY-MM-DDTHH:mm"); injetável para testes. */
+  now?: string;
+  /** Fuso IANA de quem usa; por padrão, o do navegador. */
+  timeZone?: string;
 };
 
-export default function App({ today }: AppProps) {
+export default function App({ now, timeZone }: AppProps) {
   return (
     <AuthProvider>
-      <HomePage today={today} />
+      <HomePage now={now} timeZone={timeZone} />
     </AuthProvider>
   );
 }

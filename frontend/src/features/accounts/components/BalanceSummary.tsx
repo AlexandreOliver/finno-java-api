@@ -11,8 +11,7 @@ function sumCents(accounts: Account[]): number {
 
 /**
  * Mostra o total e como ele está dividido. Transferências mudam a divisão, nunca o total
- * (ADR 0007). Usa as contas da API (`features/accounts/model`); ainda não está ligado às
- * telas, que por ora usam os dados de exemplo de `features/finance`.
+ * (ADR 0007).
  */
 export default function BalanceSummary({ accounts }: BalanceSummaryProps) {
   const cash = sumCents(accounts.filter(account => account.type === 'CASH'));

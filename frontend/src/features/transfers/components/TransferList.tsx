@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowRight, Trash2 } from 'lucide-react';
 import { formatLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL } from '../../../shared/lib/format';
@@ -14,7 +15,9 @@ export function transferName(transfer: Transfer): string {
   return `${transfer.sourceAccountLabel} para ${transfer.targetAccountLabel}`;
 }
 
+/** A exclusão pede confirmação na própria linha e reverte os dois saldos (ADR 0007). */
 export default function TransferList({ transfers, isLoading, deletingId, onDelete }: TransferListProps) {
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   if (isLoading) {
     return <p className="text-sm text-finno-muted" role="status">Carregando transferências...</p>;
   }
@@ -42,15 +45,34 @@ export default function TransferList({ transfers, isLoading, deletingId, onDelet
             </p>
           </div>
           <p className="num text-sm text-finno-ink">{formatBRL(transfer.amountCents)}</p>
-          <button
-            aria-label={`Excluir transferência ${transferName(transfer)}`}
-            className="rounded-md p-2 text-finno-muted hover:bg-finno-raised hover:text-finno-red disabled:opacity-50"
-            disabled={deletingId === transfer.id}
-            onClick={() => onDelete(transfer)}
-            type="button"
-          >
-            <Trash2 aria-hidden="true" size={16} />
-          </button>
+          {confirmingId === transfer.id ? (
+            <span className="inline-flex items-center gap-1">
+              <button
+                aria-label={`Confirmar exclusão da transferência ${transferName(transfer)}`}
+                className="h-9 rounded-md bg-finno-red/15 px-2.5 text-xs font-semibold text-finno-red hover:bg-finno-red/25"
+                onClick={() => {
+                  setConfirmingId(null);
+                  onDelete(transfer);
+                }}
+                type="button"
+              >
+                Excluir
+              </button>
+              <button className="h-9 rounded-md px-2 text-xs text-finno-muted hover:text-finno-ink" onClick={() => setConfirmingId(null)} type="button">
+                Cancelar
+              </button>
+            </span>
+          ) : (
+            <button
+              aria-label={`Excluir transferência ${transferName(transfer)}`}
+              className="rounded-md p-2 text-finno-muted hover:bg-finno-raised hover:text-finno-red disabled:opacity-50"
+              disabled={deletingId === transfer.id}
+              onClick={() => setConfirmingId(transfer.id)}
+              type="button"
+            >
+              <Trash2 aria-hidden="true" size={16} />
+            </button>
+          )}
         </li>
       ))}
     </ul>

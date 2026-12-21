@@ -1,48 +1,51 @@
 import { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
+import { formatLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatDayMonth } from '../../../shared/lib/format';
-import type { Account, Category, Transaction } from '../../finance/model';
+import type { Category, Transaction } from '../../finance/model';
 import { signedAmount } from '../../finance/summary';
 
 type TransactionsTableProps = {
   transactions: Transaction[];
+  /** Usadas só para a cor do marcador; o nome vem da própria transação. */
   categories: Category[];
-  accounts: Account[];
   caption: string;
   emptyMessage?: string;
   /** Com `onEdit` e `onDelete`, a tabela ganha a coluna de ações. */
   onEdit?: (transaction: Transaction) => void;
   onDelete?: (transaction: Transaction) => void;
   editingId?: string | null;
+  /** Transação sendo excluída; seus botões ficam desativados. */
+  busyId?: string | null;
 };
 
 export default function TransactionsTable({
   transactions,
   categories,
-  accounts,
   caption,
   emptyMessage = 'Nenhuma transação encontrada.',
   onEdit,
   onDelete,
   editingId,
+  busyId,
 }: TransactionsTableProps) {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const categoryById = new Map(categories.map(category => [category.id, category]));
-  const accountById = new Map(accounts.map(account => [account.id, account]));
   const hasActions = Boolean(onEdit && onDelete);
-  const cell = 'border-t border-finno-line-soft px-2.5 py-2 whitespace-nowrap';
+  const baseCell = 'border-t border-finno-line-soft px-2 py-2 sm:px-2.5';
+  const cell = `${baseCell} whitespace-nowrap`;
   const iconButton = 'grid size-9 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink';
 
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full border-collapse text-left text-[13px]">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="text-xs text-finno-muted">
             <th className="px-2.5 pb-2 font-medium" scope="col">Data</th>
             <th className="px-2.5 pb-2 font-medium" scope="col">Descrição</th>
-            <th className="px-2.5 pb-2 font-medium" scope="col">Categoria</th>
-            <th className="px-2.5 pb-2 font-medium" scope="col">Conta</th>
+            <th className="hidden px-2.5 pb-2 font-medium sm:table-cell" scope="col">Categoria</th>
+            <th className="hidden px-2.5 pb-2 font-medium md:table-cell" scope="col">Conta</th>
             <th className="px-2.5 pb-2 text-right font-medium" scope="col">Valor</th>
             {hasActions && <th className="w-px px-2.5 pb-2 text-right font-medium" scope="col"><span className="sr-only">Ações</span></th>}
           </tr>
@@ -60,13 +63,21 @@ export default function TransactionsTable({
             const rowTone = isEditing ? 'bg-finno-green/10' : index % 2 === 0 ? 'bg-white/[0.015]' : '';
             return (
               <tr className={rowTone} key={transaction.id}>
-                <td className={`${cell} num text-finno-muted`}>{formatDayMonth(transaction.paidAt)}</td>
-                <td className={`${cell} font-medium`}>{transaction.description}</td>
-                <td className={cell}>
-                  <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full" style={{ backgroundColor: category?.color }} />
-                  {category?.label ?? 'Sem categoria'}
+                <td className={`${cell} num text-finno-muted`} title={formatLocalDateTime(transaction.paidAt)}>
+                  {formatDayMonth(transaction.paidAt.slice(0, 10))}
                 </td>
-                <td className={`${cell} text-finno-muted`}>{accountById.get(transaction.accountId)?.label}</td>
+                <td className={`${baseCell} font-medium`}>
+                  {transaction.description}
+                  {/* Em telas estreitas, categoria e conta descem para baixo da descrição. */}
+                  <span className="block text-xs font-normal text-finno-muted sm:hidden">
+                    {transaction.categoryLabel} · {transaction.accountLabel}
+                  </span>
+                </td>
+                <td className={`${cell} hidden sm:table-cell`}>
+                  <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full" style={{ backgroundColor: category?.color }} />
+                  {transaction.categoryLabel}
+                </td>
+                <td className={`${cell} hidden text-finno-muted md:table-cell`}>{transaction.accountLabel}</td>
                 <td className={`${cell} num text-right font-medium ${isRevenue ? 'text-finno-green' : 'text-finno-ink'}`}>
                   {formatBRL(signedAmount(transaction), { signed: true })}
                 </td>
@@ -94,7 +105,13 @@ export default function TransactionsTable({
                         <button aria-label={`Editar ${transaction.description}`} className={iconButton} onClick={() => onEdit?.(transaction)} type="button">
                           <Pencil aria-hidden="true" size={15} />
                         </button>
-                        <button aria-label={`Excluir ${transaction.description}`} className={iconButton} onClick={() => setConfirmingId(transaction.id)} type="button">
+                        <button
+                          aria-label={`Excluir ${transaction.description}`}
+                          className={`${iconButton} disabled:opacity-50`}
+                          disabled={busyId === transaction.id}
+                          onClick={() => setConfirmingId(transaction.id)}
+                          type="button"
+                        >
                           <Trash2 aria-hidden="true" size={15} />
                         </button>
                       </span>

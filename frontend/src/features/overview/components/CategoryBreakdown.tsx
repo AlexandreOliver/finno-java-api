@@ -1,8 +1,6 @@
 import { formatBRL } from '../../../shared/lib/format';
-import type { Category } from '../../finance/model';
-
 type CategoryBreakdownProps = {
-  entries: { category: Category; totalCents: number }[];
+  entries: { category: { id: string; label: string; color: string }; totalCents: number }[];
   totalCents: number;
 };
 

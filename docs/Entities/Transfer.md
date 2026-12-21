@@ -71,4 +71,4 @@ Formato da resposta:
 - Serviço: `backend/src/main/java/api/financas/services/TransferService.java`.
 - Controller: `backend/src/main/java/api/financas/controllers/TransferController.java`.
 - Testes: `backend/src/test/java/api/financas/TransferServiceTest.java`.
-- Frontend: `frontend/src/features/transfers/` (cliente, formulário e lista) e `frontend/src/features/accounts/components/BalanceSummary.tsx`. Ainda não aparecem nas telas, que usam dados de exemplo até a integração com a API (veja [rotas e dados pendentes](../api/rotas-pendentes.md)).
+- Frontend: `frontend/src/features/transfers/` (cliente, formulário e lista) e `frontend/src/features/accounts/components/BalanceSummary.tsx`. Aparecem na tela de contas, que lista, registra e exclui transferências e mostra o total em espécie e em bancos ([ADR 0016](../decisions/0016-frontend-ligado-a-api.md)).

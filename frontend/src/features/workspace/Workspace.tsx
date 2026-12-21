@@ -1,24 +1,32 @@
 import { useState } from 'react';
+import { ErrorNote, LoadingNote } from '../../shared/components/Status';
 import { ApiError } from '../../shared/api/ApiError';
+import { browserTimeZone, nowLocalDateTime } from '../../shared/lib/dateTime';
 import { formatBRL } from '../../shared/lib/format';
+import { useAsync } from '../../shared/lib/useAsync';
 import AccountsPage from '../accounts/pages/AccountsPage';
+import { fetchCurrentUser } from '../auth/api/userApi';
 import { useAuth } from '../auth/context/AuthContext';
 import { FinanceDataProvider, useFinanceData } from '../finance/FinanceDataContext';
-import { accountBalances, inMonth } from '../finance/summary';
 import OverviewPage from '../overview/pages/OverviewPage';
 import TransactionsPage from '../transactions/pages/TransactionsPage';
 import AppShell, { type WorkspacePage } from './AppShell';
 
 type WorkspaceProps = {
-  /** Data de hoje (YYYY-MM-DD); injetável para testes. */
-  today?: string;
+  /** Data e hora local de agora ("YYYY-MM-DDTHH:mm"); injetável para testes. */
+  now?: string;
+  /** Fuso IANA de quem usa; por padrão, o do navegador. */
+  timeZone?: string;
 };
 
-function WorkspaceContent({ today }: WorkspaceProps) {
+function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string }) {
   const { logout } = useAuth();
-  const { accounts, transactions, referenceMonth } = useFinanceData();
+  const { status, loadError, reload, accounts } = useFinanceData();
+  const user = useAsync(fetchCurrentUser, []);
   const [page, setPage] = useState<WorkspacePage>('overview');
   const [signOutError, setSignOutError] = useState('');
+  // Sem `now` injetado, cada tela calcula o próprio "agora" ao abrir.
+  const month = (now ?? nowLocalDateTime()).slice(0, 7);
 
   async function handleSignOut() {
     setSignOutError('');
@@ -29,8 +37,7 @@ function WorkspaceContent({ today }: WorkspaceProps) {
     }
   }
 
-  const totalBalance = accountBalances(accounts, inMonth(transactions, referenceMonth))
-    .reduce((sum, entry) => sum + entry.balanceCents, 0);
+  const totalBalance = accounts.reduce((sum, account) => sum + account.balanceCents, 0);
 
   return (
     <AppShell
@@ -38,25 +45,34 @@ function WorkspaceContent({ today }: WorkspaceProps) {
       onNavigate={setPage}
       onSignOut={handleSignOut}
       signOutError={signOutError}
-      totalBalance={formatBRL(totalBalance)}
+      totalBalance={status === 'ready' ? formatBRL(totalBalance) : '—'}
+      userName={user.data?.name}
     >
-      {page === 'overview' && (
-        <OverviewPage
-          onManageAccounts={() => setPage('accounts')}
-          onNewTransaction={() => setPage('transactions')}
-          onSeeAllTransactions={() => setPage('transactions')}
-        />
+      {status === 'loading' && <LoadingNote>Carregando seus dados...</LoadingNote>}
+      {status === 'error' && <ErrorNote message={loadError} onRetry={reload} />}
+      {status === 'ready' && (
+        <>
+          {page === 'overview' && (
+            <OverviewPage
+              month={month}
+              onManageAccounts={() => setPage('accounts')}
+              onNewTransaction={() => setPage('transactions')}
+              onSeeAllTransactions={() => setPage('transactions')}
+              timeZone={timeZone}
+            />
+          )}
+          {page === 'transactions' && <TransactionsPage now={now} timeZone={timeZone} />}
+          {page === 'accounts' && <AccountsPage month={month} now={now} timeZone={timeZone} />}
+        </>
       )}
-      {page === 'transactions' && <TransactionsPage today={today} />}
-      {page === 'accounts' && <AccountsPage />}
     </AppShell>
   );
 }
 
-export default function Workspace({ today }: WorkspaceProps) {
+export default function Workspace({ now, timeZone = browserTimeZone() }: WorkspaceProps) {
   return (
     <FinanceDataProvider>
-      <WorkspaceContent today={today} />
+      <WorkspaceContent now={now} timeZone={timeZone} />
     </FinanceDataProvider>
   );
 }

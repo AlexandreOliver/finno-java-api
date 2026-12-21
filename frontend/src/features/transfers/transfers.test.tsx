@@ -106,6 +106,8 @@ describe('TransferList', () => {
     render(<TransferList deletingId={null} isLoading={false} onDelete={onDelete} transfers={[transfer]} />);
     expect(screen.getByRole('list', { name: 'Transferências' }).textContent).toMatch(/20 dez 2026, 14:35 · Saque/);
     fireEvent.click(screen.getByRole('button', { name: 'Excluir transferência Conta corrente para Carteira' }));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão da transferência Conta corrente para Carteira' }));
     expect(onDelete).toHaveBeenCalledWith(transfer);
   });
 

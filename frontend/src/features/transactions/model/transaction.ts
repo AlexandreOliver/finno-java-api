@@ -1,9 +1,12 @@
 import type { AccountType } from '../../accounts/model/account';
 
+/** Espelha o enum `TransactionType` do backend (ADR 0003). */
+export type TransactionType = 'ENTRADA' | 'SAIDA';
+
 export interface Transaction {
   id: string;
   description: string;
-  type: 'SAIDA' | 'ENTRADA';
+  type: TransactionType;
   /** Valor positivo em centavos (ADR 0010). */
   amountCents: number;
   /** Data e hora local, como "2026-12-20T14:35" (ADR 0011). */

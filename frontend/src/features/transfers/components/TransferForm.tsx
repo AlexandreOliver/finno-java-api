@@ -116,7 +116,7 @@ export default function TransferForm({
           </select>
         </label>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
           <label className="block text-xs text-finno-muted">
             Valor transferido
             <input
