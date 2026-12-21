@@ -22,5 +22,5 @@ public record SaveTransactionRequest(
     BigDecimal amount,
     @NotNull LocalDate paidAt,
     @NotNull UUID accountId,
-    @NotBlank @Size(min = 2, max = 50) String categoryLabel
+    @NotNull UUID categoryId
 ) { }

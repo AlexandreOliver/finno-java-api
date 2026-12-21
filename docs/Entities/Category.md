@@ -1,25 +1,39 @@
 # Entidade `Category`
 
-Representa uma categoria usada para classificar movimentações financeiras. A entidade é associada a transações, que possuem uma categoria obrigatória.
+Classifica movimentações financeiras. Toda [Transaction](./Transaction.md) tem uma categoria obrigatória. Uma categoria é **do sistema** (sem dono, visível para todos) ou **do usuário** (só ele a vê). A decisão está na [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
 
 ## Atributos
 
-| Atributo      | Tipo no domínio | Persistência   | Observações                           |
-|---------------|-----------------|----------------|---------------------------------------|
-| `id`          | `UUID`          | `uuid`         | Identificador gerado na persistência. |
-| `label`       | `String`        | `varchar(50)`  | Obrigatório.                          |
-| `description` | `String`        | `varchar(200)` | Obrigatória.                          |
+| Atributo    | Tipo no domínio   | Persistência                | Observações                                                       |
+|-------------|-------------------|-----------------------------|-------------------------------------------------------------------|
+| `id`        | `UUID`            | `uuid`                      | Identificador gerado na persistência.                             |
+| `label`     | `String`          | `varchar(50)`               | Obrigatório; de 2 a 50 caracteres depois de normalizado.          |
+| `description` | `String`        | `varchar(200)`              | Obrigatória; de 2 a 200 caracteres. Explica o que a categoria abrange. |
+| `appliesTo` | `TransactionType` | `applies_to varchar(20)`    | `ENTRADA` ou `SAIDA`: tipo de movimentação em que pode ser usada. |
+| `owner`     | `User`            | `owner_id uuid`, opcional   | Nulo nas categorias do sistema.                                   |
 
-## Regras e comportamento atual
+## Regras
 
-- `label` e `description` são obrigatórios no banco.
-- A entidade JPA define limites de tamanho para ambos os campos.
-- A categoria é referenciada por `Transaction`; cada transação persistida exige uma categoria (`category_id` não pode ser nulo).
-- O modelo de domínio não contém regras ou validações próprias para os campos.
+- Nome e descrição são normalizados: sem espaços nas pontas e sem espaços repetidos. Só o nome precisa ser único.
+- O nome não pode repetir, sem diferenciar maiúsculas, o de uma categoria do sistema nem o de outra do mesmo usuário (`409`). Usuários diferentes podem repetir nomes entre si.
+- Uma movimentação só aceita categoria do sistema ou do próprio usuário, e do mesmo tipo (`appliesTo`) que ela.
+- Só categorias do usuário e sem movimentações podem ser excluídas. Não há edição.
+- Categorias do sistema são criadas pela migração `V8`: Salário e Renda extra (receitas); Moradia, Alimentação, Transporte, Contas, Saúde, Lazer e Outros (despesas).
+
+## API
+
+Todas as rotas exigem autenticação JWT.
+
+- `GET /api/v1/categories` lista as categorias do sistema e as do usuário, ordenadas por tipo e nome. Cada item traz `id`, `label`, `description`, `appliesTo` e `custom` (`true` quando é do usuário).
+- `POST /api/v1/categories` recebe `label`, `description` e `appliesTo` e responde `201` com a categoria criada. Responde `400` para nome ou descrição inválidos e `409` para nome repetido.
+- `DELETE /api/v1/categories/{id}` responde `204`. Responde `404` se a categoria não existe ou é de outro usuário, `403` se é do sistema e `409` se está em uso.
 
 ## Persistência e código
 
-- Tabela: `categories`, criada em `backend/src/main/resources/db/migration/V3__create_categories_table.sql`.
+- Tabela: `categories`, criada em `backend/src/main/resources/db/migration/V3__create_categories_table.sql` e alterada em `V8__categories_owner_and_applies_to.sql`.
+- Índices únicos parciais: `uq_categories_system_label` (entre as do sistema) e `uq_categories_owner_label` (entre as de cada usuário).
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/CategoryDomain.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/CategoryEntity.java`.
-- Relacionamento com transação: `backend/src/main/java/api/financas/entity/TransactionEntity.java`.
+- Serviço: `backend/src/main/java/api/financas/services/CategoryService.java`.
+- Controller: `backend/src/main/java/api/financas/controllers/CategoryController.java`.
+- Testes: `backend/src/test/java/api/financas/CategoryServiceTest.java`.

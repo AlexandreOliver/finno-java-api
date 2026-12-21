@@ -99,27 +99,17 @@ public class DemoDataInitializer implements ApplicationRunner {
     transactionRepository.saveAll(transactions);
     balances.forEach((account, balance) -> account.setBalance(balance));
     accountRepository.saveAll(balances.keySet());
-    logger.info("Seeded demo user, accounts, categories, and {} transactions.", transactions.size());
+    logger.info("Seeded demo user, accounts, and {} transactions.", transactions.size());
   }
 
+  /** Usa as categorias do sistema criadas pela migração V8 (ADR 0008). */
   private Map<String, CategoryEntity> categories() {
     Map<String, CategoryEntity> categories = new HashMap<>();
-    categories.put("Salário", getOrCreateCategory("Salário", "Renda mensal"));
-    categories.put("Moradia", getOrCreateCategory("Moradia", "Aluguel e despesas da casa"));
-    categories.put("Alimentação", getOrCreateCategory("Alimentação", "Mercado e refeições"));
-    categories.put("Contas", getOrCreateCategory("Contas", "Serviços e contas recorrentes"));
-    categories.put("Renda extra", getOrCreateCategory("Renda extra", "Entradas ocasionais"));
-    categories.put("Lazer", getOrCreateCategory("Lazer", "Cafés e atividades de lazer"));
+    for (String label : List.of("Salário", "Moradia", "Alimentação", "Contas", "Renda extra", "Lazer")) {
+      categories.put(label, categoryRepository.findSystemByLabel(label)
+          .orElseThrow(() -> new IllegalStateException("System category not found: " + label)));
+    }
     return categories;
-  }
-
-  private CategoryEntity getOrCreateCategory(String label, String description) {
-    return categoryRepository.findByLabel(label).orElseGet(() -> {
-      CategoryEntity category = new CategoryEntity();
-      category.setLabel(label);
-      category.setDescription(description);
-      return categoryRepository.save(category);
-    });
   }
 
   private static List<DemoTransaction> transactions(

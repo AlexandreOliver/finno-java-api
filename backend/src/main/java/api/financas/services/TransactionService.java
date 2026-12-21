@@ -58,7 +58,7 @@ public class TransactionService {
     validatePaidAt(request.paidAt());
     int amountInCents = toCents(request.amount());
     AccountEntity account = findAccountForUpdate(owner, request.accountId());
-    CategoryEntity category = findOrCreateCategory(request.categoryLabel());
+    CategoryEntity category = findCategory(owner, request);
 
     TransactionEntity transaction = new TransactionEntity();
     applyRequest(transaction, request, account, category, amountInCents);
@@ -77,7 +77,7 @@ public class TransactionService {
     Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, previousAccountId, request.accountId());
     AccountEntity previousAccount = accounts.get(previousAccountId);
     AccountEntity nextAccount = accounts.get(request.accountId());
-    CategoryEntity category = findOrCreateCategory(request.categoryLabel());
+    CategoryEntity category = findCategory(owner, request);
 
     applyBalanceChange(previousAccount, -signedAmount(transaction.getType(), transaction.getAmount()));
     applyBalanceChange(nextAccount, signedAmount(request.type(), amountInCents));
@@ -131,17 +131,22 @@ public class TransactionService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Movimentação não encontrada."));
   }
 
-  private CategoryEntity findOrCreateCategory(String label) {
-    String normalizedLabel = label.trim();
-    if (normalizedLabel.length() < 2) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A categoria precisa ter pelo menos 2 caracteres.");
+  /**
+   * A categoria deve ser do sistema ou do usuário, e do mesmo tipo da movimentação (ADR 0008).
+   * Categoria de outro usuário é tratada como inexistente.
+   */
+  private CategoryEntity findCategory(UserEntity owner, SaveTransactionRequest request) {
+    CategoryEntity category = categoryRepository.findVisibleById(request.categoryId(), owner.getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
+    if (category.getAppliesTo() != request.type()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          request.type() == TransactionType.ENTRADA
+              ? "Escolha uma categoria de receita."
+              : "Escolha uma categoria de despesa."
+      );
     }
-    return categoryRepository.findByLabel(normalizedLabel).orElseGet(() -> {
-      CategoryEntity category = new CategoryEntity();
-      category.setLabel(normalizedLabel);
-      category.setDescription(normalizedLabel);
-      return categoryRepository.save(category);
-    });
+    return category;
   }
 
   private static void applyRequest(

@@ -19,5 +19,6 @@ export interface SaveTransactionInput {
   amount: number;
   paidAt: string;
   accountId: string;
-  categoryLabel: string;
+  /** Categoria do sistema ou do usuário, do mesmo tipo da movimentação (ADR 0008). */
+  categoryId: string;
 }

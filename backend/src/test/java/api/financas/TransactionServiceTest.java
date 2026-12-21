@@ -90,10 +90,10 @@ class TransactionServiceTest {
   void createsExpenseAndDecreasesTheOwnedAccountBalance() {
     UserEntity owner = owner();
     AccountEntity account = account(owner, 100_000);
-    CategoryEntity category = category("Alimentação");
+    CategoryEntity category = category("Alimentação", TransactionType.SAIDA);
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
-    when(categoryRepository.findByLabel("Alimentação")).thenReturn(Optional.of(category));
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
     when(transactionRepository.save(any(TransactionEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -101,29 +101,26 @@ class TransactionServiceTest {
         TransactionType.SAIDA,
         new BigDecimal("23.50"),
         account.getId(),
-        " Alimentação "
+        category.getId()
     ));
 
     assertEquals("Compra", response.description());
     assertEquals(new BigDecimal("23.50"), response.amount());
+    assertEquals(category.getId(), response.categoryId());
     assertEquals("Alimentação", response.categoryLabel());
     assertEquals(97_650, account.getBalance());
     verify(accountRepository).save(account);
   }
 
   @Test
-  void createsMissingCategoryAndIncreasesBalanceForIncome() {
+  void createsIncomeWithUserCategoryAndIncreasesBalance() {
     UserEntity owner = owner();
     AccountEntity account = account(owner, 50_000);
+    CategoryEntity category = category("Freelas", TransactionType.ENTRADA);
+    category.setOwner(owner);
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
-    when(categoryRepository.findByLabel("Renda extra")).thenReturn(Optional.empty());
-    when(categoryRepository.save(any(CategoryEntity.class)))
-        .thenAnswer(invocation -> {
-          CategoryEntity category = invocation.getArgument(0);
-          category.setId(UUID.randomUUID());
-          return category;
-        });
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
     when(transactionRepository.save(any(TransactionEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -131,12 +128,12 @@ class TransactionServiceTest {
         TransactionType.ENTRADA,
         new BigDecimal("180.00"),
         account.getId(),
-        "Renda extra"
+        category.getId()
     ));
 
     assertEquals(68_000, account.getBalance());
-    assertEquals("Renda extra", response.categoryLabel());
-    verify(categoryRepository).save(any(CategoryEntity.class));
+    assertEquals("Freelas", response.categoryLabel());
+    verify(categoryRepository, never()).save(any());
   }
 
   @Test
@@ -144,33 +141,33 @@ class TransactionServiceTest {
     UserEntity owner = owner();
     AccountEntity previousAccount = account(owner, 5_000);
     AccountEntity nextAccount = account(owner, 10_000);
-    CategoryEntity category = category("Salário");
+    CategoryEntity category = category("Salário", TransactionType.ENTRADA);
     TransactionEntity transaction = transaction();
     transaction.setId(UUID.randomUUID());
     transaction.setType(TransactionType.SAIDA);
     transaction.setAmount(1_000);
     transaction.setAccount(previousAccount);
-    transaction.setCategory(category);
     when(transactionRepository.findOwnedByIdForUpdate(transaction.getId(), owner.getId()))
         .thenReturn(Optional.of(transaction));
     when(accountRepository.findOwnedByIdForUpdate(previousAccount.getId(), owner.getId()))
         .thenReturn(Optional.of(previousAccount));
     when(accountRepository.findOwnedByIdForUpdate(nextAccount.getId(), owner.getId()))
         .thenReturn(Optional.of(nextAccount));
-    when(categoryRepository.findByLabel("Salário")).thenReturn(Optional.of(category));
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
     when(transactionRepository.save(transaction)).thenReturn(transaction);
 
     var response = transactionService.update(owner, transaction.getId(), request(
         TransactionType.ENTRADA,
         new BigDecimal("20.25"),
         nextAccount.getId(),
-        "Salário"
+        category.getId()
     ));
 
     assertEquals(6_000, previousAccount.getBalance());
     assertEquals(12_025, nextAccount.getBalance());
     assertEquals(TransactionType.ENTRADA, response.type());
     assertEquals(nextAccount.getId(), response.accountId());
+    assertEquals(category.getId(), response.categoryId());
     assertEquals(2_025, transaction.getAmount());
     verify(accountRepository).saveAll(any());
   }
@@ -208,7 +205,7 @@ class TransactionServiceTest {
             TransactionType.SAIDA,
             new BigDecimal("10.00"),
             accountId,
-            "Alimentação"
+            UUID.randomUUID()
         ))
     );
 
@@ -226,7 +223,7 @@ class TransactionServiceTest {
         new BigDecimal("10.00"),
         LocalDate.now(FINANCIAL_ZONE).plusDays(1),
         UUID.randomUUID(),
-        "Alimentação"
+        UUID.randomUUID()
     );
 
     assertThrows(ResponseStatusException.class, () -> transactionService.create(owner, request));
@@ -234,11 +231,13 @@ class TransactionServiceTest {
   }
 
   @Test
-  void rejectsCategoryNamesThatBecomeTooShortAfterTrimming() {
+  void treatsAnotherUsersCategoryAsMissing() {
     UserEntity owner = owner();
     AccountEntity account = account(owner, 0);
+    UUID foreignCategoryId = UUID.randomUUID();
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
+    when(categoryRepository.findVisibleById(foreignCategoryId, owner.getId())).thenReturn(Optional.empty());
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
@@ -246,12 +245,37 @@ class TransactionServiceTest {
             TransactionType.SAIDA,
             new BigDecimal("10.00"),
             account.getId(),
-            " a "
+            foreignCategoryId
+        ))
+    );
+
+    assertEquals(404, exception.getStatusCode().value());
+    assertEquals(0, account.getBalance());
+    verify(transactionRepository, never()).save(any());
+  }
+
+  @Test
+  void rejectsCategoryOfTheOtherTransactionType() {
+    UserEntity owner = owner();
+    AccountEntity account = account(owner, 0);
+    CategoryEntity incomeCategory = category("Salário", TransactionType.ENTRADA);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
+        .thenReturn(Optional.of(account));
+    when(categoryRepository.findVisibleById(incomeCategory.getId(), owner.getId()))
+        .thenReturn(Optional.of(incomeCategory));
+
+    ResponseStatusException exception = assertThrows(
+        ResponseStatusException.class,
+        () -> transactionService.create(owner, request(
+            TransactionType.SAIDA,
+            new BigDecimal("10.00"),
+            account.getId(),
+            incomeCategory.getId()
         ))
     );
 
     assertEquals(400, exception.getStatusCode().value());
-    verify(categoryRepository, never()).save(any());
+    assertEquals(0, account.getBalance());
     verify(transactionRepository, never()).save(any());
   }
 
@@ -259,7 +283,7 @@ class TransactionServiceTest {
       TransactionType type,
       BigDecimal amount,
       UUID accountId,
-      String categoryLabel
+      UUID categoryId
   ) {
     return new SaveTransactionRequest(
         "Compra",
@@ -267,7 +291,7 @@ class TransactionServiceTest {
         amount,
         LocalDate.now(FINANCIAL_ZONE),
         accountId,
-        categoryLabel
+        categoryId
     );
   }
 
@@ -287,11 +311,11 @@ class TransactionServiceTest {
     return account;
   }
 
-  private static CategoryEntity category(String label) {
+  private static CategoryEntity category(String label, TransactionType appliesTo) {
     CategoryEntity category = new CategoryEntity();
     category.setId(UUID.randomUUID());
     category.setLabel(label);
-    category.setDescription(label);
+    category.setAppliesTo(appliesTo);
     return category;
   }
 
@@ -308,6 +332,7 @@ class TransactionServiceTest {
     CategoryEntity category = new CategoryEntity();
     category.setId(UUID.randomUUID());
     category.setLabel("Alimentação");
+    category.setAppliesTo(TransactionType.SAIDA);
 
     TransactionEntity transaction = new TransactionEntity();
     transaction.setId(UUID.randomUUID());

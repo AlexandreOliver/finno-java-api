@@ -34,7 +34,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ### 3. Organizar e consultar dados financeiros
 
-- [ ] Avaliar categorias para movimentações.
+- [x] Avaliar categorias para movimentações: categorias do sistema e do usuário, escolhidas por id ([ADR 0008](decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 - [ ] Definir consultas de saldo e períodos, incluindo suas regras de cálculo.
 - [ ] Adicionar testes para regras de negócio e isolamento dos dados por usuário.
 

@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<TransactionEntity, UUID>, TransactionRepositoryCustom {
+  boolean existsByCategory_Id(UUID categoryId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("""
       select transaction from TransactionEntity transaction

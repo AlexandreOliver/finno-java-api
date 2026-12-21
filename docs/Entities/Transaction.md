@@ -37,9 +37,9 @@ inclui a conta e a categoria, e o valor é convertido de centavos para reais.
 - `PUT /api/v1/transactions/{id}` substitui os dados editáveis e retorna `200 OK`.
 - `DELETE /api/v1/transactions/{id}` exclui permanentemente e retorna `204 No Content`.
 - As três operações exigem autenticação JWT. A conta deve pertencer ao usuário autenticado; registros de outros usuários são tratados como inexistentes.
-- O corpo de criação/edição recebe `description`, `type` (`ENTRADA` ou `SAIDA`), `amount` positivo em reais, `paidAt` como data `YYYY-MM-DD`, `accountId` e `categoryLabel`.
+- O corpo de criação/edição recebe `description`, `type` (`ENTRADA` ou `SAIDA`), `amount` positivo em reais, `paidAt` como data `YYYY-MM-DD`, `accountId` e `categoryId`.
 - A data não pode estar no futuro. A API grava a data no início do dia em `America/Sao_Paulo`.
-- A categoria é localizada pelo nome ou criada automaticamente. Categorias são compartilhadas no modelo atual.
+- A categoria deve ser do sistema ou do próprio usuário (`404` caso contrário) e do mesmo tipo da movimentação (`400` caso contrário). A API não cria categorias implicitamente; veja a [entidade Category](./Category.md) e a [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
 - Criar, editar ou excluir uma movimentação atualiza o saldo da conta na mesma transação de banco: receitas somam e despesas subtraem. Na edição, o efeito anterior é revertido antes de aplicar os novos dados.
 - A exclusão é definitiva; não existe lixeira nem recuperação. O motivo e os trade-offs estão na [ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md).
 

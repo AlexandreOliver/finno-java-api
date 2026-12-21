@@ -4,7 +4,7 @@
 
 O frontend define o próprio contrato de dados em `frontend/src/features/finance/model.ts` e, por enquanto, usa dados de exemplo (`frontend/src/features/finance/sampleData.ts`), guardados em memória por `FinanceDataContext`. O login e o cadastro usam a API de verdade; as telas de visão geral, transações e contas ainda não leem nem gravam dados nela.
 
-Esta página compara esse contrato com o que a API oferece hoje (`AccountController`, `TransactionController` e seus DTOs) e lista o que falta para trocar os dados de exemplo por dados reais. Os clientes HTTP em `frontend/src/features/accounts/api/` e `frontend/src/features/transactions/api/` já falam com as rotas atuais e podem servir de base para um adaptador para o contrato do frontend.
+Esta página compara esse contrato com o que a API oferece hoje (`AccountController`, `CategoryController`, `TransactionController`, `TransferController` e seus DTOs) e lista o que falta para trocar os dados de exemplo por dados reais. Os clientes HTTP em `frontend/src/features/accounts/api/` e `frontend/src/features/transactions/api/` já falam com as rotas atuais e podem servir de base para um adaptador para o contrato do frontend.
 
 ## O que a API oferece hoje
 
@@ -12,8 +12,11 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 |---|---|
 | `GET /api/v1/accounts` | Contas do usuário, em ordem de criação: `id`, `label`, `type` (`CASH` ou `BANK`), `institutionName`, `balance` (decimal em reais) |
 | `POST /api/v1/accounts` | Cria uma conta com `label`, `type`, `institutionName` e `openingBalance` |
+| `GET /api/v1/categories` | Categorias do sistema e do usuário: `id`, `label`, `description`, `appliesTo`, `custom` ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)) |
+| `POST /api/v1/categories` | Cria uma categoria do usuário com `label`, `description` e `appliesTo`; nome repetido responde `409` |
+| `DELETE /api/v1/categories/{id}` | Exclui uma categoria do usuário sem uso |
 | `GET /api/v1/transactions?from&to` | Todas as transações do período, mais recentes primeiro, sem paginação |
-| `POST /api/v1/transactions` | Cria uma transação; a categoria é informada por texto (`categoryLabel`) |
+| `POST /api/v1/transactions` | Cria uma transação; a categoria é informada por `categoryId` |
 | `PUT /api/v1/transactions/{id}` | Edita uma transação e reajusta os saldos |
 | `DELETE /api/v1/transactions/{id}` | Exclui permanentemente uma transação e reverte o saldo ([ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md)) |
 
@@ -21,14 +24,7 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 
 ### Categorias
 
-| Contrato do frontend | API atual | Lacuna |
-|---|---|---|
-| Lista de categorias com `id` e `label` | Não existe `GET /api/v1/categories` | Não dá para montar o select nem o filtro de categoria |
-| `appliesTo`: se a categoria é de receita ou despesa | Não existe | O formulário não consegue mostrar só as categorias que fazem sentido para o tipo escolhido |
-| `color` | Não existe | Pode ser resolvida no frontend; não precisa de rota |
-| Categoria escolhida por `categoryId` | `POST` e `PUT` recebem `categoryLabel` e criam a categoria se ela não existir | Erros de digitação viram categorias novas, como "Mercado" e "mercado " |
-
-Além disso, `categories` não tem dono: `findOrCreateCategory` busca pelo rótulo em uma tabela compartilhada por todos os usuários. Uma categoria criada por um usuário passa a existir para todos.
+Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md): a API lista, cria e exclui categorias, cada uma com `appliesTo`, e as transações usam `categoryId`. A cor continua sendo resolvida no frontend. O contrato do frontend (`Category`) ainda não tem os campos `description` e `custom` (este diz quais categorias o usuário pode excluir); eles entram junto com o adaptador.
 
 ### Contas
 
@@ -66,21 +62,14 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 
 | Método e rota | Resposta ou efeito |
 |---|---|
-| `GET /api/v1/categories` | Categorias disponíveis para o usuário: `id`, `label`, `appliesTo` |
-| `POST /api/v1/categories` | Cria uma categoria do usuário. Só é necessária se as categorias forem por usuário |
 | `GET /api/v1/transactions` (ampliada) | Novos parâmetros `type`, `accountId`, `categoryId`, `q`, `page` e `size`. A resposta inclui o total de elementos e as somas de entradas e saídas do filtro |
-| `POST` e `PUT /api/v1/transactions` (alteradas) | Recebem `categoryId` no lugar de `categoryLabel` |
 | `GET /api/v1/summary/monthly?month=YYYY-MM` | Totais do mês e do mês anterior, despesas por categoria e variação de cada conta |
 | `GET /api/v1/summary/balance-history?year=YYYY` | Saldo total no fim de cada mês. Pode ser calculado de trás para frente: saldo atual menos as transações posteriores |
 | `GET /api/v1/users/me` | Nome e e-mail do usuário autenticado |
 
 ## Lacunas no modelo
 
-1. **Categorias globais e criadas por texto.** É preciso decidir entre:
-   - categorias globais, carregadas por uma migração com dados iniciais, sem criação implícita;
-   - ou categorias por usuário, com `owner_id`, CRUD próprio e isolamento entre usuários.
-
-   Nos dois casos, `appliesTo` precisa virar coluna.
+1. ~~**Categorias globais e criadas por texto.**~~ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
 2. **Tipo de conta.** `account_type` aceita só `CASH` e `BANK`. Para o contrato do frontend, ele precisa distinguir corrente de poupança, por exemplo com `CHECKING` e `SAVINGS` no lugar de `BANK`.
 3. **Representação monetária na API.** As entidades guardam centavos, mas os DTOs expõem `BigDecimal` em reais. Vale decidir se o JSON usa centavos inteiros ou valores decimais como texto, e registrar isso junto da ADR 0002.
 4. **Fuso horário fixo.** `TransactionService` usa `America/Sao_Paulo` para converter datas e validar a regra de data não futura. Isso precisa virar decisão explícita: ou guardar a data local (`LocalDate`), ou receber o fuso do usuário.
@@ -88,7 +77,7 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 
 ## Ordem sugerida
 
-1. Decidir o modelo de categorias, criar a migração e o `GET /api/v1/categories`, e trocar `categoryLabel` por `categoryId`.
+1. ~~Decidir o modelo de categorias, criar as rotas e trocar `categoryLabel` por `categoryId`.~~ Feito ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 2. Ajustar o tipo de conta e decidir a representação monetária no JSON.
 3. Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.
 4. Criar as rotas de resumo.

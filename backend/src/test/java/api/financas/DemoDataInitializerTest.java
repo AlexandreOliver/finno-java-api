@@ -59,7 +59,7 @@ class DemoDataInitializerTest {
     verify(registrationUseCase, never()).execute(any());
     verify(userRepository, never()).findByEmail(anyString());
     verify(accountRepository, never()).save(any(AccountEntity.class));
-    verify(categoryRepository, never()).save(any(CategoryEntity.class));
+    verify(categoryRepository, never()).findSystemByLabel(anyString());
     verify(transactionRepository, never()).saveAll(any());
   }
 
@@ -78,9 +78,8 @@ class DemoDataInitializerTest {
     when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())).thenReturn(List.of(wallet));
     when(accountRepository.save(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(categoryRepository.findByLabel(anyString())).thenReturn(Optional.empty());
-    when(categoryRepository.save(any(CategoryEntity.class)))
-        .thenAnswer(invocation -> invocation.getArgument(0));
+    when(categoryRepository.findSystemByLabel(anyString()))
+        .thenAnswer(invocation -> Optional.of(systemCategory(invocation.getArgument(0))));
 
     initializer.run(new DefaultApplicationArguments(new String[0]));
 
@@ -94,5 +93,12 @@ class DemoDataInitializerTest {
     verify(accountRepository).save(bankAccountCaptor.capture());
     AccountEntity bankAccount = bankAccountCaptor.getValue();
     assertEquals(774220, bankAccount.getBalance());
+  }
+
+  private static CategoryEntity systemCategory(String label) {
+    CategoryEntity category = new CategoryEntity();
+    category.setId(UUID.randomUUID());
+    category.setLabel(label);
+    return category;
   }
 }
