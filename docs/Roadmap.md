@@ -14,7 +14,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ## Em andamento
 
-- [ ] Criar endpoints para Criar, Deletar e Listar Movimentações Financeiras 
+- [ ] Criar endpoints para Criar, Deletar e Listar Movimentações Financeiras (veja [rotas pendentes para o frontend](api/rotas-pendentes.md))
 
 ## Proposto
 

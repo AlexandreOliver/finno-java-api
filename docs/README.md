@@ -11,6 +11,7 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 - [Entidade Category](Entities/Category.md): atributos e relacionamento com movimentações.
 - [Entidade Transaction](Entities/Transaction.md): atributos e regras definidas para movimentações.
 - [Decisoes de arquitetura](decisions/README.md): ADRs (registros de decisões).
+- [Rotas pendentes para o frontend](api/rotas-pendentes.md): proposta de rotas e ajustes de modelo para as telas do frontend.
 
 ## Como manter
 
