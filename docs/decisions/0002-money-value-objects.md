@@ -15,6 +15,7 @@ Os valores armazenados em `Money` terão apenas 2 casas decimais.
 ## Consequências
 
 - Todo valor monetário recuperado do banco de dados deve passar por transformação, sendo dividido por 100.
+- O formato no JSON da API (centavos inteiros) é definido pela [ADR 0010](0010-valores-em-centavos-na-api.md).
 
 ## Referencias
 

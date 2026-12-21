@@ -10,8 +10,8 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 
 | Rota | Resumo |
 |---|---|
-| `GET /api/v1/accounts` | Contas do usuário, em ordem de criação: `id`, `label`, `type` (`CASH` ou `BANK`), `institutionName`, `balance` (decimal em reais) |
-| `POST /api/v1/accounts` | Cria uma conta com `label`, `type`, `institutionName` e `openingBalance` |
+| `GET /api/v1/accounts` | Contas do usuário, em ordem de criação: `id`, `label`, `type` (`CASH` ou `BANK`), `institutionName`, `balanceCents` (inteiro em centavos) |
+| `POST /api/v1/accounts` | Cria uma conta com `label`, `type`, `institutionName` e `openingBalanceCents` |
 | `GET /api/v1/categories` | Categorias do sistema e do usuário: `id`, `label`, `description`, `appliesTo`, `custom` ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)) |
 | `POST /api/v1/categories` | Cria uma categoria do usuário com `label`, `description` e `appliesTo`; nome repetido responde `409` |
 | `DELETE /api/v1/categories/{id}` | Exclui uma categoria do usuário sem uso |
@@ -32,7 +32,7 @@ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.m
 |---|---|---|
 | `kind`: `CHECKING`, `SAVINGS` ou `CASH` (corrente, poupança, dinheiro) | `type`: `CASH` ou `BANK` | Decidido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): a API mantém `CASH`/`BANK`, e o contrato do frontend é que muda, ao ligar as telas à API |
 | Variação de cada conta no mês | Só o saldo atual | Exige um resumo por conta, ou o saldo no início do mês |
-| Saldo em centavos (ADR 0002) | `balance` em reais, como número decimal no JSON | O frontend precisa converter, e números decimais em JSON podem perder precisão |
+| Saldo em centavos (ADR 0002) | `balanceCents` inteiro | Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md) |
 | Editar ou arquivar conta | Não existe | Não há `PUT` nem `DELETE` de conta. O frontend também ainda não oferece essas ações |
 
 ### Transações
@@ -43,7 +43,7 @@ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.m
 | Paginação | Devolve a lista inteira | Pode ficar pesado com o histórico crescendo |
 | Totais de entradas e saídas do filtro | Não existe | O cabeçalho da tela mostra esses totais; com paginação, o frontend não consegue calculá-los |
 | `paidAt` como data local (`YYYY-MM-DD`) | O `POST` recebe `LocalDate`, mas a resposta devolve um `Instant` no início do dia em `America/Sao_Paulo` | Um navegador em outro fuso pode exibir o dia anterior |
-| `amountCents` inteiro | `amount` em reais, como número decimal | Mesma questão de precisão das contas |
+| `amountCents` inteiro | `amountCents` inteiro | Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md) |
 
 ### Painel (visão geral)
 
@@ -71,14 +71,14 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 
 1. ~~**Categorias globais e criadas por texto.**~~ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
 2. ~~**Tipo de conta.**~~ Resolvido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): a conta é um local de dinheiro (`CASH` ou `BANK`), com nome livre e instituição opcional; nome e instituição não se repetem por usuário. O `AccountKind` do frontend deve passar a usar `CASH`/`BANK`.
-3. **Representação monetária na API.** As entidades guardam centavos, mas os DTOs expõem `BigDecimal` em reais. Vale decidir se o JSON usa centavos inteiros ou valores decimais como texto, e registrar isso junto da ADR 0002.
+3. ~~**Representação monetária na API.**~~ Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md): todo valor trafega como centavos inteiros, e decimais respondem `400`.
 4. **Fuso horário fixo.** `TransactionService` usa `America/Sao_Paulo` para converter datas e validar a regra de data não futura. Isso precisa virar decisão explícita: ou guardar a data local (`LocalDate`), ou receber o fuso do usuário.
 5. **Transferências entre contas.** A API já tem `GET`, `POST` e `DELETE /api/v1/transfers` ([ADR 0007](../decisions/0007-transferencias-entre-locais.md)), e o frontend já tem o cliente e os componentes em `src/features/transfers/`, mas eles ainda não aparecem nas telas: o contrato de `features/finance` não tem transferências, e os dados de exemplo continuam representando a reserva como conta própria. Na integração, o contrato do frontend deve adotar `CASH`/`BANK` (item 2), que é o que a transferência e o resumo por tipo de local usam.
 
 ## Ordem sugerida
 
 1. ~~Decidir o modelo de categorias, criar as rotas e trocar `categoryLabel` por `categoryId`.~~ Feito ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
-2. ~~Ajustar o tipo de conta~~ (feito na [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md)) e passar o JSON para centavos inteiros.
+2. ~~Ajustar o tipo de conta e passar o JSON para centavos inteiros.~~ Feito ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md) e [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)).
 3. Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.
 4. Criar as rotas de resumo.
 5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`.

@@ -5,12 +5,14 @@ export interface Account {
   label: string;
   type: AccountType;
   institutionName: string | null;
-  balance: number;
+  /** Saldo atual em centavos (ADR 0010); pode ser negativo. */
+  balanceCents: number;
 }
 
 export interface CreateAccountInput {
   label: string;
   type: AccountType;
   institutionName: string | null;
-  openingBalance: number;
+  /** Saldo inicial em centavos (ADR 0010); pode ser negativo. */
+  openingBalanceCents: number;
 }

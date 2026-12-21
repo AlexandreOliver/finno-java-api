@@ -19,7 +19,7 @@ function isTransfer(value: unknown): value is Transfer {
     && typeof value.targetAccountId === 'string'
     && typeof value.targetAccountLabel === 'string'
     && isAccountType(value.targetAccountType)
-    && typeof value.amount === 'number'
+    && Number.isInteger(value.amountCents)
     && (typeof value.description === 'string' || value.description === null)
     && typeof value.executedAt === 'string';
 }

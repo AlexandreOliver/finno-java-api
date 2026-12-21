@@ -11,7 +11,7 @@ function isTransaction(value: unknown): value is Transaction {
     && typeof value.id === 'string'
     && typeof value.description === 'string'
     && (value.type === 'SAIDA' || value.type === 'ENTRADA')
-    && typeof value.amount === 'number'
+    && Number.isInteger(value.amountCents)
     && typeof value.paidAt === 'string'
     && typeof value.accountId === 'string'
     && typeof value.accountLabel === 'string'

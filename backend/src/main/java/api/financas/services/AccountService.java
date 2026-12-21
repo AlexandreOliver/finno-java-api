@@ -1,6 +1,5 @@
 package api.financas.services;
 
-import api.financas.domain.valueobject.Money;
 import api.financas.dtos.request.CreateAccountRequest;
 import api.financas.dtos.response.AccountResponse;
 import api.financas.entity.AccountEntity;
@@ -49,7 +48,7 @@ public class AccountService {
     account.setLabel(label);
     account.setType(request.type());
     account.setInstitutionName(institutionName);
-    account.setBalance(request.openingBalance().movePointRight(2).intValueExact());
+    account.setBalance(request.openingBalanceCents());
     account.setCreatedAt(now);
     account.setUpdatedAt(now);
     account.setOwner(owner);
@@ -80,7 +79,7 @@ public class AccountService {
         account.getLabel(),
         account.getType(),
         account.getInstitutionName(),
-        Money.fromDb(account.getBalance()).value()
+        account.getBalance()
     );
   }
 }

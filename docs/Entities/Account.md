@@ -11,13 +11,13 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco. Os
 | `type`            | `AccountType`   | `varchar(20)`   | `CASH` (dinheiro físico) ou `BANK` (conta bancária).    |
 | `institutionName` | `String?`       | `varchar(120)`  | Instituição; opcional para `BANK`, sempre nula para `CASH`. |
 | `ownerId`         | `UUID`          | `uuid`          | Usuário proprietário, definido a partir do JWT.         |
-| `balance`         | `Money`         | `Integer`       | Saldo atual em centavos; o cadastro recebe valor decimal em reais. |
+| `balance`         | `Money`         | `Integer`       | Saldo atual em centavos; na API, `balanceCents` (inteiro). |
 | `createdAt`       | `Instant`       | `timestamp`     | Data de criação.                                        |
 | `updatedAt`       | `Instant`       | `timestamp`     | Data de atualização.                                    |
 
 ## Regras e comportamento atual
 
-- Os saldos são persistidos em centavos. O cadastro de um local recebe `openingBalance` em reais e o recurso retorna o saldo em `balance`.
+- Os saldos são persistidos e trafegam em centavos inteiros ([ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). O cadastro de um local recebe `openingBalanceCents` e o recurso retorna o saldo em `balanceCents`.
 - O saldo inicial representa o valor informado para aquele local no momento do cadastro; não cria uma receita nem uma movimentação.
 - O cadastro, a edição e a exclusão de movimentações atualizam o saldo da conta de forma atômica: receitas aumentam e despesas reduzem o saldo. Excluir uma movimentação reverte permanentemente seu efeito.
 - [Transferências](./Transfer.md) movem dinheiro entre dois locais do mesmo usuário (saque, depósito em espécie, envio entre bancos). Elas debitam a origem e creditam o destino na mesma transação de banco, sem mudar a soma dos saldos e sem gerar receita ou despesa ([ADR 0007](../decisions/0007-transferencias-entre-locais.md)).

@@ -1,6 +1,5 @@
 package api.financas.services;
 
-import api.financas.domain.valueobject.Money;
 import api.financas.dtos.request.SaveTransactionRequest;
 import api.financas.dtos.response.TransactionResponse;
 import api.financas.entity.AccountEntity;
@@ -56,7 +55,7 @@ public class TransactionService {
   @Transactional
   public TransactionResponse create(UserEntity owner, SaveTransactionRequest request) {
     validatePaidAt(request.paidAt());
-    int amountInCents = toCents(request.amount());
+    int amountInCents = request.amountCents();
     AccountEntity account = findAccountForUpdate(owner, request.accountId());
     CategoryEntity category = findCategory(owner, request);
 
@@ -71,7 +70,7 @@ public class TransactionService {
   @Transactional
   public TransactionResponse update(UserEntity owner, UUID transactionId, SaveTransactionRequest request) {
     validatePaidAt(request.paidAt());
-    int amountInCents = toCents(request.amount());
+    int amountInCents = request.amountCents();
     TransactionEntity transaction = findTransactionForUpdate(owner, transactionId);
     UUID previousAccountId = transaction.getAccount().getId();
     Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, previousAccountId, request.accountId());
@@ -103,7 +102,7 @@ public class TransactionService {
         transaction.getId(),
         transaction.getDescription(),
         transaction.getType(),
-        Money.fromDb(transaction.getAmount()).value(),
+        transaction.getAmount(),
         transaction.getPaidAt(),
         account.getId(),
         account.getLabel(),
@@ -167,14 +166,6 @@ public class TransactionService {
   private static void validatePaidAt(LocalDate paidAt) {
     if (paidAt.isAfter(LocalDate.now(FINANCIAL_ZONE))) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data da movimentação não pode ser futura.");
-    }
-  }
-
-  private static int toCents(java.math.BigDecimal amount) {
-    try {
-      return amount.movePointRight(2).intValueExact();
-    } catch (ArithmeticException exception) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O valor excede o limite suportado.");
     }
   }
 

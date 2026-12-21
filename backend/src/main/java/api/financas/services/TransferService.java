@@ -1,6 +1,5 @@
 package api.financas.services;
 
-import api.financas.domain.valueobject.Money;
 import api.financas.dtos.request.SaveTransferRequest;
 import api.financas.dtos.response.TransferResponse;
 import api.financas.entity.AccountEntity;
@@ -14,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -66,7 +64,7 @@ public class TransferService {
     if (request.executedAt().isAfter(LocalDate.now(FINANCIAL_ZONE))) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data da transferência não pode ser futura.");
     }
-    int amountInCents = toCents(request.amount());
+    int amountInCents = request.amountCents();
 
     Map<UUID, AccountEntity> accounts = lockAccounts(owner, request.sourceAccountId(), request.targetAccountId());
     AccountEntity source = accounts.get(request.sourceAccountId());
@@ -127,14 +125,6 @@ public class TransferService {
     return description.trim();
   }
 
-  private static int toCents(BigDecimal amount) {
-    try {
-      return amount.movePointRight(2).intValueExact();
-    } catch (ArithmeticException exception) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O valor excede o limite suportado.");
-    }
-  }
-
   private static void applyBalanceChange(AccountEntity account, int delta) {
     try {
       account.setBalance(Math.addExact(account.getBalance(), delta));
@@ -155,7 +145,7 @@ public class TransferService {
         target.getId(),
         target.getLabel(),
         target.getType(),
-        Money.fromDb(transfer.getAmount()).value(),
+        transfer.getAmount(),
         transfer.getDescription(),
         transfer.getExecutedAt()
     );

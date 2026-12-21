@@ -37,7 +37,7 @@ Até aqui, o único jeito de registrar um saque seria lançar uma despesa numa c
 - No frontend, o cliente da API e os componentes (`TransferForm`, `TransferList`, `BalanceSummary`) já existem, mas ainda não estão nas telas: elas usam os dados de exemplo de `features/finance` até a API cobrir o contrato descrito em [rotas e dados pendentes](../api/rotas-pendentes.md).
 - Uma transferência excluída não pode ser recuperada. Se uma futura política de retenção ou auditoria substituir a ADR 0006, esta decisão deve ser revista junto com ela.
 - Tarifas bancárias de transferência (por exemplo, TED paga) não fazem parte da transferência: devem ser lançadas como despesa separada.
-- Conversão entre moedas não é suportada; todo valor está em reais, conforme a [ADR 0002](0002-money-value-objects.md).
+- Conversão entre moedas não é suportada; todo valor está em reais, guardado e trafegado em centavos ([ADR 0002](0002-money-value-objects.md) e [ADR 0010](0010-valores-em-centavos-na-api.md)).
 
 ## Referências
 

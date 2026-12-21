@@ -12,7 +12,8 @@ export interface Transfer {
   targetAccountId: string;
   targetAccountLabel: string;
   targetAccountType: AccountType;
-  amount: number;
+  /** Valor positivo em centavos (ADR 0010). */
+  amountCents: number;
   description: string | null;
   executedAt: string;
 }
@@ -20,7 +21,8 @@ export interface Transfer {
 export interface SaveTransferInput {
   sourceAccountId: string;
   targetAccountId: string;
-  amount: number;
+  /** Valor positivo em centavos (ADR 0010). */
+  amountCents: number;
   executedAt: string;
   description: string | null;
 }

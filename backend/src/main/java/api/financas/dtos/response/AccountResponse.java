@@ -2,13 +2,15 @@ package api.financas.dtos.response;
 
 import api.financas.enums.AccountType;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
+/**
+ * @param balanceCents saldo atual em centavos (ADR 0010); pode ser negativo.
+ */
 public record AccountResponse(
     UUID id,
     String label,
     AccountType type,
     String institutionName,
-    BigDecimal balance
+    int balanceCents
 ) { }

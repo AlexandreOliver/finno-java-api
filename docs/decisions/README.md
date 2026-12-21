@@ -13,6 +13,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0007: Transferências entre locais de dinheiro](0007-transferencias-entre-locais.md)
 - [ADR 0008: Categorias do sistema e do usuário](0008-categorias-do-sistema-e-do-usuario.md)
 - [ADR 0009: Contas como locais de dinheiro](0009-contas-como-locais-de-dinheiro.md)
+- [ADR 0010: Valores monetários em centavos inteiros na API](0010-valores-em-centavos-na-api.md)
 
 ## Modelo para novas decisões
 

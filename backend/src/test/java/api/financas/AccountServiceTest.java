@@ -15,7 +15,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,7 +42,7 @@ class AccountServiceTest {
         "  Conta   corrente  ",
         AccountType.BANK,
         "  Banco Finno  ",
-        new BigDecimal("1250.75")
+        125_075
     );
     when(accountRepository.saveAndFlush(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -58,7 +57,7 @@ class AccountServiceTest {
     assertEquals(AccountType.BANK, savedAccount.getType());
     assertEquals("Banco Finno", savedAccount.getInstitutionName());
     assertEquals(125075, savedAccount.getBalance());
-    assertEquals(new BigDecimal("1250.75"), response.balance());
+    assertEquals(125_075, response.balanceCents());
   }
 
   @Test
@@ -69,7 +68,7 @@ class AccountServiceTest {
         "Carteira",
         AccountType.CASH,
         null,
-        new BigDecimal("-15.50")
+        -1550
     );
     when(accountRepository.saveAndFlush(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -77,7 +76,7 @@ class AccountServiceTest {
     var response = accountService.create(owner, request);
 
     assertNull(response.institutionName());
-    assertEquals(new BigDecimal("-15.50"), response.balance());
+    assertEquals(-1550, response.balanceCents());
   }
 
   @Test
@@ -91,7 +90,7 @@ class AccountServiceTest {
         "Nubank",
         AccountType.BANK,
         " ",
-        BigDecimal.ZERO
+        0
     ));
 
     assertEquals(AccountType.BANK, response.type());
@@ -106,7 +105,7 @@ class AccountServiceTest {
             "Espécie",
             AccountType.CASH,
             "Nubank",
-            BigDecimal.ZERO
+            0
         ))
     );
 
@@ -125,7 +124,7 @@ class AccountServiceTest {
             "  Reserva ",
             AccountType.BANK,
             "  Nubank ",
-            BigDecimal.ZERO
+            0
         ))
     );
 
@@ -146,7 +145,7 @@ class AccountServiceTest {
             "Espécie",
             AccountType.CASH,
             null,
-            BigDecimal.ZERO
+            0
         ))
     );
 
@@ -157,7 +156,7 @@ class AccountServiceTest {
   void rejectsLabelThatIsOnlySpaces() {
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> accountService.create(owner(), new CreateAccountRequest("   ", AccountType.CASH, null, BigDecimal.ZERO))
+        () -> accountService.create(owner(), new CreateAccountRequest("   ", AccountType.CASH, null, 0))
     );
 
     assertEquals(400, exception.getStatusCode().value());

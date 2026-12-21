@@ -18,7 +18,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -65,7 +64,7 @@ class TransactionServiceTest {
     assertEquals(1, result.size());
     assertEquals("Mercado", result.getFirst().description());
     assertEquals(TransactionType.SAIDA, result.getFirst().type());
-    assertEquals(new BigDecimal("423.50"), result.getFirst().amount());
+    assertEquals(42_350, result.getFirst().amountCents());
     assertEquals("Conta principal", result.getFirst().accountLabel());
     assertEquals("Alimentação", result.getFirst().categoryLabel());
     verify(transactionRepository).findAllForOwnerAndPeriod(
@@ -99,13 +98,13 @@ class TransactionServiceTest {
 
     var response = transactionService.create(owner, request(
         TransactionType.SAIDA,
-        new BigDecimal("23.50"),
+        2350,
         account.getId(),
         category.getId()
     ));
 
     assertEquals("Compra", response.description());
-    assertEquals(new BigDecimal("23.50"), response.amount());
+    assertEquals(2350, response.amountCents());
     assertEquals(category.getId(), response.categoryId());
     assertEquals("Alimentação", response.categoryLabel());
     assertEquals(97_650, account.getBalance());
@@ -126,7 +125,7 @@ class TransactionServiceTest {
 
     var response = transactionService.create(owner, request(
         TransactionType.ENTRADA,
-        new BigDecimal("180.00"),
+        18_000,
         account.getId(),
         category.getId()
     ));
@@ -158,7 +157,7 @@ class TransactionServiceTest {
 
     var response = transactionService.update(owner, transaction.getId(), request(
         TransactionType.ENTRADA,
-        new BigDecimal("20.25"),
+        2025,
         nextAccount.getId(),
         category.getId()
     ));
@@ -203,7 +202,7 @@ class TransactionServiceTest {
         ResponseStatusException.class,
         () -> transactionService.create(owner, request(
             TransactionType.SAIDA,
-            new BigDecimal("10.00"),
+            1000,
             accountId,
             UUID.randomUUID()
         ))
@@ -220,7 +219,7 @@ class TransactionServiceTest {
     SaveTransactionRequest request = new SaveTransactionRequest(
         "Compra",
         TransactionType.SAIDA,
-        new BigDecimal("10.00"),
+        1000,
         LocalDate.now(FINANCIAL_ZONE).plusDays(1),
         UUID.randomUUID(),
         UUID.randomUUID()
@@ -243,7 +242,7 @@ class TransactionServiceTest {
         ResponseStatusException.class,
         () -> transactionService.create(owner, request(
             TransactionType.SAIDA,
-            new BigDecimal("10.00"),
+            1000,
             account.getId(),
             foreignCategoryId
         ))
@@ -268,7 +267,7 @@ class TransactionServiceTest {
         ResponseStatusException.class,
         () -> transactionService.create(owner, request(
             TransactionType.SAIDA,
-            new BigDecimal("10.00"),
+            1000,
             account.getId(),
             incomeCategory.getId()
         ))
@@ -281,14 +280,14 @@ class TransactionServiceTest {
 
   private static SaveTransactionRequest request(
       TransactionType type,
-      BigDecimal amount,
+      int amountCents,
       UUID accountId,
       UUID categoryId
   ) {
     return new SaveTransactionRequest(
         "Compra",
         type,
-        amount,
+        amountCents,
         LocalDate.now(FINANCIAL_ZONE),
         accountId,
         categoryId

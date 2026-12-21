@@ -15,7 +15,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -55,12 +54,12 @@ class TransferServiceTest {
     when(transferRepository.save(any(TransferEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
     int totalBefore = wallet.getBalance() + bank.getBalance();
 
-    var response = transferService.create(owner, request(wallet.getId(), bank.getId(), "120.50", " Depósito "));
+    var response = transferService.create(owner, request(wallet.getId(), bank.getId(), 12_050, " Depósito "));
 
     assertEquals(17_950, wallet.getBalance());
     assertEquals(112_050, bank.getBalance());
     assertEquals(totalBefore, wallet.getBalance() + bank.getBalance());
-    assertEquals(new BigDecimal("120.50"), response.amount());
+    assertEquals(12_050, response.amountCents());
     assertEquals("Depósito", response.description());
     assertEquals(AccountType.CASH, response.sourceAccountType());
     assertEquals(AccountType.BANK, response.targetAccountType());
@@ -75,7 +74,7 @@ class TransferServiceTest {
     stubOwned(owner, bank, wallet);
     when(transferRepository.save(any(TransferEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-    var response = transferService.create(owner, request(bank.getId(), wallet.getId(), "50.00", "  "));
+    var response = transferService.create(owner, request(bank.getId(), wallet.getId(), 5_000, "  "));
 
     assertEquals(-4_000, bank.getBalance());
     assertEquals(5_000, wallet.getBalance());
@@ -89,7 +88,7 @@ class TransferServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> transferService.create(owner, request(accountId, accountId, "10.00", null))
+        () -> transferService.create(owner, request(accountId, accountId, 1_000, null))
     );
 
     assertEquals(400, exception.getStatusCode().value());
@@ -102,7 +101,7 @@ class TransferServiceTest {
     SaveTransferRequest request = new SaveTransferRequest(
         UUID.randomUUID(),
         UUID.randomUUID(),
-        new BigDecimal("10.00"),
+        1000,
         LocalDate.now(FINANCIAL_ZONE).plusDays(1),
         null
     );
@@ -127,7 +126,7 @@ class TransferServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> transferService.create(owner, request(wallet.getId(), foreignAccountId, "10.00", null))
+        () -> transferService.create(owner, request(wallet.getId(), foreignAccountId, 1_000, null))
     );
 
     assertEquals(404, exception.getStatusCode().value());
@@ -192,7 +191,7 @@ class TransferServiceTest {
     var result = transferService.findAll(owner, from, to);
 
     assertEquals(1, result.size());
-    assertEquals(new BigDecimal("200.00"), result.getFirst().amount());
+    assertEquals(20_000, result.getFirst().amountCents());
     assertEquals(bank.getId(), result.getFirst().sourceAccountId());
   }
 
@@ -211,8 +210,8 @@ class TransferServiceTest {
     }
   }
 
-  private static SaveTransferRequest request(UUID sourceId, UUID targetId, String amount, String description) {
-    return new SaveTransferRequest(sourceId, targetId, new BigDecimal(amount), LocalDate.now(FINANCIAL_ZONE), description);
+  private static SaveTransferRequest request(UUID sourceId, UUID targetId, int amountCents, String description) {
+    return new SaveTransferRequest(sourceId, targetId, amountCents, LocalDate.now(FINANCIAL_ZONE), description);
   }
 
   private static UserEntity owner() {

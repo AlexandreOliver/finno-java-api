@@ -6,8 +6,7 @@ interface BalanceSummaryProps {
 }
 
 function sumCents(accounts: Account[]): number {
-  // A API devolve saldos em reais; soma em centavos para evitar erros de ponto flutuante.
-  return accounts.reduce((total, account) => total + Math.round(account.balance * 100), 0);
+  return accounts.reduce((total, account) => total + account.balanceCents, 0);
 }
 
 /**

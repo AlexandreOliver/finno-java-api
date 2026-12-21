@@ -14,12 +14,12 @@ interface TransferFormProps {
   today?: string;
 }
 
-/** Limite do backend: o valor é gravado em centavos num inteiro de 32 bits. */
+/** Limite da API: o valor em centavos é um inteiro de 32 bits. */
 const MAX_AMOUNT_CENTS = 2_147_483_647;
 
 function accountOptionLabel(account: Account): string {
   const kind = account.type === 'CASH' ? 'Espécie' : account.institutionName ?? 'Banco';
-  return `${account.label} (${kind}) · ${formatBRL(Math.round(account.balance * 100))}`;
+  return `${account.label} (${kind}) · ${formatBRL(account.balanceCents)}`;
 }
 
 /**
@@ -63,11 +63,10 @@ export default function TransferForm({
       return;
     }
 
-    // A API recebe o valor em reais, com até duas casas decimais.
     const saved = await onSubmit({
       sourceAccountId,
       targetAccountId,
-      amount: amountCents / 100,
+      amountCents,
       executedAt,
       description: description.trim() || null,
     });

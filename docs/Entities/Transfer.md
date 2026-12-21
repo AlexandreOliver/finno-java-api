@@ -9,7 +9,7 @@ Representa dinheiro movido entre dois locais (`Account`) do mesmo usuário: um s
 | `id`            | `UUID`          | `uuid`              | Gerado na persistência.                                       |
 | `sourceAccount` | `Account`       | `source_account_id` | Local de onde o dinheiro sai.                                 |
 | `targetAccount` | `Account`       | `target_account_id` | Local para onde o dinheiro vai; diferente da origem.          |
-| `amount`        | `Money`         | `integer`           | Valor positivo em centavos; a API recebe e retorna em reais.  |
+| `amount`        | `Money`         | `integer`           | Valor positivo em centavos; na API, `amountCents` (inteiro).  |
 | `description`   | `String?`       | `varchar(200)`      | Observação opcional; texto em branco vira `null`.             |
 | `executedAt`    | `Instant`       | `timestamp`         | Dia da transferência, no início do dia em `America/Sao_Paulo`; não pode ser futuro. |
 | `createdAt`     | `Instant`       | `timestamp`         | Momento do registro; desempata a ordenação.                   |
@@ -34,13 +34,13 @@ Todas as rotas exigem `Authorization: Bearer <accessToken>`.
   {
     "sourceAccountId": "uuid",
     "targetAccountId": "uuid",
-    "amount": 120.50,
+    "amountCents": 12050,
     "executedAt": "2026-12-20",
     "description": "Depósito em espécie"
   }
   ```
 
-  `amount` vai de `0.01` a `21474836.47`, com até 2 casas decimais. `description` é opcional, com até 200 caracteres.
+  `amountCents` é um inteiro de `1` a `2147483647` (centavos); decimais respondem `400` ([ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). `description` é opcional, com até 200 caracteres.
 - `DELETE /api/v1/transfers/{id}` exclui a transferência, reverte os saldos e retorna `204 No Content`.
 - Respostas de erro: `400` para origem igual ao destino, data futura, valor inválido ou saldo fora do limite; `404` para conta ou transferência inexistente ou de outro usuário.
 
@@ -55,7 +55,7 @@ Formato da resposta:
   "targetAccountId": "uuid",
   "targetAccountLabel": "Conta corrente",
   "targetAccountType": "BANK",
-  "amount": 120.50,
+  "amountCents": 12050,
   "description": "Depósito em espécie",
   "executedAt": "2026-12-20T03:00:00Z"
 }

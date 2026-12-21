@@ -102,11 +102,12 @@ A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave d
 - `POST /api/v1/auth/login` - Login com `email` e `password`; retorna o access token e define o cookie `HttpOnly` de refresh token.
 - `POST /api/v1/auth/refresh` - Rotaciona o refresh token enviado por cookie e retorna um novo access token.
 - `POST /api/v1/auth/logout` - Revoga a família de refresh tokens da sessão e limpa o cookie.
-- `GET /api/v1/accounts` e `POST /api/v1/accounts` - Listam e cadastram locais de dinheiro (`CASH` para espécie ou `BANK` para banco) do usuário autenticado. O cadastro recebe nome, instituição opcional (só para `BANK`) e saldo inicial em reais; nome repetido na mesma instituição responde `409`. Veja a [entidade Account](docs/Entities/Account.md).
+- `GET /api/v1/accounts` e `POST /api/v1/accounts` - Listam e cadastram locais de dinheiro (`CASH` para espécie ou `BANK` para banco) do usuário autenticado. O cadastro recebe nome, instituição opcional (só para `BANK`) e saldo inicial em centavos (`openingBalanceCents`); nome repetido na mesma instituição responde `409`. Veja a [entidade Account](docs/Entities/Account.md).
 - `GET /api/v1/categories`, `POST /api/v1/categories` e `DELETE /api/v1/categories/{id}` - Listam as categorias do sistema e as do usuário, criam uma categoria do usuário (`label`, `description` e `appliesTo`) e excluem uma categoria do usuário sem uso. Nomes repetidos respondem `409`. Veja a [entidade Category](docs/Entities/Category.md).
 - `GET /api/v1/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD` - Lista movimentações do usuário autenticado; os limites são inclusivos e opcionais.
 - `POST /api/v1/transactions`, `PUT /api/v1/transactions/{id}` e `DELETE /api/v1/transactions/{id}` - Cadastram, editam e excluem movimentações; a categoria é informada por `categoryId`. A exclusão é permanente e recalcula o saldo afetado.
 - `GET /api/v1/transfers`, `POST /api/v1/transfers` e `DELETE /api/v1/transfers/{id}` - Listam, registram e excluem transferências entre locais do usuário (por exemplo, um saque ou um depósito em espécie). Debitam a origem e creditam o destino sem alterar o total nem gerar receita ou despesa. Veja a [entidade Transfer](docs/Entities/Transfer.md).
+- Todos os valores monetários, nas requisições e nas respostas, são centavos inteiros (`amountCents`, `balanceCents`, `openingBalanceCents`); decimais respondem `400` ([ADR 0010](docs/decisions/0010-valores-em-centavos-na-api.md)).
 - Veja o [fluxo de autenticação](docs/flows/authentication.md) para detalhes.
 - Envie `Authorization: Bearer <accessToken>` nas demais rotas; sem token válido elas respondem `401`.
 

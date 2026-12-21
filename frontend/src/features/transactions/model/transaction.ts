@@ -4,7 +4,8 @@ export interface Transaction {
   id: string;
   description: string;
   type: 'SAIDA' | 'ENTRADA';
-  amount: number;
+  /** Valor positivo em centavos (ADR 0010). */
+  amountCents: number;
   paidAt: string;
   accountId: string;
   accountLabel: string;
@@ -16,7 +17,8 @@ export interface Transaction {
 export interface SaveTransactionInput {
   description: string;
   type: Transaction['type'];
-  amount: number;
+  /** Valor positivo em centavos (ADR 0010). */
+  amountCents: number;
   paidAt: string;
   accountId: string;
   /** Categoria do sistema ou do usuário, do mesmo tipo da movimentação (ADR 0008). */

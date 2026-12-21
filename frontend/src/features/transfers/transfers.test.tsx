@@ -12,8 +12,8 @@ const { authorizedFetch } = await import('../auth/api/authApi');
 const authorizedFetchMock = vi.mocked(authorizedFetch);
 
 const accounts: Account[] = [
-  { id: 'cash', label: 'Carteira', type: 'CASH', institutionName: null, balance: 50.1 },
-  { id: 'bank', label: 'Conta corrente', type: 'BANK', institutionName: 'Banco Exemplo', balance: 1200.2 },
+  { id: 'cash', label: 'Carteira', type: 'CASH', institutionName: null, balanceCents: 5010 },
+  { id: 'bank', label: 'Conta corrente', type: 'BANK', institutionName: 'Banco Exemplo', balanceCents: 120020 },
 ];
 
 const transfer: Transfer = {
@@ -24,7 +24,7 @@ const transfer: Transfer = {
   targetAccountId: 'cash',
   targetAccountLabel: 'Carteira',
   targetAccountType: 'CASH',
-  amount: 150,
+  amountCents: 15000,
   description: 'Saque',
   executedAt: '2026-12-20T03:00:00Z',
 };
@@ -59,7 +59,7 @@ describe('TransferForm', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'Transferir' }).closest('form')!);
   }
 
-  test('envia o valor em reais e limpa os campos após salvar', async () => {
+  test('envia o valor em centavos e limpa os campos após salvar', async () => {
     const onSubmit = renderForm();
     fireEvent.change(screen.getByLabelText('Valor transferido'), { target: { value: '1.234,56' } });
     fireEvent.change(screen.getByLabelText(/observação/i), { target: { value: '  Depósito  ' } });
@@ -68,7 +68,7 @@ describe('TransferForm', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
       sourceAccountId: 'cash',
       targetAccountId: 'bank',
-      amount: 1234.56,
+      amountCents: 123456,
       executedAt: '2026-12-20',
       description: 'Depósito',
     }));
@@ -121,13 +121,13 @@ describe('transfersApi', () => {
   });
 
   test('rejeita uma resposta fora do contrato', async () => {
-    authorizedFetchMock.mockResolvedValueOnce(jsonResponse([{ ...transfer, amount: '150' }]));
+    authorizedFetchMock.mockResolvedValueOnce(jsonResponse([{ ...transfer, amountCents: 150.5 }]));
     await expect(fetchTransfers()).rejects.toThrow(/lista de transferências inválida/);
   });
 
   test('envia o cadastro como JSON', async () => {
     authorizedFetchMock.mockResolvedValueOnce(jsonResponse(transfer, 201));
-    const input = { sourceAccountId: 'bank', targetAccountId: 'cash', amount: 150, executedAt: '2026-12-20', description: null };
+    const input = { sourceAccountId: 'bank', targetAccountId: 'cash', amountCents: 15000, executedAt: '2026-12-20', description: null };
     await createTransfer(input);
     expect(authorizedFetchMock).toHaveBeenCalledWith('/api/v1/transfers', {
       method: 'POST',

@@ -44,15 +44,15 @@ O frontend mantém o access token em memória e chama `POST /api/v1/auth/refresh
 ## Locais de dinheiro
 
 - `GET /api/v1/accounts` lista as carteiras de dinheiro físico e contas bancárias do usuário autenticado.
-- `POST /api/v1/accounts` cria um local com `label`, `type` (`CASH` ou `BANK`), `institutionName` quando for uma conta bancária e `openingBalance` em reais.
-- O banco é obrigatório para `BANK` e não se aplica a `CASH`. O saldo pode ser negativo, e possui no máximo duas casas decimais.
+- `POST /api/v1/accounts` cria um local com `label`, `type` (`CASH` ou `BANK`), `institutionName` (opcional, só para `BANK`) e `openingBalanceCents`.
+- O saldo é um inteiro em centavos e pode ser negativo ([ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Nome e instituição não se repetem por usuário ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md)).
 - A API deriva o proprietário do usuário autenticado pelo JWT; o cliente não envia `ownerId`.
 
 ## Movimentações e dashboard
 
 - `GET /api/v1/transactions` lista transações das contas do usuário autenticado.
 - `from` e `to` são parâmetros opcionais no formato `YYYY-MM-DD`; quando usados, incluem o dia inteiro no fuso `America/Sao_Paulo`. Intervalo invertido retorna `400`.
-- A resposta inclui conta, categoria, tipo, valor em reais e data da movimentação. O proprietário é sempre inferido do JWT.
+- A resposta inclui conta, categoria, tipo, valor em centavos (`amountCents`) e data da movimentação. O proprietário é sempre inferido do JWT.
 - O frontend consulta o mês atual por padrão e permite alterar o período para atualizar a lista e o resumo de receitas/despesas.
 
 Para uma demonstração local, ativar o perfil Spring `demo` cria o login

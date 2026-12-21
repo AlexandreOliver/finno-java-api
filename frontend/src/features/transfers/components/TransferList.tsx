@@ -48,7 +48,7 @@ export default function TransferList({ transfers, isLoading, deletingId, onDelet
               {transfer.description ? ` · ${transfer.description}` : ''}
             </p>
           </div>
-          <p className="num text-sm text-finno-ink">{formatBRL(Math.round(transfer.amount * 100))}</p>
+          <p className="num text-sm text-finno-ink">{formatBRL(transfer.amountCents)}</p>
           <button
             aria-label={`Excluir transferência ${transferName(transfer)}`}
             className="rounded-md p-2 text-finno-muted hover:bg-finno-raised hover:text-finno-red disabled:opacity-50"
