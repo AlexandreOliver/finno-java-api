@@ -10,6 +10,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0004: Rotação de refresh tokens](0004-refresh-token-rotation.md)
 - [ADR 0005: Arquitetura em camadas simplificada](0005-simplified-layered-architecture.md)
 - [ADR 0006: Exclusão permanente de movimentações](0006-exclusao-de-movimentacoes.md)
+- [ADR 0007: Transferências entre locais de dinheiro](0007-transferencias-entre-locais.md)
 
 ## Modelo para novas decisões
 

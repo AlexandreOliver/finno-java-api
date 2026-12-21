@@ -38,6 +38,15 @@ O que falta na API para cobrir esse contrato está em
 - **Contas:** saldo, tipo, instituição e variação no mês de cada conta, e cadastro
   de novas contas com saldo inicial.
 
+**Transferências entre contas** (saque, depósito, envio entre bancos) já existem
+na API (`/api/v1/transfers`) e têm cliente e componentes prontos em
+`src/features/transfers/` (`TransferForm`, `TransferList`) e
+`src/features/accounts/components/BalanceSummary.tsx` (total e subtotais "Em
+espécie" e "Em bancos"). Eles **ainda não aparecem nas telas**: entram na seção
+Contas quando ela passar a usar a API. A transferência não é receita nem despesa e
+não muda o total; a regra está na
+[ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md).
+
 ## Verificação
 
 ```bash
@@ -52,7 +61,8 @@ npm run build
 - `src/features/finance/`: contrato de dados da interface, dados de exemplo, cálculos e a fonte de dados (`FinanceDataContext`).
 - `src/features/overview/`: visão geral e seus painéis.
 - `src/features/transactions/`: tabela, filtros e formulário de transações. `api/` e `model/` guardam o cliente das rotas atuais, ainda sem uso na interface.
-- `src/features/accounts/`: lista e cadastro de contas. `api/` e `model/` guardam o cliente das rotas atuais, ainda sem uso na interface.
+- `src/features/accounts/`: lista e cadastro de contas. `api/` e `model/` guardam o cliente das rotas atuais, e `components/BalanceSummary.tsx` o resumo por tipo de local, ainda sem uso na interface.
+- `src/features/transfers/`: cliente de `/api/v1/transfers`, formulário e lista de transferências, ainda sem uso na interface.
 - `src/features/workspace/`: shell autenticado com navegação lateral.
 - `src/shared/`: formatação, componentes e tratamento de erros compartilhados.
 - `src/pages/`: escolha entre login e espaço autenticado.

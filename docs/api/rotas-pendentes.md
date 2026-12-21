@@ -84,7 +84,7 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 2. **Tipo de conta.** `account_type` aceita só `CASH` e `BANK`. Para o contrato do frontend, ele precisa distinguir corrente de poupança, por exemplo com `CHECKING` e `SAVINGS` no lugar de `BANK`.
 3. **Representação monetária na API.** As entidades guardam centavos, mas os DTOs expõem `BigDecimal` em reais. Vale decidir se o JSON usa centavos inteiros ou valores decimais como texto, e registrar isso junto da ADR 0002.
 4. **Fuso horário fixo.** `TransactionService` usa `America/Sao_Paulo` para converter datas e validar a regra de data não futura. Isso precisa virar decisão explícita: ou guardar a data local (`LocalDate`), ou receber o fuso do usuário.
-5. **Transferências entre contas.** Os dados de exemplo representam a reserva como conta própria, mas mover dinheiro entre contas ainda exige duas transações soltas. A [proposta de transferências](../decisions/inProgress/transfers.md) segue pendente.
+5. **Transferências entre contas.** A API já tem `GET`, `POST` e `DELETE /api/v1/transfers` ([ADR 0007](../decisions/0007-transferencias-entre-locais.md)), e o frontend já tem o cliente e os componentes em `src/features/transfers/`, mas eles ainda não aparecem nas telas: o contrato de `features/finance` não tem transferências, e os dados de exemplo continuam representando a reserva como conta própria. A integração depende do item 2, porque a transferência usa os tipos `CASH`/`BANK` da API, e o contrato do frontend usa `CHECKING`, `SAVINGS` e `CASH`.
 
 ## Ordem sugerida
 
@@ -93,3 +93,4 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 3. Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.
 4. Criar as rotas de resumo.
 5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`.
+6. Incluir as transferências no contrato de `FinanceDataContext` e mostrar `src/features/transfers/` e o resumo por tipo de local na tela de contas.

@@ -1,0 +1,71 @@
+# Entidade `Transfer`
+
+Representa dinheiro movido entre dois locais (`Account`) do mesmo usuário: um saque, um depósito em espécie ou um envio entre bancos. A transferência não é receita nem despesa, porque muda onde o dinheiro está mas não o total. A decisão e as alternativas estão na [ADR 0007](../decisions/0007-transferencias-entre-locais.md).
+
+## Atributos
+
+| Atributo        | Tipo no domínio | Persistência        | Observações                                                   |
+|-----------------|-----------------|---------------------|---------------------------------------------------------------|
+| `id`            | `UUID`          | `uuid`              | Gerado na persistência.                                       |
+| `sourceAccount` | `Account`       | `source_account_id` | Local de onde o dinheiro sai.                                 |
+| `targetAccount` | `Account`       | `target_account_id` | Local para onde o dinheiro vai; diferente da origem.          |
+| `amount`        | `Money`         | `integer`           | Valor positivo em centavos; a API recebe e retorna em reais.  |
+| `description`   | `String?`       | `varchar(200)`      | Observação opcional; texto em branco vira `null`.             |
+| `executedAt`    | `Instant`       | `timestamp`         | Dia da transferência, no início do dia em `America/Sao_Paulo`; não pode ser futuro. |
+| `createdAt`     | `Instant`       | `timestamp`         | Momento do registro; desempata a ordenação.                   |
+
+## Regras
+
+- Origem e destino são diferentes (validado na API e por `CHECK` no banco) e pertencem ao usuário autenticado.
+- Criar uma transferência debita `amount` da origem e credita o mesmo valor no destino, na mesma transação de banco. A soma dos saldos do usuário não muda.
+- O saldo da origem pode ficar negativo.
+- A transferência não tem categoria nem tipo e não aparece em receitas, despesas ou no dashboard de movimentações.
+- A exclusão é permanente e reverte os dois saldos. Não há edição.
+- Receber dinheiro de outra pessoa **não** é transferência: é uma receita (`ENTRADA`) no local que recebeu.
+
+## API
+
+Todas as rotas exigem `Authorization: Bearer <accessToken>`.
+
+- `GET /api/v1/transfers?from=YYYY-MM-DD&to=YYYY-MM-DD` lista as transferências do usuário, da mais recente para a mais antiga. Os limites são opcionais e inclusivos; `from` posterior a `to` retorna `400`.
+- `POST /api/v1/transfers` cria uma transferência e retorna `201 Created`. Corpo:
+
+  ```json
+  {
+    "sourceAccountId": "uuid",
+    "targetAccountId": "uuid",
+    "amount": 120.50,
+    "executedAt": "2026-12-20",
+    "description": "Depósito em espécie"
+  }
+  ```
+
+  `amount` vai de `0.01` a `21474836.47`, com até 2 casas decimais. `description` é opcional, com até 200 caracteres.
+- `DELETE /api/v1/transfers/{id}` exclui a transferência, reverte os saldos e retorna `204 No Content`.
+- Respostas de erro: `400` para origem igual ao destino, data futura, valor inválido ou saldo fora do limite; `404` para conta ou transferência inexistente ou de outro usuário.
+
+Formato da resposta:
+
+```json
+{
+  "id": "uuid",
+  "sourceAccountId": "uuid",
+  "sourceAccountLabel": "Carteira",
+  "sourceAccountType": "CASH",
+  "targetAccountId": "uuid",
+  "targetAccountLabel": "Conta corrente",
+  "targetAccountType": "BANK",
+  "amount": 120.50,
+  "description": "Depósito em espécie",
+  "executedAt": "2026-12-20T03:00:00Z"
+}
+```
+
+## Persistência e código
+
+- Tabela `transfers`: `backend/src/main/resources/db/migration/V7__create_transfers_table.sql`.
+- Entidade JPA: `backend/src/main/java/api/financas/entity/TransferEntity.java`.
+- Serviço: `backend/src/main/java/api/financas/services/TransferService.java`.
+- Controller: `backend/src/main/java/api/financas/controllers/TransferController.java`.
+- Testes: `backend/src/test/java/api/financas/TransferServiceTest.java`.
+- Frontend: `frontend/src/features/transfers/` (cliente, formulário e lista) e `frontend/src/features/accounts/components/BalanceSummary.tsx`. Ainda não aparecem nas telas, que usam dados de exemplo até a integração com a API (veja [rotas e dados pendentes](../api/rotas-pendentes.md)).

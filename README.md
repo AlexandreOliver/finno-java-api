@@ -105,6 +105,7 @@ A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave d
 - `GET /api/v1/accounts` e `POST /api/v1/accounts` - Listam e cadastram locais de dinheiro (dinheiro físico ou conta bancária) do usuário autenticado. O cadastro recebe saldo inicial em reais.
 - `GET /api/v1/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD` - Lista movimentações do usuário autenticado; os limites são inclusivos e opcionais.
 - `POST /api/v1/transactions`, `PUT /api/v1/transactions/{id}` e `DELETE /api/v1/transactions/{id}` - Cadastram, editam e excluem movimentações; a exclusão é permanente e recalcula o saldo afetado.
+- `GET /api/v1/transfers`, `POST /api/v1/transfers` e `DELETE /api/v1/transfers/{id}` - Listam, registram e excluem transferências entre locais do usuário (por exemplo, um saque ou um depósito em espécie). Debitam a origem e creditam o destino sem alterar o total nem gerar receita ou despesa. Veja a [entidade Transfer](docs/Entities/Transfer.md).
 - Veja o [fluxo de autenticação](docs/flows/authentication.md) para detalhes.
 - Envie `Authorization: Bearer <accessToken>` nas demais rotas; sem token válido elas respondem `401`.
 

@@ -16,6 +16,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Adicionar seed local fictício, explícito e idempotente para demonstração.
 - [x] Definir o formato e a politica de expiracao/renovacao dos tokens.
 - [x] Implementar CRUD de movimentações financeiras e atualizar saldos das carteiras.
+- [x] Definir os conceitos e regras de negócio de uma transferência e permitir mover dinheiro entre espécie e bancos sem alterar o total ([ADR 0007](decisions/0007-transferencias-entre-locais.md)).
 
 ## Em andamento
 
@@ -24,10 +25,10 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 ## Proposto
 
 - [ ] Cobrir as rotas e os dados que o frontend precisa (veja [rotas e dados pendentes](api/rotas-pendentes.md)).
+- [ ] Mostrar as transferências e o resumo por tipo de local na tela de contas do frontend, depois de ligar as telas à API ([ADR 0007](decisions/0007-transferencias-entre-locais.md)).
 - [ ] Definir a política de exclusão de dados
 - [ ] Criar estratégias de Reembolso.
 - [ ] Definir as primeiras permissões do sistema e criar a tabela permissions no banco de dados
-- [ ] Definir os conceitos e regras de negócio de uma transferência.
 - [ ] Criar estratégias de Transação Recorrente 
 - [ ] Criar Agendamento de Transações.
 

@@ -10,6 +10,7 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 - [Entidade Account](Entities/Account.md): atributos, regras e persistência.
 - [Entidade Category](Entities/Category.md): atributos e relacionamento com movimentações.
 - [Entidade Transaction](Entities/Transaction.md): atributos e regras definidas para movimentações.
+- [Entidade Transfer](Entities/Transfer.md): transferências entre locais de dinheiro, que não alteram o total.
 - [Decisoes de arquitetura](decisions/README.md): ADRs (registros de decisões).
 - [Rotas e dados pendentes para o frontend](api/rotas-pendentes.md): o que o contrato do frontend precisa e a API ainda não fornece.
 
