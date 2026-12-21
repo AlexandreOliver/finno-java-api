@@ -1,125 +1,131 @@
 import { useState, type FormEvent } from 'react';
-import { Plus } from 'lucide-react';
-import type { AccountType, CreateAccountInput } from '../model/account';
+import { parseAmountToCents } from '../../../shared/lib/format';
+import { accountKindLabel, type AccountInput, type AccountKind } from '../../finance/model';
 
-interface AccountFormProps {
-  isSubmitting: boolean;
-  feedback: string;
-  feedbackType: 'error' | 'success';
-  onSubmit: (input: CreateAccountInput) => Promise<boolean>;
+type AccountFormProps = {
+  onSubmit: (input: AccountInput) => void;
+};
+
+type Errors = Partial<Record<'label' | 'openingBalance', string>>;
+
+const kinds: AccountKind[] = ['CHECKING', 'SAVINGS', 'CASH'];
+
+/** Aceita valores negativos ("-150,00"): o saldo de uma conta pode ser negativo. */
+function parseSignedAmount(input: string): number | null {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return 0;
+  }
+  const negative = trimmed.startsWith('-');
+  const cents = parseAmountToCents(negative ? trimmed.slice(1) : trimmed);
+  return cents === null ? null : negative ? -cents : cents;
 }
 
-export default function AccountForm({
-  isSubmitting,
-  feedback,
-  feedbackType,
-  onSubmit,
-}: AccountFormProps) {
-  const [type, setType] = useState<AccountType>('CASH');
+export default function AccountForm({ onSubmit }: AccountFormProps) {
   const [label, setLabel] = useState('');
+  const [kind, setKind] = useState<AccountKind>('CHECKING');
   const [institutionName, setInstitutionName] = useState('');
-  const [openingBalance, setOpeningBalance] = useState('0.00');
+  const [openingBalance, setOpeningBalance] = useState('');
+  const [errors, setErrors] = useState<Errors>({});
+  const [status, setStatus] = useState('');
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const created = await onSubmit({
-      label,
-      type,
-      institutionName: type === 'BANK' ? institutionName : null,
-      openingBalance: Number(openingBalance.replace(',', '.')),
-    });
-    if (created) {
-      setLabel('');
-      setInstitutionName('');
-      setOpeningBalance('0.00');
+    const openingBalanceCents = parseSignedAmount(openingBalance);
+    const nextErrors: Errors = {};
+    if (!label.trim()) {
+      nextErrors.label = 'Dê um nome para a conta.';
     }
+    if (openingBalanceCents === null) {
+      nextErrors.openingBalance = 'Informe um valor válido, como 1.250,00 ou -80,00.';
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0 || openingBalanceCents === null) {
+      setStatus('');
+      return;
+    }
+
+    onSubmit({
+      label: label.trim(),
+      kind,
+      institutionName: kind === 'CASH' ? null : institutionName.trim() || null,
+      openingBalanceCents,
+    });
+    setLabel('');
+    setInstitutionName('');
+    setOpeningBalance('');
+    setStatus('Conta criada.');
   }
 
   return (
-    <section className="h-fit rounded-lg border border-finno-border bg-white p-6 shadow-[0_20px_60px_-36px_rgba(12,63,49,0.2)]">
-      <div className="flex items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-lg bg-finno-green-soft text-finno-green">
-          <Plus aria-hidden="true" size={20} />
-        </span>
-        <div>
-          <h2 className="font-display text-xl text-finno-green-deep">Adicionar carteira ou conta</h2>
-          <p className="mt-1 text-sm text-finno-muted">Informe onde guarda seu dinheiro.</p>
-        </div>
-      </div>
-
-      <form aria-busy={isSubmitting} className="mt-5 flex flex-col gap-4" onSubmit={handleSubmit}>
-        <label className="text-sm font-semibold">
-          Tipo
-          <select
-            className="mt-2 h-11 w-full rounded-md border border-finno-border bg-finno-canvas px-3 text-base font-normal focus:border-finno-green focus:outline-none"
-            onChange={event => setType(event.target.value as AccountType)}
-            value={type}
-          >
-            <option value="CASH">Dinheiro físico</option>
-            <option value="BANK">Conta bancária</option>
-          </select>
-        </label>
-
-        <label className="text-sm font-semibold">
-          Identificação
+    <section aria-labelledby="account-form-title" className="panel flex-[1_1_300px] self-start">
+      <h2 className="text-sm font-semibold" id="account-form-title">Nova conta</h2>
+      <form className="mt-3 flex flex-col gap-3" noValidate onSubmit={handleSubmit}>
+        <label className="block text-xs text-finno-muted">
+          Nome
           <input
-            className="mt-2 h-11 w-full rounded-md border border-finno-border bg-finno-canvas px-3 text-base font-normal focus:border-finno-green focus:outline-none"
+            aria-describedby={errors.label ? 'label-error' : undefined}
+            aria-invalid={Boolean(errors.label)}
+            className="field mt-1"
             maxLength={100}
+            name="label"
             onChange={event => setLabel(event.target.value)}
-            placeholder={type === 'CASH' ? 'Ex.: Carteira' : 'Ex.: Conta corrente'}
-            required
+            placeholder="Ex.: Conta salário"
             value={label}
           />
         </label>
+        {errors.label && <span className="-mt-2 text-xs text-finno-red" id="label-error">{errors.label}</span>}
 
-        {type === 'BANK' && (
-          <label className="text-sm font-semibold">
-            Banco
+        <div aria-label="Tipo da conta" className="grid grid-cols-3 gap-1 rounded-lg border border-finno-line bg-finno-field p-1" role="group">
+          {kinds.map(option => (
+            <button
+              aria-pressed={kind === option}
+              className={`h-10 rounded-md text-[13px] ${kind === option ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'}`}
+              key={option}
+              onClick={() => setKind(option)}
+              type="button"
+            >
+              {accountKindLabel[option]}
+            </button>
+          ))}
+        </div>
+
+        {kind !== 'CASH' && (
+          <label className="block text-xs text-finno-muted">
+            Instituição (opcional)
             <input
-              autoComplete="organization"
-              className="mt-2 h-11 w-full rounded-md border border-finno-border bg-finno-canvas px-3 text-base font-normal focus:border-finno-green focus:outline-none"
+              className="field mt-1"
               maxLength={120}
+              name="institution"
               onChange={event => setInstitutionName(event.target.value)}
-              placeholder="Ex.: Banco do Brasil"
-              required
+              placeholder="Ex.: Banco Exemplo"
               value={institutionName}
             />
           </label>
         )}
 
-        <label className="text-sm font-semibold">
-          Saldo atual
-          <span className="relative mt-2 block">
-            <span className="absolute inset-y-0 left-3 flex items-center text-sm font-normal text-finno-muted">R$</span>
-            <input
-              className="h-11 w-full rounded-md border border-finno-border bg-finno-canvas pl-10 pr-3 text-base font-normal focus:border-finno-green focus:outline-none"
-              max="21474836.47"
-              min="-21474836.48"
-              onChange={event => setOpeningBalance(event.target.value)}
-              required
-              step="0.01"
-              type="number"
-              value={openingBalance}
-            />
-          </span>
+        <label className="block text-xs text-finno-muted">
+          Saldo inicial
+          <input
+            aria-describedby={errors.openingBalance ? 'openingBalance-error' : undefined}
+            aria-invalid={Boolean(errors.openingBalance)}
+            className="field num mt-1"
+            inputMode="decimal"
+            name="openingBalance"
+            onChange={event => setOpeningBalance(event.target.value)}
+            placeholder="0,00"
+            value={openingBalance}
+          />
         </label>
+        {errors.openingBalance && (
+          <span className="-mt-2 text-xs text-finno-red" id="openingBalance-error">{errors.openingBalance}</span>
+        )}
 
-        <button
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-finno-green px-5 text-sm font-bold text-white transition-colors hover:bg-finno-green-deep disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={isSubmitting}
-          type="submit"
-        >
-          {isSubmitting ? 'Salvando...' : 'Adicionar'}
+        <button className="mt-1 h-11 rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110" type="submit">
+          Criar conta
         </button>
+        <p aria-live="polite" className="min-h-4 text-xs text-finno-green">{status}</p>
       </form>
-
-      <p
-        aria-live="polite"
-        className={`mt-4 min-h-5 text-sm ${feedbackType === 'success' ? 'text-finno-positive' : 'text-finno-negative'}`}
-        role={feedback ? (feedbackType === 'error' ? 'alert' : 'status') : undefined}
-      >
-        {feedback}
-      </p>
     </section>
   );
 }

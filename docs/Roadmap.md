@@ -23,6 +23,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ## Proposto
 
+- [ ] Cobrir as rotas e os dados que o frontend precisa (veja [rotas e dados pendentes](api/rotas-pendentes.md)).
 - [ ] Definir a política de exclusão de dados
 - [ ] Criar estratégias de Reembolso.
 - [ ] Definir as primeiras permissões do sistema e criar a tabela permissions no banco de dados

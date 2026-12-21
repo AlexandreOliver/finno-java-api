@@ -1,10 +1,15 @@
-import HomePage from './pages/HomePage';
 import { AuthProvider } from './features/auth/context/AuthContext';
+import HomePage from './pages/HomePage';
 
-export default function App() {
+type AppProps = {
+  /** Data de hoje (YYYY-MM-DD); injetável para testes. */
+  today?: string;
+};
+
+export default function App({ today }: AppProps) {
   return (
     <AuthProvider>
-      <HomePage />
+      <HomePage today={today} />
     </AuthProvider>
   );
 }

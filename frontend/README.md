@@ -19,18 +19,24 @@ Também é possível definir `VITE_API_BASE_URL` e configurar `FRONTEND_ORIGIN` 
 para habilitar CORS com credenciais; o fluxo de refresh usa o cookie `HttpOnly`
 com `SameSite=Strict`, então a origem da API e do frontend deve ser same-site.
 
-Após entrar, o espaço financeiro apresenta abas para **Visão geral**,
-**Movimentações** e **Carteiras**. A visão geral resume saldos e movimentações do
-mês atual; a aba de movimentações permite filtrar o período; a aba de carteiras
-lista e cadastra dinheiro físico e contas bancárias em `GET /api/v1/accounts` e
-`POST /api/v1/accounts`. O access token JWT é mantido somente em memória; o refresh
-token não fica acessível ao JavaScript. Para dados fictícios, siga as instruções
-de ativação explícita do perfil `demo` no [README raiz](../README.md).
+O login e o cadastro usam a API (`/api/v1/auth/*`). O access token JWT é mantido
+somente em memória; o refresh token não fica acessível ao JavaScript.
 
-Na aba **Movimentações** também é possível cadastrar, editar e excluir registros.
-O cadastro permite escolher carteira, tipo, valor, data e categoria; categorias
-novas são criadas automaticamente quando ainda não existem. A exclusão pede
-confirmação e é permanente.
+Depois de entrar, o espaço financeiro tem três seções: **Visão geral**,
+**Transações** e **Contas**. Essas telas ainda **não usam os dados da API**:
+elas seguem um contrato de dados próprio (`src/features/finance/model.ts`) e
+começam com dados de exemplo (`src/features/finance/sampleData.ts`), guardados em
+memória por `FinanceDataContext`. Cadastrar, editar ou excluir transações e criar
+contas altera só esse estado local, que volta ao início ao sair ou recarregar.
+O que falta na API para cobrir esse contrato está em
+[rotas e dados pendentes](../docs/api/rotas-pendentes.md).
+
+- **Visão geral:** indicadores do mês com variação contra o mês anterior, saldo
+  acumulado no ano, despesas por categoria, contas e últimas transações.
+- **Transações:** busca e filtros por tipo, conta e categoria; cadastro e edição
+  com validação (valor positivo, data não futura); exclusão com confirmação.
+- **Contas:** saldo, tipo, instituição e variação no mês de cada conta, e cadastro
+  de novas contas com saldo inicial.
 
 ## Verificação
 
@@ -42,15 +48,12 @@ npm run build
 
 ## Estrutura
 
-- `src/features/auth/`: autenticação, contexto JWT e página pública de entrada/cadastro.
-- `src/features/overview/`: resumo financeiro da visão geral.
-- `src/features/transactions/`: consulta, filtros, gráfico e lista de movimentações.
-- `src/features/accounts/`: consulta, exibição e cadastro de carteiras.
-- `src/features/workspace/`: shell autenticado e navegação semântica por abas.
-- `src/shared/`: utilitários e tratamento compartilhado de erros da API.
-- `src/pages/`: composição do fluxo público e autenticado.
-- `src/index.css`: tema Tailwind e estilos globais.
-
-A home permite cadastrar usuário pela API; o endpoint cria também a carteira
-“Principal” com saldo zero. Depois do cadastro, entre com e-mail e senha para
-consultar e cadastrar os locais onde mantém dinheiro.
+- `src/features/auth/`: cliente da API de autenticação, contexto JWT, formulário e página de login.
+- `src/features/finance/`: contrato de dados da interface, dados de exemplo, cálculos e a fonte de dados (`FinanceDataContext`).
+- `src/features/overview/`: visão geral e seus painéis.
+- `src/features/transactions/`: tabela, filtros e formulário de transações. `api/` e `model/` guardam o cliente das rotas atuais, ainda sem uso na interface.
+- `src/features/accounts/`: lista e cadastro de contas. `api/` e `model/` guardam o cliente das rotas atuais, ainda sem uso na interface.
+- `src/features/workspace/`: shell autenticado com navegação lateral.
+- `src/shared/`: formatação, componentes e tratamento de erros compartilhados.
+- `src/pages/`: escolha entre login e espaço autenticado.
+- `src/index.css`: tema escuro do Tailwind e estilos globais.

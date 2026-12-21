@@ -1,87 +1,57 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError } from '../../../shared/api/ApiError';
-import { createAccount, fetchAccounts } from '../api/accountsApi';
+import { formatBRL } from '../../../shared/lib/format';
+import { useFinanceData } from '../../finance/FinanceDataContext';
+import { accountKindLabel } from '../../finance/model';
+import { accountBalances, inMonth } from '../../finance/summary';
 import AccountForm from '../components/AccountForm';
-import AccountList from '../components/AccountList';
-import type { Account, CreateAccountInput } from '../model/account';
 
 export default function AccountsPage() {
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  const [feedbackType, setFeedbackType] = useState<'error' | 'success'>('error');
-  const [loadError, setLoadError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    fetchAccounts()
-      .then(result => {
-        if (active) {
-          setAccounts(result);
-        }
-      })
-      .catch(error => {
-        if (active) {
-          setLoadError(error instanceof ApiError ? error.message : 'Não foi possível carregar suas carteiras.');
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleCreate = useCallback(async (input: CreateAccountInput): Promise<boolean> => {
-    setFeedback('');
-    setIsSubmitting(true);
-
-    try {
-      const created = await createAccount(input);
-      setAccounts(current => [...current, created]);
-      setFeedbackType('success');
-      setFeedback('Carteira ou conta cadastrada.');
-      return true;
-    } catch (error) {
-      setFeedbackType('error');
-      setFeedback(error instanceof ApiError ? error.message : 'Não foi possível conectar à API. Tente novamente.');
-      return false;
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, []);
+  const { accounts, transactions, referenceMonth, addAccount } = useFinanceData();
+  const balances = accountBalances(accounts, inMonth(transactions, referenceMonth));
+  const total = balances.reduce((sum, entry) => sum + entry.balanceCents, 0);
+  const countByAccount = new Map<string, number>();
+  for (const transaction of transactions) {
+    countByAccount.set(transaction.accountId, (countByAccount.get(transaction.accountId) ?? 0) + 1);
+  }
 
   return (
-    <section aria-labelledby="accounts-title">
-      <p className="text-sm font-bold uppercase tracking-wide text-finno-green">Onde está seu dinheiro</p>
-      <h1 className="mt-2 font-display text-4xl text-finno-green-deep" id="accounts-title">Carteiras</h1>
-      <p className="mt-3 leading-7 text-finno-muted">Organize dinheiro físico e saldos mantidos em bancos.</p>
-
-      <div className="mt-7 grid items-start gap-8 lg:grid-cols-[1.2fr_0.8fr]">
-        <section aria-labelledby="wallet-list-title">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-display text-2xl text-finno-green-deep" id="wallet-list-title">Carteiras e contas</h2>
-            {!isLoading && <span className="text-xs text-finno-muted">{accounts.length} locais</span>}
-          </div>
-          {loadError ? (
-            <p className="mt-4 text-sm text-finno-negative" role="alert">{loadError}</p>
-          ) : (
-            <AccountList accounts={accounts} isLoading={isLoading} />
-          )}
-        </section>
-
-        <AccountForm
-          feedback={feedback}
-          feedbackType={feedbackType}
-          isSubmitting={isSubmitting}
-          onSubmit={handleCreate}
-        />
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+        <h1 className="text-[22px] font-semibold">Contas</h1>
+        <p className="num text-[13px] text-finno-muted">
+          {accounts.length} {accounts.length === 1 ? 'conta' : 'contas'} · saldo total{' '}
+          <span className="text-finno-ink">{formatBRL(total)}</span>
+        </p>
       </div>
-    </section>
+
+      <div className="flex flex-wrap items-start gap-3.5">
+        <ul aria-label="Suas contas" className="grid flex-[999_1_560px] grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3">
+          {balances.map(({ account, balanceCents, changeCents }) => (
+            <li className="panel flex flex-col gap-3" key={account.id}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{account.label}</p>
+                  <p className="text-xs text-finno-muted">
+                    {[accountKindLabel[account.kind], account.institutionName].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                <span className="rounded-md bg-finno-raised px-2 py-0.5 text-[11px] text-finno-muted">
+                  {countByAccount.get(account.id) ?? 0} mov.
+                </span>
+              </div>
+              <p className={`num text-2xl font-semibold ${balanceCents < 0 ? 'text-finno-red' : ''}`}>{formatBRL(balanceCents)}</p>
+              <p
+                className={`num text-xs ${
+                  changeCents > 0 ? 'text-finno-green' : changeCents < 0 ? 'text-finno-red' : 'text-finno-muted'
+                }`}
+              >
+                {changeCents === 0 ? 'Sem variação no mês' : `${formatBRL(changeCents, { signed: true })} no mês`}
+              </p>
+            </li>
+          ))}
+        </ul>
+
+        <AccountForm onSubmit={addAccount} />
+      </div>
+    </>
   );
 }

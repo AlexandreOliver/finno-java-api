@@ -1,35 +1,22 @@
-import DashboardCarousel from '../features/auth/components/public/DashboardCarousel';
-import HomeContent from '../features/auth/components/public/HomeContent';
-import HomeFooter from '../features/auth/components/public/HomeFooter';
-import HomeHeader from '../features/auth/components/public/HomeHeader';
-import AccountsWorkspace from '../features/workspace/AccountsWorkspace';
 import { useAuth } from '../features/auth/context/AuthContext';
+import LoginPage from '../features/auth/pages/LoginPage';
+import Workspace from '../features/workspace/Workspace';
 
-export default function HomePage() {
+type HomePageProps = {
+  /** Data de hoje (YYYY-MM-DD); injetável para testes. */
+  today?: string;
+};
+
+export default function HomePage({ today }: HomePageProps) {
   const { status } = useAuth();
 
   if (status === 'checking') {
     return (
-      <main className="grid min-h-screen place-items-center bg-finno-canvas text-finno-muted">
+      <main className="grid min-h-screen place-items-center bg-finno-bg text-finno-muted">
         <p role="status">Verificando sua autenticação...</p>
       </main>
     );
   }
 
-  if (status === 'authenticated') {
-    return <AccountsWorkspace />;
-  }
-
-  return (
-    <div className="min-h-screen overflow-hidden bg-finno-canvas text-finno-ink">
-      <HomeHeader />
-
-      <main>
-        <HomeContent />
-        <DashboardCarousel />
-      </main>
-
-      <HomeFooter />
-    </div>
-  );
+  return status === 'authenticated' ? <Workspace today={today} /> : <LoginPage />;
 }

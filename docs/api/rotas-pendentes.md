@@ -1,74 +1,95 @@
-# Rotas pendentes para o frontend
+# Rotas e dados pendentes para o frontend
 
 - Status: proposta (ainda não é decisão; pode mudar na implementação)
 
-Hoje a API expõe apenas a autenticação (`POST /api/v1/auth/register`, `/login`, `/refresh` e `/logout`; veja o [fluxo de autenticação](../flows/authentication.md)). O frontend já tem as telas de visão geral e de transações, mas roda em modo demonstração, com dados fictícios em `frontend/src/data/sampleData.ts`. Esta página lista as rotas e os ajustes de modelo necessários para que essas telas usem dados reais.
+O frontend define o próprio contrato de dados em `frontend/src/features/finance/model.ts` e, por enquanto, usa dados de exemplo (`frontend/src/features/finance/sampleData.ts`), guardados em memória por `FinanceDataContext`. O login e o cadastro usam a API de verdade; as telas de visão geral, transações e contas ainda não leem nem gravam dados nela.
 
-Os valores monetários seguem a [ADR 0002](../decisions/0002-money-value-objects.md) (inteiros em centavos) e as transações seguem a [ADR 0003](../decisions/0003-expenses-and-revenues.md) (tipo `ENTRADA` ou `SAIDA`, valor positivo, `paidAt` não futuro). Os tipos correspondentes no frontend estão em `frontend/src/types/finance.ts`.
+Esta página compara esse contrato com o que a API oferece hoje (`AccountController`, `TransactionController` e seus DTOs) e lista o que falta para trocar os dados de exemplo por dados reais. Os clientes HTTP em `frontend/src/features/accounts/api/` e `frontend/src/features/transactions/api/` já falam com as rotas atuais e podem servir de base para um adaptador para o contrato do frontend.
 
-## Rotas essenciais
+## O que a API oferece hoje
 
-Sem elas, as telas não funcionam.
+| Rota | Resumo |
+|---|---|
+| `GET /api/v1/accounts` | Contas do usuário, em ordem de criação: `id`, `label`, `type` (`CASH` ou `BANK`), `institutionName`, `balance` (decimal em reais) |
+| `POST /api/v1/accounts` | Cria uma conta com `label`, `type`, `institutionName` e `openingBalance` |
+| `GET /api/v1/transactions?from&to` | Todas as transações do período, mais recentes primeiro, sem paginação |
+| `POST /api/v1/transactions` | Cria uma transação; a categoria é informada por texto (`categoryLabel`) |
+| `PUT /api/v1/transactions/{id}` | Edita uma transação e reajusta os saldos |
+| `DELETE /api/v1/transactions/{id}` | Exclui permanentemente uma transação e reverte o saldo ([ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md)) |
 
-| Método e rota | Resposta ou efeito | Uso no frontend |
+## Dados que o frontend precisa e a API não fornece
+
+### Categorias
+
+| Contrato do frontend | API atual | Lacuna |
 |---|---|---|
-| `GET /api/v1/accounts` | Contas do usuário: `id`, `label`, `balance` (centavos) | Painel de contas, saldo total, filtro e seleção de conta |
-| `GET /api/v1/categories` | Categorias disponíveis: `id`, `label` | Despesas por categoria, filtro e seleção de categoria |
-| `GET /api/v1/transactions` | Página de transações, da mais recente para a mais antiga | Tabela de transações e últimas transações |
-| `POST /api/v1/transactions` | Cria uma transação e atualiza o saldo da conta; responde `201` | Formulário de nova transação |
+| Lista de categorias com `id` e `label` | Não existe `GET /api/v1/categories` | Não dá para montar o select nem o filtro de categoria |
+| `appliesTo`: se a categoria é de receita ou despesa | Não existe | O formulário não consegue mostrar só as categorias que fazem sentido para o tipo escolhido |
+| `color` | Não existe | Pode ser resolvida no frontend; não precisa de rota |
+| Categoria escolhida por `categoryId` | `POST` e `PUT` recebem `categoryLabel` e criam a categoria se ela não existir | Erros de digitação viram categorias novas, como "Mercado" e "mercado " |
 
-### `GET /api/v1/transactions`
+Além disso, `categories` não tem dono: `findOrCreateCategory` busca pelo rótulo em uma tabela compartilhada por todos os usuários. Uma categoria criada por um usuário passa a existir para todos.
 
-Parâmetros de consulta, todos opcionais:
+### Contas
 
-| Parâmetro | Descrição |
+| Contrato do frontend | API atual | Lacuna |
+|---|---|---|
+| `kind`: `CHECKING`, `SAVINGS` ou `CASH` (corrente, poupança, dinheiro) | `type`: `CASH` ou `BANK` | Não distingue conta corrente de poupança |
+| Variação de cada conta no mês | Só o saldo atual | Exige um resumo por conta, ou o saldo no início do mês |
+| Saldo em centavos (ADR 0002) | `balance` em reais, como número decimal no JSON | O frontend precisa converter, e números decimais em JSON podem perder precisão |
+| Editar ou arquivar conta | Não existe | Não há `PUT` nem `DELETE` de conta. O frontend também ainda não oferece essas ações |
+
+### Transações
+
+| Contrato do frontend | API atual | Lacuna |
+|---|---|---|
+| Filtros por tipo, conta, categoria e busca textual | Só `from` e `to` | O frontend teria de baixar o período inteiro e filtrar localmente |
+| Paginação | Devolve a lista inteira | Pode ficar pesado com o histórico crescendo |
+| Totais de entradas e saídas do filtro | Não existe | O cabeçalho da tela mostra esses totais; com paginação, o frontend não consegue calculá-los |
+| `paidAt` como data local (`YYYY-MM-DD`) | O `POST` recebe `LocalDate`, mas a resposta devolve um `Instant` no início do dia em `America/Sao_Paulo` | Um navegador em outro fuso pode exibir o dia anterior |
+| `amountCents` inteiro | `amount` em reais, como número decimal | Mesma questão de precisão das contas |
+
+### Painel (visão geral)
+
+| Dado exibido | API atual | Lacuna |
+|---|---|---|
+| Receitas, despesas, resultado e taxa de poupança do mês | Não existe | Pode ser calculado com as transações do mês |
+| Totais do mês anterior, para as variações | Não existe | Exige uma segunda consulta, ou uma rota de resumo |
+| Despesas por categoria no mês | Não existe | Pode ser calculado com as transações do mês |
+| Saldo total no fim de cada mês do ano | Não existe | Não é viável calcular no frontend sem baixar um ano de transações |
+
+### Usuário
+
+O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users/me`. Hoje nenhuma tela mostra o nome, mas a rota ajuda a restaurar a sessão depois do refresh.
+
+## Rotas propostas
+
+| Método e rota | Resposta ou efeito |
 |---|---|
-| `from`, `to` | Intervalo de datas de `paidAt` |
-| `type` | `ENTRADA` ou `SAIDA` |
-| `accountId` | Restringe a uma conta |
-| `categoryId` | Restringe a uma categoria |
-| `q` | Busca na descrição |
-| `page`, `size` | Paginação |
-
-Além dos itens da página, a resposta deve trazer o total de elementos e as somas de entradas e saídas do filtro inteiro. A tela mostra esses totais no cabeçalho, e o frontend não consegue calculá-los quando a lista é paginada.
-
-### `POST /api/v1/transactions`
-
-Corpo: `description`, `type`, `amount` (centavos), `categoryId`, `accountId`, `paidAt`.
-
-- O valor deve ser maior que zero, e `paidAt` não pode estar no futuro (ADR 0003).
-- `accountId` e `categoryId` precisam pertencer ao usuário autenticado, ou estar disponíveis para ele.
-- O `balance` da conta deve ser atualizado na mesma transação de banco que grava a movimentação: soma para `ENTRADA` e subtrai para `SAIDA`.
-
-## Rotas de agregados
-
-| Método e rota | Resposta |
-|---|---|
-| `GET /api/v1/summary/monthly?month=YYYY-MM` | Receitas, despesas, resultado e taxa de poupança do mês; os mesmos totais do mês anterior; despesas por categoria; variação de cada conta no mês |
-| `GET /api/v1/summary/balance-history?year=YYYY` | Saldo total no fim de cada mês do ano |
-
-Até essas rotas existirem, o frontend pode calcular o resumo do mês a partir das transações do mês, como já faz com os dados de exemplo (`frontend/src/lib/summary.ts`). O histórico anual não é viável dessa forma, porque exigiria baixar um ano inteiro de transações. Ele pode ser calculado no backend de trás para frente: o saldo atual menos as transações posteriores ao fim de cada mês.
-
-## Rotas opcionais
-
-- `GET /api/v1/users/me`: nome e e-mail do usuário autenticado. Útil para restaurar a sessão depois do refresh.
-- `DELETE /api/v1/transactions/{id}`: faz parte do item do roadmap, mas o frontend ainda não usa. Depende da [política de exclusão](../decisions/inProgress/deletion-policy.md), ainda pendente. A exclusão precisa reverter o efeito no saldo da conta.
+| `GET /api/v1/categories` | Categorias disponíveis para o usuário: `id`, `label`, `appliesTo` |
+| `POST /api/v1/categories` | Cria uma categoria do usuário. Só é necessária se as categorias forem por usuário |
+| `GET /api/v1/transactions` (ampliada) | Novos parâmetros `type`, `accountId`, `categoryId`, `q`, `page` e `size`. A resposta inclui o total de elementos e as somas de entradas e saídas do filtro |
+| `POST` e `PUT /api/v1/transactions` (alteradas) | Recebem `categoryId` no lugar de `categoryLabel` |
+| `GET /api/v1/summary/monthly?month=YYYY-MM` | Totais do mês e do mês anterior, despesas por categoria e variação de cada conta |
+| `GET /api/v1/summary/balance-history?year=YYYY` | Saldo total no fim de cada mês. Pode ser calculado de trás para frente: saldo atual menos as transações posteriores |
+| `GET /api/v1/users/me` | Nome e e-mail do usuário autenticado |
 
 ## Lacunas no modelo
 
-1. **Categorias sem dono e tabela vazia.** `categories` não tem `owner_id` e não há dados iniciais, mas toda transação exige uma categoria. É preciso decidir entre:
-   - categorias globais, carregadas por uma migração com dados iniciais;
-   - ou categorias por usuário, o que exige `owner_id` e um CRUD de categorias.
-2. **Conta sem tipo.** O frontend mostra o tipo da conta (corrente, poupança, dinheiro), mas `accounts` não tem essa coluna. É preciso adicioná-la ou retirar o tipo da interface.
-3. **Cor da categoria.** Não existe no backend e não precisa existir: o frontend pode associar cores pelo `id` da categoria.
-4. **Fuso horário.** `paidAt` é um `Instant`, mas o mês de referência e a regra de data não futura dependem do fuso do usuário. É preciso decidir entre guardar a data local (`LocalDate`) ou receber o fuso nas consultas e validações.
-5. **Isolamento por usuário.** Todas as rotas filtram pelo usuário autenticado. Uma conta ou categoria de outro usuário responde `404`, para não revelar que o recurso existe.
+1. **Categorias globais e criadas por texto.** É preciso decidir entre:
+   - categorias globais, carregadas por uma migração com dados iniciais, sem criação implícita;
+   - ou categorias por usuário, com `owner_id`, CRUD próprio e isolamento entre usuários.
+
+   Nos dois casos, `appliesTo` precisa virar coluna.
+2. **Tipo de conta.** `account_type` aceita só `CASH` e `BANK`. Para o contrato do frontend, ele precisa distinguir corrente de poupança, por exemplo com `CHECKING` e `SAVINGS` no lugar de `BANK`.
+3. **Representação monetária na API.** As entidades guardam centavos, mas os DTOs expõem `BigDecimal` em reais. Vale decidir se o JSON usa centavos inteiros ou valores decimais como texto, e registrar isso junto da ADR 0002.
+4. **Fuso horário fixo.** `TransactionService` usa `America/Sao_Paulo` para converter datas e validar a regra de data não futura. Isso precisa virar decisão explícita: ou guardar a data local (`LocalDate`), ou receber o fuso do usuário.
+5. **Transferências entre contas.** Os dados de exemplo representam a reserva como conta própria, mas mover dinheiro entre contas ainda exige duas transações soltas. A [proposta de transferências](../decisions/inProgress/transfers.md) segue pendente.
 
 ## Ordem sugerida
 
-1. Decidir sobre categorias, criar a migração correspondente e o `GET /api/v1/categories`.
-2. `GET /api/v1/accounts`.
-3. `GET` e `POST /api/v1/transactions`, com a atualização do saldo.
-4. Rotas de agregados.
-
-Concluídas as etapas 1 a 3, o frontend pode deixar o modo demonstração.
+1. Decidir o modelo de categorias, criar a migração e o `GET /api/v1/categories`, e trocar `categoryLabel` por `categoryId`.
+2. Ajustar o tipo de conta e decidir a representação monetária no JSON.
+3. Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.
+4. Criar as rotas de resumo.
+5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`.
