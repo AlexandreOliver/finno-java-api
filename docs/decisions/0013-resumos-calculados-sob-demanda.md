@@ -45,7 +45,7 @@ O saldo de fim de mês preocupa porque, calculado de forma ingênua, exige passa
 - Os resumos sempre refletem as movimentações atuais, inclusive edições retroativas, sem nenhum código de sincronização.
 - O custo de cada consulta cresce com o número de movimentações do período pedido, não com o histórico inteiro. A exceção é o histórico de um ano antigo, que lê as movimentações daquele ano até hoje.
 - Cada chamada de `summary/monthly` faz seis consultas agregadas (o mês, o mês anterior, categorias, movimentações por conta e transferências recebidas e enviadas) e mais uma para listar as contas.
-- **Limitação: o saldo inicial de uma conta conta desde o começo do histórico.** A API guarda só o saldo atual, não o inicial nem a data em que o dinheiro passou a existir. Uma conta criada em junho com R$ 1.000 de saldo inicial aparece nesses R$ 1.000 também em janeiro. Corrigir isso exige guardar o saldo inicial e a data de abertura da conta.
+- **Limitação (resolvida pela [ADR 0014](0014-saldo-inicial-e-data-de-abertura.md)): o saldo inicial de uma conta conta desde o começo do histórico.** A API guarda só o saldo atual, não o inicial nem a data em que o dinheiro passou a existir. Uma conta criada em junho com R$ 1.000 de saldo inicial aparece nesses R$ 1.000 também em janeiro. Corrigir isso exige guardar o saldo inicial e a data de abertura da conta.
 - Se o volume crescer a ponto de as somas ficarem lentas, a tabela de totais mensais acima pode ser adotada sem mudar o contrato das rotas.
 
 ## Referências

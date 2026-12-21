@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -51,7 +52,7 @@ class MoneyJsonContractTest {
          "accountId":"%s","categoryId":"%s"}
         """.formatted(ACCOUNT_ID, OTHER_ACCOUNT_ID);
     String account = """
-        {"label":"Nubank","type":"BANK","institutionName":null,"openingBalanceCents":-80.5}
+        {"label":"Nubank","type":"BANK","institutionName":null,"openingBalanceCents":-80.5,"openedOn":"2026-01-15"}
         """;
 
     assertThrows(Exception.class, () -> jsonMapper.readValue(transaction, SaveTransactionRequest.class));
@@ -61,10 +62,13 @@ class MoneyJsonContractTest {
   @Test
   void writesCentsAsIntegers() {
     String json = jsonMapper.writeValueAsString(
-        new AccountResponse(UUID.fromString(ACCOUNT_ID), "Nubank", AccountType.BANK, null, -1550)
+        new AccountResponse(UUID.fromString(ACCOUNT_ID), "Nubank", AccountType.BANK, null, -1550, 2000,
+            LocalDate.of(2026, 1, 15))
     );
 
     assertTrue(json.contains("\"balanceCents\":-1550"), json);
+    assertTrue(json.contains("\"openingBalanceCents\":2000"), json);
+    assertTrue(json.contains("\"openedOn\":\"2026-01-15\""), json);
     assertFalse(json.contains("\"balance\":"), json);
   }
 

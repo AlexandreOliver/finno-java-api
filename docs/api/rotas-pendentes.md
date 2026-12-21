@@ -10,8 +10,8 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 
 | Rota | Resumo |
 |---|---|
-| `GET /api/v1/accounts` | Contas do usuário, em ordem de criação: `id`, `label`, `type` (`CASH` ou `BANK`), `institutionName`, `balanceCents` (inteiro em centavos) |
-| `POST /api/v1/accounts` | Cria uma conta com `label`, `type`, `institutionName` e `openingBalanceCents` |
+| `GET /api/v1/accounts` | Contas do usuário, em ordem de criação: `id`, `label`, `type` (`CASH` ou `BANK`), `institutionName`, `balanceCents`, `openingBalanceCents` e `openedOn` |
+| `POST /api/v1/accounts` | Cria uma conta com `label`, `type`, `institutionName`, `openingBalanceCents` e `openedOn` ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)) |
 | `GET /api/v1/categories` | Categorias do sistema e do usuário: `id`, `label`, `description`, `appliesTo`, `custom` ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)) |
 | `POST /api/v1/categories` | Cria uma categoria do usuário com `label`, `description` e `appliesTo`; nome repetido responde `409` |
 | `DELETE /api/v1/categories/{id}` | Exclui uma categoria do usuário sem uso |
@@ -35,7 +35,7 @@ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.m
 | `kind`: `CHECKING`, `SAVINGS` ou `CASH` (corrente, poupança, dinheiro) | `type`: `CASH` ou `BANK` | Decidido pela [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md): a API mantém `CASH`/`BANK`, e o contrato do frontend é que muda, ao ligar as telas à API |
 | Variação de cada conta no mês | Só o saldo atual | Exige um resumo por conta, ou o saldo no início do mês |
 | Saldo em centavos (ADR 0002) | `balanceCents` inteiro | Resolvido pela [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md) |
-| Editar ou arquivar conta | Não existe | Não há `PUT` nem `DELETE` de conta. O frontend também ainda não oferece essas ações |
+| Editar ou arquivar conta | Não existe | Não há `PUT` nem `DELETE` de conta, nem forma de corrigir o saldo inicial ou a data de abertura. O frontend também ainda não oferece essas ações |
 
 ### Transações
 
@@ -49,7 +49,7 @@ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.m
 
 ### Painel (visão geral)
 
-Resolvido pela [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md): `GET /api/v1/summary/monthly` traz os totais do mês e do anterior, as despesas por categoria e a variação de cada conta; `GET /api/v1/summary/balance-history` traz o saldo total no fim de cada mês do ano ([resumos do painel](../flows/dashboard-summary.md)). A taxa de poupança é calculada no frontend. Limitação: o saldo inicial de uma conta conta desde o começo do histórico, porque a API não guarda o saldo inicial nem a data de abertura.
+Resolvido pela [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md): `GET /api/v1/summary/monthly` traz os totais do mês e do anterior, as despesas por categoria e a variação de cada conta; `GET /api/v1/summary/balance-history` traz o saldo total no fim de cada mês do ano ([resumos do painel](../flows/dashboard-summary.md)). A taxa de poupança é calculada no frontend. O saldo inicial só entra no histórico a partir da data de abertura da conta ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)).
 
 ### Usuário
 
@@ -75,5 +75,5 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 2. ~~Ajustar o tipo de conta e passar o JSON para centavos inteiros.~~ Feito ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md) e [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Data e hora local com fuso também feito ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)).
 3. ~~Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.~~ Feito.
 4. ~~Criar as rotas de resumo.~~ Feito ([ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md)).
-5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`. O contrato de `features/finance/model.ts` deve adotar o que já foi decidido: `CASH`/`BANK` no lugar de `AccountKind` (ADR 0009), `description` e `custom` nas categorias (ADR 0008) e `paidAt` com hora mais `timeZone` (ADR 0011).
+5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`. O contrato de `features/finance/model.ts` deve adotar o que já foi decidido: `CASH`/`BANK` no lugar de `AccountKind` (ADR 0009), `description` e `custom` nas categorias (ADR 0008), `paidAt` com hora mais `timeZone` (ADR 0011) e `openedOn` nas contas, pedido no formulário de cadastro (ADR 0014).
 6. Incluir as transferências no contrato de `FinanceDataContext` e mostrar `src/features/transfers/` e o resumo por tipo de local na tela de contas.

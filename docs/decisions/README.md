@@ -17,6 +17,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0011: Data e hora local com fuso horário](0011-data-hora-local-com-fuso.md)
 - [ADR 0012: Listagem paginada e filtrada de movimentações](0012-listagem-paginada-de-movimentacoes.md)
 - [ADR 0013: Resumos do painel calculados sob demanda, sem tabela de totais](0013-resumos-calculados-sob-demanda.md)
+- [ADR 0014: Saldo inicial e data de abertura das contas](0014-saldo-inicial-e-data-de-abertura.md)
 
 ## Modelo para novas decisões
 

@@ -95,8 +95,9 @@ public class SummaryService {
 
   /**
    * Saldo total no fim de cada mês do ano, calculado de trás para frente: o saldo atual menos
-   * o que as movimentações mudaram depois de cada mês. Transferências não mudam o total (ADR 0007)
-   * e ficam de fora. A consulta lê só as movimentações a partir de janeiro do ano pedido.
+   * o que as movimentações mudaram depois de cada mês, menos o saldo inicial das contas abertas
+   * depois dele (ADR 0014). Transferências não mudam o total (ADR 0007) e ficam de fora.
+   * A consulta lê só as movimentações a partir de janeiro do ano pedido.
    *
    * @param timeZone fuso IANA de quem consulta, para saber qual é o mês corrente
    */
@@ -113,10 +114,8 @@ public class SummaryService {
     }
     YearMonth lastMonth = year < currentMonth.getYear() ? YearMonth.of(year, 12) : currentMonth;
 
-    long currentTotal = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())
-        .stream()
-        .mapToLong(AccountEntity::getBalance)
-        .sum();
+    List<AccountEntity> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
+    long currentTotal = accounts.stream().mapToLong(AccountEntity::getBalance).sum();
     Map<YearMonth, Long> netByMonth = transactionRepository
         .sumNetByMonthSince(owner.getId(), startOf(YearMonth.of(year, 1)))
         .stream()
@@ -133,7 +132,12 @@ public class SummaryService {
 
     List<BalanceHistoryResponse.Point> points = new ArrayList<>();
     for (YearMonth month = lastMonth; month.getYear() == year; month = month.minusMonths(1)) {
-      points.add(new BalanceHistoryResponse.Point(month.toString(), balance));
+      LocalDate monthEnd = month.atEndOfMonth();
+      long openedLater = accounts.stream()
+          .filter(account -> account.getOpenedOn().isAfter(monthEnd))
+          .mapToLong(AccountEntity::getOpeningBalance)
+          .sum();
+      points.add(new BalanceHistoryResponse.Point(month.toString(), balance - openedLater));
       balance -= netByMonth.getOrDefault(month, 0L);
     }
     Collections.reverse(points);

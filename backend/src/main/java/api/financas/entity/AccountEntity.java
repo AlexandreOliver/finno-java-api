@@ -8,6 +8,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -43,6 +44,14 @@ public class AccountEntity {
 
   @Column(name = "balance", nullable = false)
   private Integer balance;
+
+  /** Saldo na data de abertura, em centavos; não muda depois do cadastro (ADR 0014). */
+  @Column(name = "opening_balance", nullable = false)
+  private Integer openingBalance;
+
+  /** Data local a partir da qual o saldo inicial existe (ADR 0014). */
+  @Column(name = "opened_on", nullable = false)
+  private LocalDate openedOn;
 
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;

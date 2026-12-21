@@ -74,12 +74,21 @@ public class DemoDataInitializer implements ApplicationRunner {
     bankAccount.setInstitutionName("Banco Aurora");
     bankAccount.setOwner(owner);
     bankAccount.setBalance(0);
+    bankAccount.setOpeningBalance(0);
+    bankAccount.setOpenedOn(LocalDate.now(DEMO_ZONE));
     bankAccount.setCreatedAt(now);
     bankAccount.setUpdatedAt(now);
     accountRepository.save(bankAccount);
 
     Map<String, CategoryEntity> categories = categories();
     List<DemoTransaction> demoTransactions = transactions(wallet, bankAccount, categories);
+    // As duas contas abrem com saldo zero no dia do lançamento mais antigo (ADR 0014).
+    LocalDate openedOn = demoTransactions.stream()
+        .map(demoTransaction -> paidAt(demoTransaction.daysAgo()).toLocalDate())
+        .min(LocalDate::compareTo)
+        .orElseGet(() -> LocalDate.now(DEMO_ZONE));
+    wallet.setOpenedOn(openedOn);
+    bankAccount.setOpenedOn(openedOn);
     List<TransactionEntity> transactions = new ArrayList<>();
     Map<AccountEntity, Integer> balances = new HashMap<>();
 

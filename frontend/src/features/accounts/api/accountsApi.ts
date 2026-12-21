@@ -12,7 +12,9 @@ function isAccount(value: unknown): value is Account {
     && typeof value.label === 'string'
     && (value.type === 'CASH' || value.type === 'BANK')
     && (typeof value.institutionName === 'string' || value.institutionName === null)
-    && Number.isInteger(value.balanceCents);
+    && Number.isInteger(value.balanceCents)
+    && Number.isInteger(value.openingBalanceCents)
+    && typeof value.openedOn === 'string';
 }
 
 export async function fetchAccounts(): Promise<Account[]> {

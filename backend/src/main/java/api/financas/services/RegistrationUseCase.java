@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +47,10 @@ public class RegistrationUseCase {
     accountEntity.setLabel(defaultNameAccount);
     accountEntity.setType(AccountType.CASH);
     accountEntity.setBalance(new Money(BigDecimal.ZERO).inCents());
+    accountEntity.setOpeningBalance(0);
+    // Sem o fuso de quem se cadastra, a abertura é o dia em UTC. Com saldo inicial zero,
+    // a data não muda o histórico de saldo (ADR 0014).
+    accountEntity.setOpenedOn(LocalDate.now(ZoneOffset.UTC));
     accountEntity.setCreatedAt(Instant.now());
     accountEntity.setUpdatedAt(Instant.now());
 

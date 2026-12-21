@@ -7,12 +7,18 @@ export interface Account {
   institutionName: string | null;
   /** Saldo atual em centavos (ADR 0010); pode ser negativo. */
   balanceCents: number;
+  /** Saldo na data de abertura, em centavos (ADR 0014). */
+  openingBalanceCents: number;
+  /** Data local de abertura, como "2026-01-15" (ADR 0014). */
+  openedOn: string;
 }
 
 export interface CreateAccountInput {
   label: string;
   type: AccountType;
   institutionName: string | null;
-  /** Saldo inicial em centavos (ADR 0010); pode ser negativo. */
+  /** Saldo na data de abertura, em centavos (ADR 0010); pode ser negativo. */
   openingBalanceCents: number;
+  /** Data local de abertura, como "2026-01-15"; não pode ser futura (ADR 0014). */
+  openedOn: string;
 }

@@ -15,6 +15,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,6 +30,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AccountServiceTest {
+  private static final LocalDate OPENED_ON = LocalDate.of(2026, 1, 15);
+
   @Mock
   private AccountRepository accountRepository;
 
@@ -42,7 +46,7 @@ class AccountServiceTest {
         "  Conta   corrente  ",
         AccountType.BANK,
         "  Banco Finno  ",
-        125_075
+        125_075, OPENED_ON
     );
     when(accountRepository.saveAndFlush(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -57,7 +61,38 @@ class AccountServiceTest {
     assertEquals(AccountType.BANK, savedAccount.getType());
     assertEquals("Banco Finno", savedAccount.getInstitutionName());
     assertEquals(125075, savedAccount.getBalance());
+    assertEquals(125_075, savedAccount.getOpeningBalance());
+    assertEquals(OPENED_ON, savedAccount.getOpenedOn());
     assertEquals(125_075, response.balanceCents());
+    assertEquals(125_075, response.openingBalanceCents());
+    assertEquals(OPENED_ON, response.openedOn());
+  }
+
+  @Test
+  void rejectsFutureOrTooOldOpeningDates() {
+    UserEntity owner = owner();
+    LocalDate dayAfterTomorrowUtc = LocalDate.now(ZoneOffset.UTC).plusDays(2);
+
+    assertThrows(ResponseStatusException.class, () -> accountService.create(owner, new CreateAccountRequest(
+        "Nubank", AccountType.BANK, null, 0, dayAfterTomorrowUtc
+    )));
+    assertThrows(ResponseStatusException.class, () -> accountService.create(owner, new CreateAccountRequest(
+        "Nubank", AccountType.BANK, null, 0, LocalDate.of(1969, 12, 31)
+    )));
+    verify(accountRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void acceptsTomorrowInUtcBecauseSomeTimeZonesAreAlreadyThere() {
+    UserEntity owner = owner();
+    when(accountRepository.saveAndFlush(any(AccountEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    var response = accountService.create(owner, new CreateAccountRequest(
+        "Nubank", AccountType.BANK, null, 0, LocalDate.now(ZoneOffset.UTC).plusDays(1)
+    ));
+
+    assertEquals(LocalDate.now(ZoneOffset.UTC).plusDays(1), response.openedOn());
   }
 
   @Test
@@ -68,7 +103,7 @@ class AccountServiceTest {
         "Carteira",
         AccountType.CASH,
         null,
-        -1550
+        -1550, OPENED_ON
     );
     when(accountRepository.saveAndFlush(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -90,7 +125,7 @@ class AccountServiceTest {
         "Nubank",
         AccountType.BANK,
         " ",
-        0
+        0, OPENED_ON
     ));
 
     assertEquals(AccountType.BANK, response.type());
@@ -105,7 +140,7 @@ class AccountServiceTest {
             "Espécie",
             AccountType.CASH,
             "Nubank",
-            0
+            0, OPENED_ON
         ))
     );
 
@@ -124,7 +159,7 @@ class AccountServiceTest {
             "  Reserva ",
             AccountType.BANK,
             "  Nubank ",
-            0
+            0, OPENED_ON
         ))
     );
 
@@ -145,7 +180,7 @@ class AccountServiceTest {
             "Espécie",
             AccountType.CASH,
             null,
-            0
+            0, OPENED_ON
         ))
     );
 
@@ -156,7 +191,7 @@ class AccountServiceTest {
   void rejectsLabelThatIsOnlySpaces() {
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> accountService.create(owner(), new CreateAccountRequest("   ", AccountType.CASH, null, 0))
+        () -> accountService.create(owner(), new CreateAccountRequest("   ", AccountType.CASH, null, 0, OPENED_ON))
     );
 
     assertEquals(400, exception.getStatusCode().value());

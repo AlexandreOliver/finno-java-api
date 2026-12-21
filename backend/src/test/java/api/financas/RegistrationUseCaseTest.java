@@ -51,5 +51,7 @@ class RegistrationUseCaseTest {
     assertEquals("Principal", defaultAccount.getLabel());
     assertEquals(AccountType.CASH, defaultAccount.getType());
     assertEquals(0, defaultAccount.getBalance());
+    assertEquals(0, defaultAccount.getOpeningBalance());
+    assertEquals(java.time.LocalDate.now(java.time.ZoneOffset.UTC), defaultAccount.getOpenedOn());
   }
 }

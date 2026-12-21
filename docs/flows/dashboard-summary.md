@@ -45,8 +45,8 @@ As duas rotas exigem `Authorization: Bearer <accessToken>` e consideram só as c
 
 - Há um ponto por mês, de janeiro até o mês corrente no fuso informado (até dezembro, para anos passados). Para anos futuros, `points` vem vazio.
 - `balanceCents` é a soma dos saldos de todas as contas no fim do mês. No mês corrente, é o saldo de agora.
-- O cálculo parte do saldo atual e desconta o que as movimentações mudaram depois de cada mês. Transferências não mudam o total e são ignoradas.
-- **Limitação:** o saldo inicial informado ao criar uma conta conta desde o começo do histórico, mesmo em meses anteriores à criação. Veja as consequências na ADR 0013.
+- O cálculo parte do saldo atual, desconta o que as movimentações mudaram depois de cada mês e tira o saldo inicial das contas abertas depois dele ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)). Transferências não mudam o total e são ignoradas.
+- Uma conta aberta em 15 de junho com R$ 1.000 entra com esses R$ 1.000 a partir de junho. Lançamentos dela com data anterior à abertura contam na própria data.
 
 ## Código
 

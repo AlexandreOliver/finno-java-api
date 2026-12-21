@@ -155,6 +155,24 @@ class SummaryServiceTest {
   }
 
   @Test
+  void leavesOutTheOpeningBalanceBeforeTheAccountWasOpened() {
+    UserEntity owner = owner();
+    int year = YearMonth.now(ZoneId.of(TIME_ZONE)).getYear() - 1;
+    // Conta aberta em 15 de junho com R$ 1.000, sem movimentações: saldo atual R$ 1.000.
+    when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())).thenReturn(List.of(
+        account(owner, "Reserva", AccountType.BANK, 100_000, 100_000, LocalDate.of(year, 6, 15)),
+        account(owner, "Carteira", AccountType.CASH, 2_000)
+    ));
+    when(transactionRepository.sumNetByMonthSince(any(), any())).thenReturn(List.of());
+
+    var result = summaryService.balanceHistory(owner, year, TIME_ZONE);
+
+    assertEquals(2_000, result.points().get(4).balanceCents(), "maio, antes da abertura");
+    assertEquals(102_000, result.points().get(5).balanceCents(), "junho, mês da abertura");
+    assertEquals(102_000, result.points().get(11).balanceCents());
+  }
+
+  @Test
   void stopsAtTheCurrentMonthForTheCurrentYear() {
     UserEntity owner = owner();
     YearMonth current = YearMonth.now(ZoneId.of(TIME_ZONE));
@@ -195,7 +213,20 @@ class SummaryServiceTest {
   }
 
   private static AccountEntity account(UserEntity owner, String label, AccountType type, int balance) {
+    return account(owner, label, type, balance, 0, LocalDate.of(1970, 1, 1));
+  }
+
+  private static AccountEntity account(
+      UserEntity owner,
+      String label,
+      AccountType type,
+      int balance,
+      int openingBalance,
+      LocalDate openedOn
+  ) {
     AccountEntity account = new AccountEntity();
+    account.setOpeningBalance(openingBalance);
+    account.setOpenedOn(openedOn);
     account.setId(UUID.randomUUID());
     account.setLabel(label);
     account.setType(type);
