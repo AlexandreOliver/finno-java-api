@@ -34,6 +34,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Resumos do painel (mês e saldo ao longo do ano) calculados sob demanda, sem tabela de totais ([ADR 0013](decisions/0013-resumos-calculados-sob-demanda.md)).
 - [x] Filtrar e paginar a listagem de movimentações, com os totais do filtro ([ADR 0012](decisions/0012-listagem-paginada-de-movimentacoes.md)).
 - [x] Guardar data e hora local com o fuso IANA em movimentações e transferências ([ADR 0011](decisions/0011-data-hora-local-com-fuso.md)).
 - [x] Trafegar valores monetários como centavos inteiros na API ([ADR 0010](decisions/0010-valores-em-centavos-na-api.md)).

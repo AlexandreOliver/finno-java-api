@@ -19,6 +19,8 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 | `POST /api/v1/transactions` | Cria uma transação; a categoria é informada por `categoryId` |
 | `PUT /api/v1/transactions/{id}` | Edita uma transação e reajusta os saldos |
 | `DELETE /api/v1/transactions/{id}` | Exclui permanentemente uma transação e reverte o saldo ([ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md)) |
+| `GET /api/v1/summary/monthly?month=YYYY-MM` | Totais do mês e do anterior, despesas por categoria e variação de cada conta ([ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md)) |
+| `GET /api/v1/summary/balance-history?year=YYYY&timeZone=…` | Saldo total no fim de cada mês do ano |
 
 ## Dados que o frontend precisa e a API não fornece
 
@@ -47,12 +49,7 @@ Resolvido pela [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.m
 
 ### Painel (visão geral)
 
-| Dado exibido | API atual | Lacuna |
-|---|---|---|
-| Receitas, despesas, resultado e taxa de poupança do mês | Não existe | Pode ser calculado com as transações do mês |
-| Totais do mês anterior, para as variações | Não existe | Exige uma segunda consulta, ou uma rota de resumo |
-| Despesas por categoria no mês | Não existe | Pode ser calculado com as transações do mês |
-| Saldo total no fim de cada mês do ano | Não existe | Não é viável calcular no frontend sem baixar um ano de transações |
+Resolvido pela [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md): `GET /api/v1/summary/monthly` traz os totais do mês e do anterior, as despesas por categoria e a variação de cada conta; `GET /api/v1/summary/balance-history` traz o saldo total no fim de cada mês do ano ([resumos do painel](../flows/dashboard-summary.md)). A taxa de poupança é calculada no frontend. Limitação: o saldo inicial de uma conta conta desde o começo do histórico, porque a API não guarda o saldo inicial nem a data de abertura.
 
 ### Usuário
 
@@ -62,8 +59,6 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 
 | Método e rota | Resposta ou efeito |
 |---|---|
-| `GET /api/v1/summary/monthly?month=YYYY-MM` | Totais do mês e do mês anterior, despesas por categoria e variação de cada conta |
-| `GET /api/v1/summary/balance-history?year=YYYY` | Saldo total no fim de cada mês. Pode ser calculado de trás para frente: saldo atual menos as transações posteriores |
 | `GET /api/v1/users/me` | Nome e e-mail do usuário autenticado |
 
 ## Lacunas no modelo
@@ -79,6 +74,6 @@ O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users
 1. ~~Decidir o modelo de categorias, criar as rotas e trocar `categoryLabel` por `categoryId`.~~ Feito ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 2. ~~Ajustar o tipo de conta e passar o JSON para centavos inteiros.~~ Feito ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md) e [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Data e hora local com fuso também feito ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)).
 3. ~~Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.~~ Feito.
-4. Criar as rotas de resumo.
+4. ~~Criar as rotas de resumo.~~ Feito ([ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md)).
 5. No frontend, substituir os dados de exemplo por um adaptador das rotas, mantendo a interface de `FinanceDataContext`. O contrato de `features/finance/model.ts` deve adotar o que já foi decidido: `CASH`/`BANK` no lugar de `AccountKind` (ADR 0009), `description` e `custom` nas categorias (ADR 0008) e `paidAt` com hora mais `timeZone` (ADR 0011).
 6. Incluir as transferências no contrato de `FinanceDataContext` e mostrar `src/features/transfers/` e o resumo por tipo de local na tela de contas.

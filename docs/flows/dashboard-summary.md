@@ -1,0 +1,56 @@
+# Resumos do painel
+
+Rotas que alimentam a visão geral: os totais do mês, as despesas por categoria, a variação de cada conta e o saldo total ao longo do ano. São calculadas sob demanda a partir das movimentações e transferências, sem tabela de totais. O motivo e as alternativas estão na [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md).
+
+As duas rotas exigem `Authorization: Bearer <accessToken>` e consideram só as contas do usuário autenticado. Valores são centavos inteiros ([ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Meses seguem a data local de cada lançamento ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)).
+
+## `GET /api/v1/summary/monthly?month=YYYY-MM`
+
+`month` é obrigatório, de `1970-01` a `9998-12`. Sem ele, com formato inválido ou fora da faixa, a rota responde `400`.
+
+```json
+{
+  "month":         { "month": "2026-12", "revenueCents": 545000, "expenseCents": 226600, "resultCents": 318400 },
+  "previousMonth": { "month": "2026-11", "revenueCents": 508000, "expenseCents": 232360, "resultCents": 275640 },
+  "expensesByCategory": [
+    { "categoryId": "…", "categoryLabel": "Moradia", "amountCents": 165000 }
+  ],
+  "accounts": [
+    { "accountId": "…", "label": "Carteira", "type": "CASH", "institutionName": null,
+      "balanceCents": 95880, "changeCents": 74530, "transfersInCents": 15000, "transfersOutCents": 0 }
+  ]
+}
+```
+
+- `resultCents` é receitas menos despesas. A taxa de poupança (`resultCents / revenueCents`) fica a cargo de quem exibe.
+- `expensesByCategory` traz só categorias com despesa no mês, da maior para a menor.
+- `accounts` traz todas as contas, em ordem de criação, inclusive as sem movimento (com `changeCents` igual a `0`):
+  - `balanceCents` é o saldo **atual**;
+  - `changeCents` é a variação do saldo no mês: receitas menos despesas, mais transferências recebidas, menos transferências enviadas.
+- Transferências não entram em receitas nem em despesas ([ADR 0007](../decisions/0007-transferencias-entre-locais.md)).
+
+## `GET /api/v1/summary/balance-history?year=YYYY&timeZone=…`
+
+`year` (a partir de 1970) e `timeZone` (nome IANA, como `America/Sao_Paulo`) são obrigatórios. Sem eles, ou com valores inválidos, a rota responde `400`.
+
+```json
+{
+  "year": 2026,
+  "points": [
+    { "month": "2026-01", "balanceCents": 120000 },
+    { "month": "2026-12", "balanceCents": 848100 }
+  ]
+}
+```
+
+- Há um ponto por mês, de janeiro até o mês corrente no fuso informado (até dezembro, para anos passados). Para anos futuros, `points` vem vazio.
+- `balanceCents` é a soma dos saldos de todas as contas no fim do mês. No mês corrente, é o saldo de agora.
+- O cálculo parte do saldo atual e desconta o que as movimentações mudaram depois de cada mês. Transferências não mudam o total e são ignoradas.
+- **Limitação:** o saldo inicial informado ao criar uma conta conta desde o começo do histórico, mesmo em meses anteriores à criação. Veja as consequências na ADR 0013.
+
+## Código
+
+- Controller: `backend/src/main/java/api/financas/controllers/SummaryController.java`
+- Serviço: `backend/src/main/java/api/financas/services/SummaryService.java`
+- Consultas: `TransactionRepository` e `TransferRepository` em `backend/src/main/java/api/financas/persistence/`
+- Índice: `backend/src/main/resources/db/migration/V11__index_transactions_account_paid_at.sql`

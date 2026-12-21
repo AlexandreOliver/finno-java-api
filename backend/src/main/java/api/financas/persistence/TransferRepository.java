@@ -1,6 +1,7 @@
 package api.financas.persistence;
 
 import api.financas.entity.TransferEntity;
+import api.financas.persistence.summary.SummaryProjections.AccountTotal;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -23,6 +24,38 @@ public interface TransferRepository extends JpaRepository<TransferEntity, UUID> 
       order by transfer.executedAt desc, transfer.createdAt desc
       """)
   List<TransferEntity> findAllForOwnerAndPeriod(
+      @Param("ownerId") UUID ownerId,
+      @Param("fromAt") LocalDateTime fromAt,
+      @Param("toExclusive") LocalDateTime toExclusive
+  );
+
+  /** Quanto entrou em cada conta por transferências no período. */
+  @Query("""
+      select new api.financas.persistence.summary.SummaryProjections$AccountTotal(
+          transfer.targetAccount.id, sum(transfer.amount))
+      from TransferEntity transfer
+      where transfer.targetAccount.owner.id = :ownerId
+        and transfer.executedAt >= :fromAt
+        and transfer.executedAt < :toExclusive
+      group by transfer.targetAccount.id
+      """)
+  List<AccountTotal> sumIncomingByAccount(
+      @Param("ownerId") UUID ownerId,
+      @Param("fromAt") LocalDateTime fromAt,
+      @Param("toExclusive") LocalDateTime toExclusive
+  );
+
+  /** Quanto saiu de cada conta por transferências no período. */
+  @Query("""
+      select new api.financas.persistence.summary.SummaryProjections$AccountTotal(
+          transfer.sourceAccount.id, sum(transfer.amount))
+      from TransferEntity transfer
+      where transfer.sourceAccount.owner.id = :ownerId
+        and transfer.executedAt >= :fromAt
+        and transfer.executedAt < :toExclusive
+      group by transfer.sourceAccount.id
+      """)
+  List<AccountTotal> sumOutgoingByAccount(
       @Param("ownerId") UUID ownerId,
       @Param("fromAt") LocalDateTime fromAt,
       @Param("toExclusive") LocalDateTime toExclusive
