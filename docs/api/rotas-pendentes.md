@@ -10,6 +10,7 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 
 | Rota | Resumo |
 |---|---|
+| `GET /api/v1/users/me` | `id`, `name` e `email` do usuário autenticado |
 | `GET /api/v1/accounts` | Contas do usuário, em ordem de criação: `id`, `label`, `type` (`CASH` ou `BANK`), `institutionName`, `balanceCents`, `openingBalanceCents` e `openedOn` |
 | `POST /api/v1/accounts` | Cria uma conta com `label`, `type`, `institutionName`, `openingBalanceCents` e `openedOn` ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)) |
 | `GET /api/v1/categories` | Categorias do sistema e do usuário: `id`, `label`, `description`, `appliesTo`, `custom` ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)) |
@@ -53,13 +54,13 @@ Resolvido pela [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md): 
 
 ### Usuário
 
-O frontend não sabe o nome de quem está logado: não existe `GET /api/v1/users/me`. Hoje nenhuma tela mostra o nome, mas a rota ajuda a restaurar a sessão depois do refresh.
+Resolvido: `GET /api/v1/users/me` devolve `id`, `name` e `email`, e o frontend tem o cliente `fetchCurrentUser`. Nenhuma tela mostra o nome ainda.
 
 ## Rotas propostas
 
 | Método e rota | Resposta ou efeito |
 |---|---|
-| `GET /api/v1/users/me` | Nome e e-mail do usuário autenticado |
+| Nenhuma no momento | As rotas que faltavam para o contrato do frontend existem. Falta a edição de contas (veja a tabela de contas acima) |
 
 ## Lacunas no modelo
 

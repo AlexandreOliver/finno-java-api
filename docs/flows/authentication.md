@@ -39,20 +39,23 @@ O navegador envia o cookie `refresh_token`. A API revoga todos os refresh tokens
 
 Para rotas protegidas, o cliente deve enviar o token no cabeçalho `Authorization`, usando o esquema `Bearer`. O filtro JWT valida a assinatura e a expiração e estabelece a identidade da requisição. A aplicação usa sessão stateless.
 
+`GET /api/v1/users/me` devolve `id`, `name` e `email` do dono do token, nunca a senha. Sem token válido, responde `401`. O filtro JWT carrega o usuário do banco a cada requisição, então nome e e-mail estão sempre atualizados. No frontend, `fetchCurrentUser` (`src/features/auth/api/userApi.ts`) chama essa rota. Ela é útil para saber quem está logado depois de restaurar a sessão com o refresh token.
+
 O frontend mantém o access token em memória e chama `POST /api/v1/auth/refresh` com credenciais quando precisa renová-lo. O refresh token permanece somente no cookie `HttpOnly`; não é acessado nem armazenado pelo JavaScript. O desenvolvimento usa o proxy do Vite (`/api` para `http://localhost:8080`), evitando uma origem diferente.
 
 ## Locais de dinheiro
 
 - `GET /api/v1/accounts` lista as carteiras de dinheiro físico e contas bancárias do usuário autenticado.
-- `POST /api/v1/accounts` cria um local com `label`, `type` (`CASH` ou `BANK`), `institutionName` (opcional, só para `BANK`) e `openingBalanceCents`.
+- `POST /api/v1/accounts` cria um local com `label`, `type` (`CASH` ou `BANK`), `institutionName` (opcional, só para `BANK`), `openingBalanceCents` e `openedOn` (data de abertura, [ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)).
 - O saldo é um inteiro em centavos e pode ser negativo ([ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Nome e instituição não se repetem por usuário ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md)).
 - A API deriva o proprietário do usuário autenticado pelo JWT; o cliente não envia `ownerId`.
 
 ## Movimentações e dashboard
 
-- `GET /api/v1/transactions` lista transações das contas do usuário autenticado.
+- `GET /api/v1/transactions` lista, em páginas, as transações das contas do usuário autenticado, com filtros por tipo, conta, categoria e descrição e com os totais do filtro ([ADR 0012](../decisions/0012-listagem-paginada-de-movimentacoes.md), [entidade Transaction](../Entities/Transaction.md#consulta-pela-api)).
 - `from` e `to` são parâmetros opcionais no formato `YYYY-MM-DD`; quando usados, incluem o dia inteiro e são comparados com a data local de cada movimentação ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)). Intervalo invertido retorna `400`.
-- A resposta inclui conta, categoria, tipo, valor em centavos (`amountCents`) e data da movimentação. O proprietário é sempre inferido do JWT.
+- Cada item inclui conta, categoria, tipo, valor em centavos (`amountCents`) e data da movimentação. O proprietário é sempre inferido do JWT.
+- Os totais do painel vêm de `GET /api/v1/summary/monthly` e `GET /api/v1/summary/balance-history` ([resumos do painel](dashboard-summary.md)).
 - O frontend consulta o mês atual por padrão e permite alterar o período para atualizar a lista e o resumo de receitas/despesas.
 
 Para uma demonstração local, ativar o perfil Spring `demo` cria o login
