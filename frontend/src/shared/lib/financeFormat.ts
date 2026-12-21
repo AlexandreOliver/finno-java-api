@@ -25,8 +25,12 @@ function saoPauloDate(date: Date): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+export function dateInputValue(date: Date | string = new Date()): string {
+  return saoPauloDate(typeof date === 'string' ? new Date(date) : date);
+}
+
 export function currentMonthRange() {
-  const today = saoPauloDate(new Date());
+  const today = dateInputValue();
   return {
     from: `${today.slice(0, 7)}-01`,
     to: today,

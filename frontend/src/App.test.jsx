@@ -308,3 +308,153 @@ test('shows transactions and requests the selected date range', async () => {
     expect.objectContaining({ credentials: 'include' }),
   );
 });
+
+test('creates a transaction through the API and shows it in the period list', async () => {
+  const account = {
+    id: 'account-1',
+    label: 'Carteira',
+    type: 'CASH',
+    institutionName: null,
+    balance: 100,
+  };
+  const fetchMock = vi.fn(async (url, options) => {
+    if (String(url).endsWith('/api/v1/auth/refresh')) {
+      return unauthorizedResponse();
+    }
+    if (String(url).endsWith('/api/v1/auth/login')) {
+      return {
+        ok: true,
+        json: async () => ({ accessToken: 'jwt-access', tokenType: 'Bearer', expiresIn: 900 }),
+      };
+    }
+    if (String(url).endsWith('/api/v1/accounts')) {
+      return { ok: true, json: async () => [account] };
+    }
+    if (String(url).startsWith('/api/v1/transactions?')) {
+      return { ok: true, json: async () => [] };
+    }
+    if (String(url) === '/api/v1/transactions' && options.method === 'POST') {
+      const request = JSON.parse(options.body);
+      expect(request).toEqual({
+        description: 'Feira',
+        type: 'SAIDA',
+        amount: 25.5,
+        paidAt: screen.getByLabelText('Data').value,
+        accountId: 'account-1',
+        categoryLabel: 'Alimentação',
+      });
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({
+          id: 'transaction-1',
+          ...request,
+          paidAt: `${request.paidAt}T03:00:00Z`,
+          accountLabel: 'Carteira',
+          accountType: 'CASH',
+          categoryId: 'category-1',
+        }),
+      };
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  await renderPublicApp();
+
+  fireEvent.change(screen.getByLabelText(/e-mail/i), { target: { value: 'ana@example.com' } });
+  fireEvent.change(screen.getByLabelText(/^senha$/i), { target: { value: 'senha-segura-123' } });
+  fireEvent.submit(screen.getByRole('button', { name: /^entrar$/i }).closest('form'));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Movimentações' }));
+  await screen.findByRole('heading', { name: 'Transações do período' });
+  fireEvent.click(screen.getByRole('button', { name: /nova movimentação/i }));
+
+  fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Feira' } });
+  fireEvent.change(screen.getByLabelText('Valor'), { target: { value: '25.50' } });
+  fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: 'Alimentação' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar movimentação' }));
+
+  expect(await screen.findByText('Feira')).toBeInTheDocument();
+  expect(screen.getByText('Movimentação cadastrada.')).toBeInTheDocument();
+});
+
+test('edits and permanently deletes a transaction through the API', async () => {
+  const today = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const localDate = `${today.find(part => part.type === 'year').value}-${today.find(part => part.type === 'month').value}-${today.find(part => part.type === 'day').value}`;
+  const existing = {
+    id: 'transaction-1',
+    description: 'Mercado',
+    type: 'SAIDA',
+    amount: 10,
+    paidAt: `${localDate}T03:00:00Z`,
+    accountId: 'account-1',
+    accountLabel: 'Carteira',
+    accountType: 'CASH',
+    categoryId: 'category-1',
+    categoryLabel: 'Alimentação',
+  };
+  const updated = { ...existing, description: 'Mercado corrigido', amount: 15 };
+  const fetchMock = vi.fn(async (url, options) => {
+    if (String(url).endsWith('/api/v1/auth/refresh')) {
+      return unauthorizedResponse();
+    }
+    if (String(url).endsWith('/api/v1/auth/login')) {
+      return {
+        ok: true,
+        json: async () => ({ accessToken: 'jwt-access', tokenType: 'Bearer', expiresIn: 900 }),
+      };
+    }
+    if (String(url).endsWith('/api/v1/accounts')) {
+      return {
+        ok: true,
+        json: async () => [{
+          id: 'account-1',
+          label: 'Carteira',
+          type: 'CASH',
+          institutionName: null,
+          balance: 90,
+        }],
+      };
+    }
+    if (String(url).startsWith('/api/v1/transactions?')) {
+      return { ok: true, json: async () => [existing] };
+    }
+    if (String(url).endsWith('/api/v1/transactions/transaction-1') && options.method === 'PUT') {
+      const request = JSON.parse(options.body);
+      expect(request.description).toBe('Mercado corrigido');
+      expect(request.amount).toBe(15);
+      return { ok: true, json: async () => updated };
+    }
+    if (String(url).endsWith('/api/v1/transactions/transaction-1') && options.method === 'DELETE') {
+      return { ok: true, status: 204 };
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('confirm', vi.fn(() => true));
+  await renderPublicApp();
+
+  fireEvent.change(screen.getByLabelText(/e-mail/i), { target: { value: 'ana@example.com' } });
+  fireEvent.change(screen.getByLabelText(/^senha$/i), { target: { value: 'senha-segura-123' } });
+  fireEvent.submit(screen.getByRole('button', { name: /^entrar$/i }).closest('form'));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Movimentações' }));
+  await screen.findByRole('button', { name: 'Editar Mercado' });
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Mercado' }));
+
+  fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Mercado corrigido' } });
+  fireEvent.change(screen.getByLabelText('Valor'), { target: { value: '15' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+  expect(await screen.findByText('Mercado corrigido')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Excluir Mercado corrigido' }));
+  await screen.findByText(/movimentação excluída e saldo atualizado/i);
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/transactions/transaction-1',
+    expect.objectContaining({ method: 'DELETE' }),
+  );
+  expect(screen.queryByText('Mercado corrigido')).not.toBeInTheDocument();
+});

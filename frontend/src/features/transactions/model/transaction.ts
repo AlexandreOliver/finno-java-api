@@ -12,3 +12,12 @@ export interface Transaction {
   categoryId: string;
   categoryLabel: string;
 }
+
+export interface SaveTransactionInput {
+  description: string;
+  type: Transaction['type'];
+  amount: number;
+  paidAt: string;
+  accountId: string;
+  categoryLabel: string;
+}

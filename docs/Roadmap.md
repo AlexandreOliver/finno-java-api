@@ -15,10 +15,11 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Consultar transações por período e apresentar um dashboard financeiro inicial.
 - [x] Adicionar seed local fictício, explícito e idempotente para demonstração.
 - [x] Definir o formato e a politica de expiracao/renovacao dos tokens.
+- [x] Implementar CRUD de movimentações financeiras e atualizar saldos das carteiras.
 
 ## Em andamento
 
-- [ ] Criar endpoints para cadastrar e excluir movimentações financeiras.
+- Nenhum item no momento.
 
 ## Proposto
 

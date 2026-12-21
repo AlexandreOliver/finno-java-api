@@ -1,6 +1,6 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
-import type { Transaction } from '../model/transaction';
+import type { SaveTransactionInput, Transaction } from '../model/transaction';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -32,4 +32,38 @@ export async function fetchTransactions(from: string, to: string): Promise<Trans
     throw new ApiError('A API retornou uma lista de transações inválida.');
   }
   return result;
+}
+
+async function saveTransaction(path: string, method: 'POST' | 'PUT', input: SaveTransactionInput): Promise<Transaction> {
+  const response = await authorizedFetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível salvar a movimentação.');
+  }
+
+  const result: unknown = await response.json();
+  if (!isTransaction(result)) {
+    throw new ApiError('A API retornou uma movimentação inválida.');
+  }
+  return result;
+}
+
+export function createTransaction(input: SaveTransactionInput): Promise<Transaction> {
+  return saveTransaction('/api/v1/transactions', 'POST', input);
+}
+
+export function updateTransaction(id: string, input: SaveTransactionInput): Promise<Transaction> {
+  return saveTransaction(`/api/v1/transactions/${encodeURIComponent(id)}`, 'PUT', input);
+}
+
+export async function deleteTransaction(id: string): Promise<void> {
+  const response = await authorizedFetch(`/api/v1/transactions/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    await throwResponseError(response, 'Não foi possível excluir a movimentação.');
+  }
 }

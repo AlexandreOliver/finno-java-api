@@ -27,6 +27,11 @@ lista e cadastra dinheiro físico e contas bancárias em `GET /api/v1/accounts` 
 token não fica acessível ao JavaScript. Para dados fictícios, siga as instruções
 de ativação explícita do perfil `demo` no [README raiz](../README.md).
 
+Na aba **Movimentações** também é possível cadastrar, editar e excluir registros.
+O cadastro permite escolher carteira, tipo, valor, data e categoria; categorias
+novas são criadas automaticamente quando ainda não existem. A exclusão pede
+confirmação e é permanente.
+
 ## Verificação
 
 ```bash

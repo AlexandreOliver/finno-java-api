@@ -19,6 +19,7 @@ Representa um local onde a pessoa mantém dinheiro. O mesmo conceito abrange din
 
 - Os saldos são persistidos em centavos. O cadastro de um local recebe `openingBalance` em reais e o recurso retorna o saldo em `balance`.
 - O saldo inicial representa o valor informado para aquele local no momento do cadastro; não cria uma receita nem uma movimentação.
+- O cadastro, a edição e a exclusão de movimentações atualizam o saldo da conta de forma atômica: receitas aumentam e despesas reduzem o saldo. Excluir uma movimentação reverte permanentemente seu efeito.
 - Uma pessoa pode ter várias carteiras e contas bancárias.
 - O saldo pode ser negativo, por exemplo, quando uma conta bancária usa limite.
 - A conta “Principal” criada junto com o usuário é uma carteira (`CASH`) com saldo zero. A migração classifica contas existentes como `CASH` sem apagar seus dados.

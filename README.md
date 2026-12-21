@@ -104,6 +104,7 @@ A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave d
 - `POST /api/v1/auth/logout` - Revoga a família de refresh tokens da sessão e limpa o cookie.
 - `GET /api/v1/accounts` e `POST /api/v1/accounts` - Listam e cadastram locais de dinheiro (dinheiro físico ou conta bancária) do usuário autenticado. O cadastro recebe saldo inicial em reais.
 - `GET /api/v1/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD` - Lista movimentações do usuário autenticado; os limites são inclusivos e opcionais.
+- `POST /api/v1/transactions`, `PUT /api/v1/transactions/{id}` e `DELETE /api/v1/transactions/{id}` - Cadastram, editam e excluem movimentações; a exclusão é permanente e recalcula o saldo afetado.
 - Veja o [fluxo de autenticação](docs/flows/authentication.md) para detalhes.
 - Envie `Authorization: Bearer <accessToken>` nas demais rotas; sem token válido elas respondem `401`.
 
