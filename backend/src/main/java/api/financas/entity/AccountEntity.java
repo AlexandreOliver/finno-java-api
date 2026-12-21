@@ -1,12 +1,12 @@
 package api.financas.entity;
 
+import api.financas.enums.AccountType;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
-
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
@@ -24,8 +24,16 @@ public class AccountEntity {
   private UUID id;
 
   @Size(max = 100)
-  @Column(name = "label", nullable = false)
+  @Column(name = "label", nullable = false, length = 100)
   private String label;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "account_type", nullable = false, length = 20)
+  private AccountType type;
+
+  @Size(max = 120)
+  @Column(name = "institution_name", length = 120)
+  private String institutionName;
 
   @EqualsAndHashCode.Exclude
   @ToString.Exclude

@@ -1,28 +1,26 @@
 @import "tailwindcss";
 
 @theme {
-	--color-finno-bg: #0b100e;
-	--color-finno-panel: #131b18;
-	--color-finno-field: #0f1613;
-	--color-finno-raised: #1b2622;
-	--color-finno-line: #233029;
-	--color-finno-line-soft: #1c2622;
-	--color-finno-ink: #e7eeea;
-	--color-finno-muted: #97aaa1;
-	--color-finno-green: #4fd08f;
-	--color-finno-green-ink: #07110c;
-	--color-finno-red: #ff8a7e;
+	--color-finno-canvas: #f6f8f5;
+	--color-finno-surface: #ffffff;
+	--color-finno-ink: #1e2924;
+	--color-finno-muted: #63716a;
+	--color-finno-green: #155b45;
+	--color-finno-green-deep: #0c3f31;
+	--color-finno-green-soft: #e5f1e9;
 	--color-finno-yellow: #f2c14e;
-	--font-sans: "Inter", system-ui, sans-serif;
-	--font-mono: "IBM Plex Mono", ui-monospace, monospace;
+	--color-finno-positive: #247a52;
+	--color-finno-negative: #b5473f;
+	--color-finno-border: #dfe7df;
+	--font-sans: "DM Sans", sans-serif;
+	--font-display: "DM Serif Display", Georgia, serif;
 }
 
 @layer base {
 	:root {
-		color-scheme: dark;
 		font-family: var(--font-sans);
 		color: var(--color-finno-ink);
-		background: var(--color-finno-bg);
+		background: var(--color-finno-canvas);
 		font-synthesis: none;
 		text-rendering: optimizeLegibility;
 		-webkit-font-smoothing: antialiased;
@@ -36,36 +34,40 @@
 	}
 
 	button,
-	input,
-	select {
+	input {
 		font: inherit;
 	}
 
 	button:focus-visible,
 	a:focus-visible,
-	input:focus-visible,
-	select:focus-visible {
-		outline: 2px solid var(--color-finno-yellow);
-		outline-offset: 2px;
+	input:focus-visible {
+		outline: 3px solid var(--color-finno-yellow);
+		outline-offset: 3px;
 	}
 
 	::selection {
-		color: var(--color-finno-green-ink);
-		background: var(--color-finno-green);
+		color: var(--color-finno-green-deep);
+		background: var(--color-finno-yellow);
 	}
 }
 
-@layer components {
-	.panel {
-		@apply min-w-0 rounded-[10px] border border-finno-line bg-finno-panel p-4;
+.home-reveal {
+	animation: home-reveal 650ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.home-reveal-delay {
+	animation-delay: 120ms;
+}
+
+@keyframes home-reveal {
+	from {
+		opacity: 0;
+		transform: translateY(14px);
 	}
 
-	.field {
-		@apply h-11 w-full rounded-lg border border-finno-line bg-finno-field px-3 text-base text-finno-ink placeholder:text-finno-muted/70 focus:border-finno-green focus:outline-none;
-	}
-
-	.num {
-		@apply font-mono tabular-nums;
+	to {
+		opacity: 1;
+		transform: translateY(0);
 	}
 }
 

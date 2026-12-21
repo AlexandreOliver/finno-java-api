@@ -96,7 +96,7 @@ public class AuthController {
         .httpOnly(true)
         .secure(true)
         .maxAge(0)
-        .sameSite("strict")
+        .sameSite("Strict")
         .build();
 
     return ResponseEntity.noContent()
@@ -118,7 +118,7 @@ public class AuthController {
         .httpOnly(true)
         .secure(true)
         .maxAge(tokens.refreshExpiresInSeconds())
-        .sameSite("strict")
+        .sameSite("Strict")
         .build()
         .toString();
   }
@@ -129,7 +129,7 @@ public class AuthController {
         .httpOnly(true)
         .secure(true)
         .maxAge(0)
-        .sameSite("strict")
+        .sameSite("Strict")
         .build();
 
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED)

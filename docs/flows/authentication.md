@@ -39,6 +39,27 @@ O navegador envia o cookie `refresh_token`. A API revoga todos os refresh tokens
 
 Para rotas protegidas, o cliente deve enviar o token no cabeçalho `Authorization`, usando o esquema `Bearer`. O filtro JWT valida a assinatura e a expiração e estabelece a identidade da requisição. A aplicação usa sessão stateless.
 
+O frontend mantém o access token em memória e chama `POST /api/v1/auth/refresh` com credenciais quando precisa renová-lo. O refresh token permanece somente no cookie `HttpOnly`; não é acessado nem armazenado pelo JavaScript. O desenvolvimento usa o proxy do Vite (`/api` para `http://localhost:8080`), evitando uma origem diferente.
+
+## Locais de dinheiro
+
+- `GET /api/v1/accounts` lista as carteiras de dinheiro físico e contas bancárias do usuário autenticado.
+- `POST /api/v1/accounts` cria um local com `label`, `type` (`CASH` ou `BANK`), `institutionName` quando for uma conta bancária e `openingBalance` em reais.
+- O banco é obrigatório para `BANK` e não se aplica a `CASH`. O saldo pode ser negativo, e possui no máximo duas casas decimais.
+- A API deriva o proprietário do usuário autenticado pelo JWT; o cliente não envia `ownerId`.
+
+## Movimentações e dashboard
+
+- `GET /api/v1/transactions` lista transações das contas do usuário autenticado.
+- `from` e `to` são parâmetros opcionais no formato `YYYY-MM-DD`; quando usados, incluem o dia inteiro no fuso `America/Sao_Paulo`. Intervalo invertido retorna `400`.
+- A resposta inclui conta, categoria, tipo, valor em reais e data da movimentação. O proprietário é sempre inferido do JWT.
+- O frontend consulta o mês atual por padrão e permite alterar o período para atualizar a lista e o resumo de receitas/despesas.
+
+Para uma demonstração local, ativar o perfil Spring `demo` cria o login
+`demo@finno.local` / `FinnoDemo123!` e dados fictícios. O seed só executa quando
+esse perfil é explicitamente ativado; ele não modifica um usuário demo já
+existente e não deve ser habilitado em produção. Consulte a seção de dados de
+demonstração no [README principal](../../README.md).
 
 ## Referências no codigo
 
@@ -48,3 +69,7 @@ Para rotas protegidas, o cliente deve enviar o token no cabeçalho `Authorizatio
 - `backend/src/main/java/api/financas/services/auth/JwtTokenProvider.java`
 - `backend/src/main/java/api/financas/config/JWTRequestFilter.java`
 - `backend/src/main/java/api/financas/services/auth/RefreshTokenService.java`
+- `backend/src/main/java/api/financas/controllers/AccountController.java`
+- `backend/src/main/java/api/financas/services/AccountService.java`
+- `backend/src/main/java/api/financas/controllers/TransactionController.java`
+- `backend/src/main/java/api/financas/services/TransactionService.java`

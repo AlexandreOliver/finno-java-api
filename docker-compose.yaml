@@ -2,8 +2,8 @@ services:
     db:
       image: postgres:18.3-alpine3.23
       environment:
-        POSTGRES_USER: "user"
-        POSTGRES_PASSWORD: "password"
+        POSTGRES_USER: "${DB_USERNAME:-user}"
+        POSTGRES_PASSWORD: "${DB_PASSWORD:-password}"
         POSTGRES_DB: "myfinance_db"
       ports:
         - "5432:5432"

@@ -10,11 +10,16 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Criar entidade Account
 - [x] Definir os conceitos e regras de negócio de receita e despesa.
 - [x] Criar fluxo de criação de conta
+- [x] Diferenciar dinheiro físico e contas bancárias, preservando contas existentes.
+- [x] Conectar o frontend ao JWT existente para consultar e cadastrar locais de dinheiro.
+- [x] Consultar transações por período e apresentar um dashboard financeiro inicial.
+- [x] Adicionar seed local fictício, explícito e idempotente para demonstração.
 - [x] Definir o formato e a politica de expiracao/renovacao dos tokens.
+- [x] Implementar CRUD de movimentações financeiras e atualizar saldos das carteiras.
 
 ## Em andamento
 
-- [ ] Criar endpoints para Criar, Deletar e Listar Movimentações Financeiras (veja [rotas pendentes para o frontend](api/rotas-pendentes.md))
+- Nenhum item no momento.
 
 ## Proposto
 
