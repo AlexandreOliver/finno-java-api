@@ -66,7 +66,7 @@ Formato da resposta:
 
 ## Persistência e código
 
-- Tabela `transfers`: `backend/src/main/resources/db/migration/V7__create_transfers_table.sql`.
+- Tabela `transfers`: `backend/src/main/resources/db/migration/V6__transfers.sql`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/TransferEntity.java`.
 - Serviço: `backend/src/main/java/api/financas/services/TransferService.java`.
 - Controller: `backend/src/main/java/api/financas/controllers/TransferController.java`.

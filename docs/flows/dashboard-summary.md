@@ -53,4 +53,4 @@ As duas rotas exigem `Authorization: Bearer <accessToken>` e consideram só as c
 - Controller: `backend/src/main/java/api/financas/controllers/SummaryController.java`
 - Serviço: `backend/src/main/java/api/financas/services/SummaryService.java`
 - Consultas: `TransactionRepository` e `TransferRepository` em `backend/src/main/java/api/financas/persistence/`
-- Índice: `backend/src/main/resources/db/migration/V11__index_transactions_account_paid_at.sql`
+- Índice: `idx_transactions_account_paid_at`, em `backend/src/main/resources/db/migration/V5__transactions.sql`

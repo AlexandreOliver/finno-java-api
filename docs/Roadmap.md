@@ -20,6 +20,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Cobrir as rotas e os dados que o frontend precisa ([rotas e dados pendentes](api/rotas-pendentes.md)).
 - [x] Ligar as telas de visão geral, transações e contas à API, sem dados de exemplo, e mostrar as transferências e o resumo por tipo de local na tela de contas ([ADR 0016](decisions/0016-frontend-ligado-a-api.md)).
 - [x] Separar a configuração local da de produção (perfis `local` e `prod`, sem segredos padrão fora do local) e preparar o rewrite da Vercel ([ADR 0017](decisions/0017-ambientes-local-e-producao.md)).
+- [x] Consolidar as migrações em uma por tabela antes do primeiro deploy ([ADR 0018](decisions/0018-migracoes-consolidadas.md)).
 
 ## Em andamento
 

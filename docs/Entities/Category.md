@@ -30,7 +30,7 @@ Todas as rotas exigem autenticação JWT.
 
 ## Persistência e código
 
-- Tabela: `categories`, criada em `backend/src/main/resources/db/migration/V3__create_categories_table.sql` e alterada em `V8__categories_owner_and_applies_to.sql`.
+- Tabela: `categories`, criada em `backend/src/main/resources/db/migration/V4__categories.sql`, que também insere as categorias do sistema.
 - Índices únicos parciais: `uq_categories_system_label` (entre as do sistema) e `uq_categories_owner_label` (entre as de cada usuário).
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/CategoryDomain.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/CategoryEntity.java`.

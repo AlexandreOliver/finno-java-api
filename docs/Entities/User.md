@@ -23,7 +23,7 @@ Representa uma pessoa cadastrada na API. No estado atual, a entidade e usada par
 
 ## Persistencia e codigo
 
-- Tabela: `users`, criada em `backend/src/main/resources/db/migration/V1__create-users-table.sql`.
+- Tabela: `users`, criada em `backend/src/main/resources/db/migration/V1__users.sql`.
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/UserDomain.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/UserEntity.java`.
 - Persistência: `backend/src/main/java/api/financas/persistence/UserRepository.java`.

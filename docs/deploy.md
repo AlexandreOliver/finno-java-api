@@ -57,6 +57,7 @@ Ela só é necessária se um dia o frontend chamar a API direto em outro endere�
 
    Se o endereço tiver `channel_binding=require`, deixe esse parâmetro de fora; `sslmode=require` basta.
 3. O banco começa vazio. Na primeira subida, o Flyway cria as tabelas e as categorias do sistema. Nenhum dado local vai junto.
+4. A partir daí, as migrações aplicadas não mudam mais: toda mudança de esquema é uma nova versão ([ADR 0018](decisions/0018-migracoes-consolidadas.md)).
 
 ## Frontend na Vercel
 
@@ -87,3 +88,5 @@ Se o serviço montar a aplicação a partir de um contêiner, será preciso um `
 ## Docker no desenvolvimento
 
 O `docker-compose.yaml` continua sendo o banco local. Use-o para desenvolver sem internet, rodar o perfil `demo`, testar migrações antes de elas chegarem à Neon e rodar os testes do backend (`FinancasApplicationTests` precisa de um Postgres). A versão (18) é a mesma da Neon.
+
+Se a API recusar subir com "Migration checksum mismatch", o banco local foi criado com migrações antigas (antes da [ADR 0018](decisions/0018-migracoes-consolidadas.md)). Recrie-o com `docker compose down -v` e `docker compose up -d`; os dados locais se perdem, e o perfil `demo` cria os de exemplo de novo. Se o erro for "Found more than one migration with version", rode `./mvnw clean` (ou "Rebuild Project" no IntelliJ).

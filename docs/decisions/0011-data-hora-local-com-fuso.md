@@ -42,7 +42,7 @@ Movimentações (`paidAt`) e transferências (`executedAt`) guardavam só o dia.
 
 ## Referências
 
-- Migração: `backend/src/main/resources/db/migration/V10__local_date_time_with_time_zone.sql`
+- Migração: `backend/src/main/resources/db/migration/V5__transactions.sql` e `backend/src/main/resources/db/migration/V6__transfers.sql` (consolidada na [ADR 0018](0018-migracoes-consolidadas.md))
 - Regras comuns: `backend/src/main/java/api/financas/services/OccurrenceTime.java`
 - Teste do contrato JSON: `backend/src/test/java/api/financas/MoneyJsonContractTest.java`
 - Frontend: `frontend/src/shared/lib/dateTime.ts`

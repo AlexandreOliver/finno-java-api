@@ -42,6 +42,6 @@ Até aqui, o único jeito de registrar um saque seria lançar uma despesa numa c
 ## Referências
 
 - Entidade: [Transfer](../Entities/Transfer.md)
-- Migração: `backend/src/main/resources/db/migration/V7__create_transfers_table.sql`
+- Migração: `backend/src/main/resources/db/migration/V6__transfers.sql` (consolidada na [ADR 0018](0018-migracoes-consolidadas.md))
 - Serviço: `backend/src/main/java/api/financas/services/TransferService.java`
 - Frontend: `frontend/src/features/transfers/`

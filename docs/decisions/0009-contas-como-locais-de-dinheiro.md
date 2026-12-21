@@ -39,5 +39,5 @@ O contrato que o frontend definiu ([rotas e dados pendentes](../api/rotas-penden
 ## Referências
 
 - Entidade: [Account](../Entities/Account.md)
-- Migração: `backend/src/main/resources/db/migration/V9__accounts_unique_label_per_institution.sql`
+- Migração: `backend/src/main/resources/db/migration/V3__accounts.sql` (consolidada na [ADR 0018](0018-migracoes-consolidadas.md))
 - Serviço: `backend/src/main/java/api/financas/services/AccountService.java`

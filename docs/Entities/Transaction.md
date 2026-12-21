@@ -78,7 +78,7 @@ alternativas estão na [ADR 0012](../decisions/0012-listagem-paginada-de-movimen
 
 ## Persistência e código
 
-- Tabela `transactions`: `backend/src/main/resources/db/migration/V4__create_transactions_table.sql`
+- Tabela `transactions`: `backend/src/main/resources/db/migration/V5__transactions.sql`
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/TransactionDomain.java`.
 - Tipos de movimentação: `backend/src/main/java/api/financas/enums/TransactionType.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/TransactionEntity.java`

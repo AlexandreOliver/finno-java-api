@@ -21,6 +21,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0015: Edição e exclusão de contas](0015-edicao-e-exclusao-de-contas.md)
 - [ADR 0016: Telas do frontend ligadas à API](0016-frontend-ligado-a-api.md)
 - [ADR 0017: Ambientes local e de produção](0017-ambientes-local-e-producao.md)
+- [ADR 0018: Migrações consolidadas antes da produção](0018-migracoes-consolidadas.md)
 
 ## Modelo para novas decisões
 

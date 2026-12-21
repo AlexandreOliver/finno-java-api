@@ -39,7 +39,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco. Os
 
 ## Persistência e codigo
 
-- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V2__create-accounts-table.sql`, ampliada em `V6__add_account_type_and_institution.sql` e com a unicidade e o `CHECK` de `V9__accounts_unique_label_per_institution.sql`, e com o saldo inicial e a data de abertura de `V12__accounts_opening_balance_and_date.sql`.
+- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V3__accounts.sql`, com o tipo, a instituição, a unicidade, os `CHECK`, o saldo inicial e a data de abertura.
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/AccountDomain.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/AccountEntity.java`.
 - Tipo: `backend/src/main/java/api/financas/enums/AccountType.java`.

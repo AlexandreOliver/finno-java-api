@@ -42,6 +42,6 @@ Toda movimentação tem uma categoria obrigatória ([ADR 0003](0003-expenses-and
 ## Referências
 
 - Entidade: [Category](../Entities/Category.md)
-- Migração: `backend/src/main/resources/db/migration/V8__categories_owner_and_applies_to.sql`
+- Migração: `backend/src/main/resources/db/migration/V4__categories.sql` (consolidada na [ADR 0018](0018-migracoes-consolidadas.md))
 - Serviço: `backend/src/main/java/api/financas/services/CategoryService.java`
 - Controller: `backend/src/main/java/api/financas/controllers/CategoryController.java`

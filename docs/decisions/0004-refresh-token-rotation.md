@@ -33,5 +33,5 @@ Um refresh token mantido apenas em memória não sobrevive a reinicializações 
 - [ADR 0001: Autenticação stateless com JWT](0001-jwt-stateless-authentication.md)
 - `backend/src/main/java/api/financas/services/auth/RefreshTokenService.java`
 - `backend/src/main/java/api/financas/entity/RefreshTokenEntity.java`
-- `backend/src/main/resources/db/migration/V5__create_refresh_tokens_table.sql`
+- `backend/src/main/resources/db/migration/V2__refresh_tokens.sql` (consolidada na [ADR 0018](0018-migracoes-consolidadas.md))
 - `backend/src/main/java/api/financas/services/auth/JwtTokenProvider.java`

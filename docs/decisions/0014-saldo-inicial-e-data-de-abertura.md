@@ -39,5 +39,5 @@ Por isso o histórico de saldo ([ADR 0013](0013-resumos-calculados-sob-demanda.m
 
 - [Entidade Account](../Entities/Account.md)
 - [Resumos do painel](../flows/dashboard-summary.md)
-- Migração: `backend/src/main/resources/db/migration/V12__accounts_opening_balance_and_date.sql`
+- Migração: `backend/src/main/resources/db/migration/V3__accounts.sql` (consolidada na [ADR 0018](0018-migracoes-consolidadas.md))
 - Testes: `AccountServiceTest`, `SummaryServiceTest`, `RegistrationUseCaseTest` e `MoneyJsonContractTest` em `backend/src/test/java/api/financas/`, e `frontend/src/features/accounts/api/accountsApi.test.ts`
