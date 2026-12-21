@@ -1,0 +1,69 @@
+import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
+import { authorizedFetch } from '../../auth/api/authApi';
+import type { BalanceHistory, MonthlySummary, MonthTotals } from '../model/summary';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isMonthTotals(value: unknown): value is MonthTotals {
+  return isRecord(value)
+    && typeof value.month === 'string'
+    && Number.isInteger(value.revenueCents)
+    && Number.isInteger(value.expenseCents)
+    && Number.isInteger(value.resultCents);
+}
+
+function isMonthlySummary(value: unknown): value is MonthlySummary {
+  return isRecord(value)
+    && isMonthTotals(value.month)
+    && isMonthTotals(value.previousMonth)
+    && Array.isArray(value.expensesByCategory)
+    && value.expensesByCategory.every(item => isRecord(item)
+      && typeof item.categoryId === 'string'
+      && typeof item.categoryLabel === 'string'
+      && Number.isInteger(item.amountCents))
+    && Array.isArray(value.accounts)
+    && value.accounts.every(item => isRecord(item)
+      && typeof item.accountId === 'string'
+      && typeof item.label === 'string'
+      && (item.type === 'CASH' || item.type === 'BANK')
+      && Number.isInteger(item.balanceCents)
+      && Number.isInteger(item.changeCents));
+}
+
+function isBalanceHistory(value: unknown): value is BalanceHistory {
+  return isRecord(value)
+    && Number.isInteger(value.year)
+    && Array.isArray(value.points)
+    && value.points.every(point => isRecord(point)
+      && typeof point.month === 'string'
+      && Number.isInteger(point.balanceCents));
+}
+
+/** @param month mês como "2026-12" */
+export async function fetchMonthlySummary(month: string): Promise<MonthlySummary> {
+  const response = await authorizedFetch(`/api/v1/summary/monthly?month=${encodeURIComponent(month)}`);
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível carregar o resumo do mês.');
+  }
+  const result: unknown = await response.json();
+  if (!isMonthlySummary(result)) {
+    throw new ApiError('A API retornou um resumo do mês inválido.');
+  }
+  return result;
+}
+
+/** @param timeZone fuso IANA de quem consulta, para a API saber qual é o mês corrente */
+export async function fetchBalanceHistory(year: number, timeZone: string): Promise<BalanceHistory> {
+  const search = new URLSearchParams({ year: String(year), timeZone });
+  const response = await authorizedFetch(`/api/v1/summary/balance-history?${search.toString()}`);
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível carregar o histórico de saldo.');
+  }
+  const result: unknown = await response.json();
+  if (!isBalanceHistory(result)) {
+    throw new ApiError('A API retornou um histórico de saldo inválido.');
+  }
+  return result;
+}

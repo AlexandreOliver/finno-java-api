@@ -10,6 +10,8 @@ type AppShellProps = {
   onSignOut: () => void;
   totalBalance: string;
   signOutError?: string;
+  /** Nome de quem está logado, quando já carregado. */
+  userName?: string;
   children: ReactNode;
 };
 
@@ -19,7 +21,7 @@ const navItems: { page: WorkspacePage; label: string; icon: ReactNode }[] = [
   { page: 'accounts', label: 'Contas', icon: <Wallet aria-hidden="true" size={17} /> },
 ];
 
-export default function AppShell({ current, onNavigate, onSignOut, totalBalance, signOutError, children }: AppShellProps) {
+export default function AppShell({ current, onNavigate, onSignOut, totalBalance, signOutError, userName, children }: AppShellProps) {
   const signOutButton = (className: string) => (
     <button className={className} onClick={onSignOut} type="button">
       <LogOut aria-hidden="true" size={17} />
@@ -53,6 +55,7 @@ export default function AppShell({ current, onNavigate, onSignOut, totalBalance,
             );
           })}
         </nav>
+        {userName && <p className="hidden truncate px-3 pt-3 text-xs text-finno-muted lg:block">Olá, <span className="text-finno-ink">{userName}</span></p>}
         <div className="mt-4 hidden rounded-[10px] border border-finno-line p-3 lg:block">
           <p className="text-xs text-finno-muted">Saldo total</p>
           <p className="num mt-0.5 text-base font-semibold">{totalBalance}</p>
@@ -61,9 +64,6 @@ export default function AppShell({ current, onNavigate, onSignOut, totalBalance,
       </aside>
 
       <div className="flex min-w-0 flex-[999_1_640px] flex-col">
-        <p className="border-b border-finno-line-soft px-4 py-2 text-xs text-finno-muted sm:px-6">
-          Dados de exemplo: o login é real, mas as telas ainda não usam os dados da API.
-        </p>
         {signOutError && (
           <p className="px-4 pt-3 text-sm text-finno-red sm:px-6" role="alert">{signOutError}</p>
         )}

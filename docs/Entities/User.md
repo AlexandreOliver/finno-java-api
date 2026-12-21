@@ -17,7 +17,8 @@ Representa uma pessoa cadastrada na API. No estado atual, a entidade e usada par
 
 - O cadastro rejeita um email que ja esteja registrado.
 - A senha e transformada em hash antes de ser persistida.
-- A resposta de cadastro expõe apenas id, nome e email.
+- A resposta de cadastro expõe apenas o `id`.
+- `GET /api/v1/users/me` devolve `id`, `name` e `email` do usuário autenticado; nunca a senha ou o hash dela. Sem token válido, responde `401`.
 - Os campos de nome e email tem limites de tamanho definidos na requisição e no banco.
 
 ## Persistencia e codigo
@@ -26,3 +27,4 @@ Representa uma pessoa cadastrada na API. No estado atual, a entidade e usada par
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/UserDomain.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/UserEntity.java`.
 - Persistência: `backend/src/main/java/api/financas/persistence/UserRepository.java`.
+- Rota `users/me`: `backend/src/main/java/api/financas/controllers/UserController.java` e `UserService.toCurrentUser`.

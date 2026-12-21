@@ -3,11 +3,13 @@ import LoginPage from '../features/auth/pages/LoginPage';
 import Workspace from '../features/workspace/Workspace';
 
 type HomePageProps = {
-  /** Data de hoje (YYYY-MM-DD); injetável para testes. */
-  today?: string;
+  /** Data e hora local de agora ("YYYY-MM-DDTHH:mm"); injetável para testes. */
+  now?: string;
+  /** Fuso IANA de quem usa; por padrão, o do navegador. */
+  timeZone?: string;
 };
 
-export default function HomePage({ today }: HomePageProps) {
+export default function HomePage({ now, timeZone }: HomePageProps) {
   const { status } = useAuth();
 
   if (status === 'checking') {
@@ -18,5 +20,5 @@ export default function HomePage({ today }: HomePageProps) {
     );
   }
 
-  return status === 'authenticated' ? <Workspace today={today} /> : <LoginPage />;
+  return status === 'authenticated' ? <Workspace now={now} timeZone={timeZone} /> : <LoginPage />;
 }

@@ -1,5 +1,5 @@
 import { formatBRL, formatShortMonth } from '../../../shared/lib/format';
-import type { BalancePoint } from '../../finance/model';
+import type { BalancePoint } from '../model/summary';
 
 const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 const WIDTH = 1200;

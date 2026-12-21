@@ -1,16 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { formatBRL } from '../../../shared/lib/format';
+import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
-import type { Transaction, TransactionInput, TransactionType } from '../../finance/model';
-import { sortByDateDesc, totals } from '../../finance/summary';
+import type { SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
+import { fetchTransactions } from '../api/transactionsApi';
 import TransactionForm from '../components/TransactionForm';
 import TransactionsTable from '../components/TransactionsTable';
 
 type TransactionsPageProps = {
-  today?: string;
+  /** Data e hora local de agora; injetável para testes. */
+  now?: string;
+  timeZone?: string;
 };
 
 type TypeFilter = 'all' | TransactionType;
+
+export const PAGE_SIZE = 20;
+const SEARCH_DELAY_MS = 300;
 
 const typeOptions: { value: TypeFilter; label: string }[] = [
   { value: 'all', label: 'Todas' },
@@ -18,74 +25,127 @@ const typeOptions: { value: TypeFilter; label: string }[] = [
   { value: 'SAIDA', label: 'Despesas' },
 ];
 
-export default function TransactionsPage({ today }: TransactionsPageProps) {
-  const { transactions, accounts, categories, addTransaction, updateTransaction, deleteTransaction } = useFinanceData();
+/** Espera o usuário parar de digitar antes de buscar. */
+function useDebounced(value: string, delay: number): string {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
+
+/**
+ * Filtros, paginação e totais são feitos pela API (ADR 0012): a tela só mostra a página
+ * pedida e os totais do filtro inteiro.
+ */
+export default function TransactionsPage({ now, timeZone }: TransactionsPageProps) {
+  const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction } = useFinanceData();
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [accountId, setAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [notice, setNotice] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const search = useDebounced(query.trim(), SEARCH_DELAY_MS);
 
-  const categoryLabel = new Map(categories.map(category => [category.id, category.label.toLowerCase()]));
-  const normalizedQuery = query.trim().toLowerCase();
-  const filtered = sortByDateDesc(transactions).filter(transaction =>
-    (typeFilter === 'all' || transaction.type === typeFilter) &&
-    (!accountId || transaction.accountId === accountId) &&
-    (!categoryId || transaction.categoryId === categoryId) &&
-    (!normalizedQuery ||
-      transaction.description.toLowerCase().includes(normalizedQuery) ||
-      (categoryLabel.get(transaction.categoryId) ?? '').includes(normalizedQuery)),
+  const result = useAsync(
+    () => fetchTransactions({
+      type: typeFilter === 'all' ? undefined : typeFilter,
+      accountId: accountId || undefined,
+      categoryId: categoryId || undefined,
+      q: search || undefined,
+      page,
+      size: PAGE_SIZE,
+    }),
+    [typeFilter, accountId, categoryId, search, page, version],
+    'Não foi possível carregar as transações.',
   );
-  const summary = totals(filtered);
-  const hasFilters = Boolean(normalizedQuery || typeFilter !== 'all' || accountId || categoryId);
+  const data = result.data;
+  const hasFilters = Boolean(search || typeFilter !== 'all' || accountId || categoryId);
+  const total = data?.totalElements ?? 0;
+
+  // Uma exclusão pode esvaziar a última página: volta para a anterior.
+  useEffect(() => {
+    if (data && page > 0 && data.items.length === 0 && page >= data.totalPages) {
+      setPage(Math.max(0, data.totalPages - 1));
+    }
+  }, [data, page]);
+
+  function changeFilter(apply: () => void) {
+    apply();
+    setPage(0);
+  }
 
   function clearFilters() {
-    setQuery('');
-    setTypeFilter('all');
-    setAccountId('');
-    setCategoryId('');
+    changeFilter(() => {
+      setQuery('');
+      setTypeFilter('all');
+      setAccountId('');
+      setCategoryId('');
+    });
   }
 
-  function handleSubmit(input: TransactionInput) {
-    if (editing) {
-      updateTransaction(editing.id, input);
-      setEditing(null);
-      setNotice('Transação atualizada.');
-    } else {
-      addTransaction(input);
+  async function handleSubmit(input: SaveTransactionInput): Promise<string> {
+    try {
+      if (editing) {
+        await updateTransaction(editing.id, input);
+        setEditing(null);
+        setNotice('Transação atualizada.');
+      } else {
+        await createTransaction(input);
+        setNotice('');
+      }
+      setActionError('');
+      return '';
+    } catch (reason) {
+      return errorMessage(reason, 'Não foi possível salvar a transação.');
+    }
+  }
+
+  async function handleDelete(transaction: Transaction) {
+    setDeletingId(transaction.id);
+    setActionError('');
+    try {
+      await deleteTransaction(transaction.id);
+      if (editing?.id === transaction.id) {
+        setEditing(null);
+      }
+      setNotice(`"${transaction.description}" foi excluída.`);
+    } catch (reason) {
       setNotice('');
+      setActionError(errorMessage(reason, 'Não foi possível excluir a transação.'));
+    } finally {
+      setDeletingId(null);
     }
-  }
-
-  function handleDelete(transaction: Transaction) {
-    deleteTransaction(transaction.id);
-    if (editing?.id === transaction.id) {
-      setEditing(null);
-    }
-    setNotice(`"${transaction.description}" foi excluída.`);
   }
 
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <h1 className="text-[22px] font-semibold">Transações</h1>
-        <p aria-live="polite" className="num text-[13px] text-finno-muted">
-          {filtered.length} {filtered.length === 1 ? 'transação' : 'transações'} · entradas{' '}
-          <span className="text-finno-green">{formatBRL(summary.revenueCents)}</span> · saídas{' '}
-          <span className="text-finno-red">{formatBRL(summary.expenseCents)}</span>
-        </p>
+        {data && (
+          <p aria-live="polite" className="num text-[13px] text-finno-muted">
+            {total} {total === 1 ? 'transação' : 'transações'} · entradas{' '}
+            <span className="text-finno-green">{formatBRL(data.revenueCents)}</span> · saídas{' '}
+            <span className="text-finno-red">{formatBRL(data.expenseCents)}</span>
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-start gap-3.5">
-        <section aria-label="Lista de transações" className="panel flex-[999_1_560px] p-3">
+        <section aria-label="Lista de transações" className="panel min-w-0 flex-[999_1_560px] p-3">
           <div className="flex flex-wrap gap-2 pb-3">
             <label className="min-w-0 flex-[1_1_220px]">
               <span className="sr-only">Buscar</span>
               <input
                 className="field h-10"
-                onChange={event => setQuery(event.target.value)}
-                placeholder="Buscar descrição ou categoria"
+                maxLength={200}
+                onChange={event => changeFilter(() => setQuery(event.target.value))}
+                placeholder="Buscar na descrição"
                 type="search"
                 value={query}
               />
@@ -98,7 +158,7 @@ export default function TransactionsPage({ today }: TransactionsPageProps) {
                     typeFilter === option.value ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'
                   }`}
                   key={option.value}
-                  onClick={() => setTypeFilter(option.value)}
+                  onClick={() => changeFilter(() => setTypeFilter(option.value))}
                   type="button"
                 >
                   {option.label}
@@ -107,7 +167,11 @@ export default function TransactionsPage({ today }: TransactionsPageProps) {
             </div>
             <label>
               <span className="sr-only">Filtrar por conta</span>
-              <select className="field h-10 w-auto text-[13px]" onChange={event => setAccountId(event.target.value)} value={accountId}>
+              <select
+                className="field h-10 w-auto text-[13px]"
+                onChange={event => changeFilter(() => setAccountId(event.target.value))}
+                value={accountId}
+              >
                 <option value="">Todas as contas</option>
                 {accounts.map(account => (
                   <option key={account.id} value={account.id}>{account.label}</option>
@@ -116,7 +180,11 @@ export default function TransactionsPage({ today }: TransactionsPageProps) {
             </label>
             <label>
               <span className="sr-only">Filtrar por categoria</span>
-              <select className="field h-10 w-auto text-[13px]" onChange={event => setCategoryId(event.target.value)} value={categoryId}>
+              <select
+                className="field h-10 w-auto text-[13px]"
+                onChange={event => changeFilter(() => setCategoryId(event.target.value))}
+                value={categoryId}
+              >
                 <option value="">Todas as categorias</option>
                 {categories.map(category => (
                   <option key={category.id} value={category.id}>{category.label}</option>
@@ -129,31 +197,68 @@ export default function TransactionsPage({ today }: TransactionsPageProps) {
               </button>
             )}
           </div>
+
+          {actionError && <div className="pb-2"><ErrorNote message={actionError} /></div>}
           <p aria-live="polite" className={notice ? 'pb-2 text-xs text-finno-green' : 'sr-only'}>{notice}</p>
-          <TransactionsTable
-            accounts={accounts}
-            caption="Transações filtradas"
-            categories={categories}
-            editingId={editing?.id}
-            emptyMessage={hasFilters ? 'Nenhuma transação com esses filtros.' : 'Nenhuma transação registrada.'}
-            onDelete={handleDelete}
-            onEdit={transaction => {
-              setEditing(transaction);
-              setNotice('');
-            }}
-            transactions={filtered}
-          />
+          {result.error && <div className="pb-2"><ErrorNote message={result.error} onRetry={result.reload} /></div>}
+          {!data && result.loading && <LoadingNote>Carregando transações...</LoadingNote>}
+
+          {data && (
+            <>
+              <TransactionsTable
+                busyId={deletingId}
+                caption="Transações filtradas"
+                categories={categories}
+                editingId={editing?.id}
+                emptyMessage={hasFilters ? 'Nenhuma transação com esses filtros.' : 'Nenhuma transação registrada.'}
+                onDelete={transaction => void handleDelete(transaction)}
+                onEdit={transaction => {
+                  setEditing(transaction);
+                  setNotice('');
+                }}
+                transactions={data.items}
+              />
+              {data.totalPages > 1 && (
+                <nav aria-label="Páginas" className="flex items-center justify-end gap-2 pt-3 text-[13px]">
+                  <button
+                    className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
+                    disabled={page === 0}
+                    onClick={() => setPage(current => current - 1)}
+                    type="button"
+                  >
+                    Anterior
+                  </button>
+                  <span className="num text-finno-muted">Página {page + 1} de {data.totalPages}</span>
+                  <button
+                    className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
+                    disabled={page + 1 >= data.totalPages}
+                    onClick={() => setPage(current => current + 1)}
+                    type="button"
+                  >
+                    Próxima
+                  </button>
+                </nav>
+              )}
+            </>
+          )}
         </section>
 
-        <TransactionForm
-          accounts={accounts}
-          categories={categories}
-          editing={editing}
-          key={editing?.id ?? 'new'}
-          onCancelEdit={() => setEditing(null)}
-          onSubmit={handleSubmit}
-          today={today}
-        />
+        {accounts.length === 0 ? (
+          <section className="panel flex-[1_1_300px] self-start text-sm text-finno-muted">
+            Cadastre uma conta em <strong className="text-finno-ink">Contas</strong> para registrar transações.
+          </section>
+        ) : (
+          <TransactionForm
+            accounts={accounts}
+            categories={categories}
+            editing={editing}
+            key={editing?.id ?? 'new'}
+            now={now}
+            onCancelEdit={() => setEditing(null)}
+            onSubmit={handleSubmit}
+            timeZone={timeZone}
+          />
+        )}
       </div>
     </>
   );

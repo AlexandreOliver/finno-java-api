@@ -1,46 +1,240 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import App from './App';
 
-const TODAY = '2026-12-21';
+const NOW = '2026-12-21T10:00';
+const TIME_ZONE = 'America/Sao_Paulo';
 
-function unauthorizedResponse() {
-  return { ok: false, status: 401, json: async () => ({ message: 'Faça login e tente novamente.' }) };
+function json(body, status = 200) {
+  return { ok: status < 400, status, json: async () => body };
 }
 
-function tokenResponse() {
-  return { ok: true, status: 200, json: async () => ({ accessToken: 'jwt-access', tokenType: 'Bearer', expiresIn: 900 }) };
+function empty(status = 204) {
+  return { ok: status < 400, status, json: async () => { throw new Error('sem corpo'); } };
 }
 
-/** Só as rotas de autenticação respondem: as telas não devem pedir dados à API. */
-function authOnlyFetch(overrides = {}) {
-  return vi.fn(async url => {
-    const path = String(url);
-    for (const [suffix, respond] of Object.entries(overrides)) {
-      if (path.endsWith(suffix)) {
-        return respond();
+const CATEGORIES = [
+  { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false },
+  { id: 'cat-transport', label: 'Transporte', description: '', appliesTo: 'SAIDA', custom: false },
+  { id: 'cat-income', label: 'Renda', description: '', appliesTo: 'ENTRADA', custom: false },
+];
+
+/**
+ * API falsa em memória: guarda contas, transações e transferências e responde às rotas que o
+ * frontend usa, com saldos e resumos calculados a partir desse estado.
+ */
+function createFakeApi() {
+  let nextId = 1;
+  const newId = prefix => `${prefix}-${nextId++}`;
+  const overrides = new Map();
+  const state = {
+    accounts: [
+      { id: 'acc-bank', label: 'Conta corrente', type: 'BANK', institutionName: 'Banco Exemplo', openingBalanceCents: 500000, openedOn: '2026-01-01' },
+      { id: 'acc-cash', label: 'Carteira', type: 'CASH', institutionName: null, openingBalanceCents: 0, openedOn: '2026-01-01' },
+    ],
+    transactions: [
+      { id: 'tx-salary', description: 'Salário', type: 'ENTRADA', amountCents: 800000, paidAt: '2026-12-05T09:00', timeZone: TIME_ZONE, accountId: 'acc-bank', categoryId: 'cat-income' },
+      { id: 'tx-market', description: 'Mercado', type: 'SAIDA', amountCents: 45000, paidAt: '2026-12-10T18:30', timeZone: TIME_ZONE, accountId: 'acc-bank', categoryId: 'cat-food' },
+      { id: 'tx-uber', description: 'Uber', type: 'SAIDA', amountCents: 3890, paidAt: '2026-12-15T22:10', timeZone: TIME_ZONE, accountId: 'acc-bank', categoryId: 'cat-transport' },
+      { id: 'tx-fair', description: 'Feira', type: 'SAIDA', amountCents: 10000, paidAt: '2026-11-20T08:00', timeZone: TIME_ZONE, accountId: 'acc-cash', categoryId: 'cat-food' },
+    ],
+    transfers: [],
+  };
+
+  const accountById = id => state.accounts.find(account => account.id === id);
+  const categoryLabel = id => CATEGORIES.find(category => category.id === id).label;
+  const signed = tx => (tx.type === 'ENTRADA' ? tx.amountCents : -tx.amountCents);
+  const sum = (items, value) => items.reduce((total, item) => total + value(item), 0);
+  const balanceOf = account =>
+    account.openingBalanceCents
+    + sum(state.transactions.filter(tx => tx.accountId === account.id), signed)
+    + sum(state.transfers, t => (t.targetAccountId === account.id ? t.amountCents : 0) - (t.sourceAccountId === account.id ? t.amountCents : 0));
+  const accountJson = account => ({ ...account, balanceCents: balanceOf(account) });
+  const transactionJson = tx => {
+    const account = accountById(tx.accountId);
+    return { ...tx, accountLabel: account.label, accountType: account.type, categoryLabel: categoryLabel(tx.categoryId) };
+  };
+  const transferJson = t => {
+    const source = accountById(t.sourceAccountId);
+    const target = accountById(t.targetAccountId);
+    return { ...t, sourceAccountLabel: source.label, sourceAccountType: source.type, targetAccountLabel: target.label, targetAccountType: target.type };
+  };
+  const totalsOf = month => {
+    const inMonth = state.transactions.filter(tx => tx.paidAt.startsWith(month));
+    const revenueCents = sum(inMonth.filter(tx => tx.type === 'ENTRADA'), tx => tx.amountCents);
+    const expenseCents = sum(inMonth.filter(tx => tx.type === 'SAIDA'), tx => tx.amountCents);
+    return { month, revenueCents, expenseCents, resultCents: revenueCents - expenseCents };
+  };
+  const notFound = () => json({ message: 'Não encontrado.' }, 404);
+
+  function handle(method, pathname, searchParams, body) {
+    const [resource, id] = pathname.replace('/api/v1/', '').split('/');
+
+    if (pathname === '/api/v1/auth/refresh') return json({ message: 'Faça login e tente novamente.' }, 401);
+    if (pathname === '/api/v1/auth/login') return json({ accessToken: 'jwt-access', tokenType: 'Bearer', expiresIn: 900 });
+    if (pathname === '/api/v1/auth/logout') return empty();
+    if (pathname === '/api/v1/users/me') return json({ id: 'user-1', name: 'Ana', email: 'ana@example.com' });
+    if (pathname === '/api/v1/categories') return json(CATEGORIES);
+
+    if (resource === 'accounts') {
+      if (method === 'GET') return json(state.accounts.map(accountJson));
+      if (method === 'POST') {
+        const account = { id: newId('acc'), ...body };
+        state.accounts.push(account);
+        return json(accountJson(account), 201);
+      }
+      const account = accountById(id);
+      if (!account) return notFound();
+      if (method === 'PUT') {
+        Object.assign(account, body);
+        return json(accountJson(account));
+      }
+      if (method === 'DELETE') {
+        const used = state.transactions.some(tx => tx.accountId === id)
+          || state.transfers.some(t => t.sourceAccountId === id || t.targetAccountId === id);
+        if (balanceOf(account) !== 0 || used) {
+          // Como a API real: o corpo padrão do Spring não traz a mensagem.
+          return json({ timestamp: '2026-12-21T13:00:00Z', status: 409, error: 'Conflict', path: pathname }, 409);
+        }
+        state.accounts = state.accounts.filter(item => item !== account);
+        return empty();
       }
     }
-    if (path.endsWith('/api/v1/auth/refresh')) return unauthorizedResponse();
-    if (path.endsWith('/api/v1/auth/login')) return tokenResponse();
-    if (path.endsWith('/api/v1/auth/logout')) return { ok: true, status: 204 };
-    throw new Error(`Unexpected request: ${url}`);
+
+    if (resource === 'transactions') {
+      if (method === 'GET') {
+        const param = name => searchParams.get(name);
+        const q = param('q')?.toLowerCase();
+        const filtered = state.transactions
+          .filter(tx => !param('type') || tx.type === param('type'))
+          .filter(tx => !param('accountId') || tx.accountId === param('accountId'))
+          .filter(tx => !param('categoryId') || tx.categoryId === param('categoryId'))
+          .filter(tx => !q || tx.description.toLowerCase().includes(q))
+          .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
+        const page = Number(param('page') ?? 0);
+        const size = Number(param('size') ?? 50);
+        return json({
+          items: filtered.slice(page * size, (page + 1) * size).map(transactionJson),
+          page,
+          size,
+          totalElements: filtered.length,
+          totalPages: Math.ceil(filtered.length / size),
+          revenueCents: sum(filtered.filter(tx => tx.type === 'ENTRADA'), tx => tx.amountCents),
+          expenseCents: sum(filtered.filter(tx => tx.type === 'SAIDA'), tx => tx.amountCents),
+        });
+      }
+      if (method === 'POST') {
+        const tx = { id: newId('tx'), ...body };
+        state.transactions.push(tx);
+        return json(transactionJson(tx), 201);
+      }
+      const tx = state.transactions.find(item => item.id === id);
+      if (!tx) return notFound();
+      if (method === 'PUT') {
+        Object.assign(tx, body);
+        return json(transactionJson(tx));
+      }
+      if (method === 'DELETE') {
+        state.transactions = state.transactions.filter(item => item !== tx);
+        return empty();
+      }
+    }
+
+    if (resource === 'transfers') {
+      if (method === 'GET') return json(state.transfers.map(transferJson));
+      if (method === 'POST') {
+        const transfer = { id: newId('trf'), ...body };
+        state.transfers.push(transfer);
+        return json(transferJson(transfer), 201);
+      }
+      if (method === 'DELETE') {
+        state.transfers = state.transfers.filter(item => item.id !== id);
+        return empty();
+      }
+    }
+
+    if (pathname === '/api/v1/summary/monthly') {
+      const month = searchParams.get('month');
+      const [year, number] = month.split('-').map(Number);
+      const previous = number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, '0')}`;
+      const expenses = new Map();
+      for (const tx of state.transactions.filter(item => item.type === 'SAIDA' && item.paidAt.startsWith(month))) {
+        expenses.set(tx.categoryId, (expenses.get(tx.categoryId) ?? 0) + tx.amountCents);
+      }
+      return json({
+        month: totalsOf(month),
+        previousMonth: totalsOf(previous),
+        expensesByCategory: [...expenses].map(([categoryId, amountCents]) => ({ categoryId, categoryLabel: categoryLabel(categoryId), amountCents })),
+        accounts: state.accounts.map(account => ({
+          accountId: account.id,
+          label: account.label,
+          type: account.type,
+          institutionName: account.institutionName,
+          balanceCents: balanceOf(account),
+          changeCents: sum(state.transactions.filter(tx => tx.accountId === account.id && tx.paidAt.startsWith(month)), signed),
+          transfersInCents: 0,
+          transfersOutCents: 0,
+        })),
+      });
+    }
+
+    if (pathname === '/api/v1/summary/balance-history') {
+      const total = sum(state.accounts, balanceOf);
+      return json({
+        year: Number(searchParams.get('year')),
+        points: [
+          { month: '2026-11', balanceCents: total - totalsOf('2026-12').resultCents },
+          { month: '2026-12', balanceCents: total },
+        ],
+      });
+    }
+
+    throw new Error(`Unexpected request: ${method} ${pathname}`);
+  }
+
+  const fetch = vi.fn(async (url, init = {}) => {
+    const method = init.method ?? 'GET';
+    const { pathname, searchParams } = new URL(String(url), 'http://localhost');
+    const override = overrides.get(`${method} ${pathname}`) ?? overrides.get(pathname);
+    if (override) {
+      return override();
+    }
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+    return handle(method, pathname, searchParams, body);
   });
+
+  return { fetch, state, overrides };
 }
 
-let fetchMock;
+let api;
 
 beforeEach(() => {
-  fetchMock = authOnlyFetch();
-  vi.stubGlobal('fetch', fetchMock);
+  api = createFakeApi();
+  vi.stubGlobal('fetch', api.fetch);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Troca a resposta de uma rota; a chave pode incluir o método, como "POST /api/v1/transactions". */
+function override(route, respond) {
+  api.overrides.set(route, respond);
+}
+
+function requests(method, path) {
+  return api.fetch.mock.calls
+    .filter(([url, init = {}]) => (init.method ?? 'GET') === method && new URL(String(url), 'http://localhost').pathname === path)
+    .map(([url, init = {}]) => ({
+      params: new URL(String(url), 'http://localhost').searchParams,
+      body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+    }));
+}
+
+const lastTransactionQuery = () => requests('GET', '/api/v1/transactions').at(-1).params;
+
 async function renderLogin() {
-  render(<App today={TODAY} />);
+  render(<App now={NOW} timeZone={TIME_ZONE} />);
   await screen.findByRole('heading', { name: /suas finanças, em detalhe/i });
 }
 
@@ -49,15 +243,31 @@ function fillCredentials() {
   fireEvent.change(screen.getByLabelText(/^senha$/i), { target: { value: 'senha-segura-123' } });
 }
 
+function submitLogin() {
+  fireEvent.submit(screen.getByRole('button', { name: /^entrar$/i }).closest('form'));
+}
+
 async function signIn() {
   await renderLogin();
   fillCredentials();
-  fireEvent.submit(screen.getByRole('button', { name: /^entrar$/i }).closest('form'));
+  submitLogin();
   await screen.findByRole('heading', { name: 'Dezembro de 2026' });
 }
 
 function navigate(name) {
   fireEvent.click(within(screen.getByRole('navigation', { name: /principal/i })).getByRole('button', { name }));
+}
+
+async function openTransactions() {
+  await signIn();
+  navigate('Transações');
+  await screen.findByRole('table', { name: /transações filtradas/i });
+}
+
+async function openAccounts() {
+  await signIn();
+  navigate('Contas');
+  return screen.getByRole('list', { name: /suas contas/i });
 }
 
 function tableRows() {
@@ -80,8 +290,7 @@ describe('login', () => {
   });
 
   test('creates an account through the registration API', async () => {
-    fetchMock = authOnlyFetch({ '/api/v1/auth/register': () => ({ ok: true, status: 201 }) });
-    vi.stubGlobal('fetch', fetchMock);
+    override('/api/v1/auth/register', () => ({ ok: true, status: 201 }));
     await renderLogin();
 
     fireEvent.click(screen.getByRole('button', { name: /criar conta/i }));
@@ -90,7 +299,7 @@ describe('login', () => {
     fireEvent.submit(screen.getByRole('button', { name: /criar minha conta/i }).closest('form'));
 
     await screen.findByText(/cadastro concluído/i);
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/auth\/register$/), {
+    expect(api.fetch).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/auth\/register$/), {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -101,9 +310,7 @@ describe('login', () => {
   });
 
   test('shows registration errors returned by the API', async () => {
-    vi.stubGlobal('fetch', authOnlyFetch({
-      '/api/v1/auth/register': () => ({ ok: false, json: async () => ({ message: 'Use outro email', status: 400 }) }),
-    }));
+    override('/api/v1/auth/register', () => ({ ok: false, json: async () => ({ message: 'Use outro email', status: 400 }) }));
     await renderLogin();
 
     fireEvent.click(screen.getByRole('button', { name: /criar conta/i }));
@@ -115,9 +322,7 @@ describe('login', () => {
   });
 
   test('shows login errors returned by the API', async () => {
-    vi.stubGlobal('fetch', authOnlyFetch({
-      '/api/v1/auth/login': () => ({ ok: false, status: 401, json: async () => ({ message: 'Credenciais inválidas' }) }),
-    }));
+    override('/api/v1/auth/login', () => json({ message: 'Credenciais inválidas' }, 401));
     await renderLogin();
     fillCredentials();
     fireEvent.submit(screen.getByRole('button', { name: /^entrar$/i }).closest('form'));
@@ -126,22 +331,50 @@ describe('login', () => {
 });
 
 describe('workspace', () => {
-  test('opens the overview with its own data, without asking the API for it', async () => {
+  test('opens the overview with the API summaries', async () => {
     await signIn();
-    const indicators = screen.getByRole('region', { name: /indicadores do mês/i });
-    expect(within(indicators).getByText(/R\$\s7\.350,00/)).toBeInTheDocument();
-    expect(within(indicators).getByText(/R\$\s3\.555,15/)).toBeInTheDocument();
-    expect(screen.getByText(/dados de exemplo/i)).toBeInTheDocument();
+    const indicators = await screen.findByRole('region', { name: /indicadores do mês/i });
+    // Banco: 5.000 iniciais + 8.000 − 450 − 38,90; carteira: −100.
+    expect(within(indicators).getByText(/R\$\s12\.411,10/)).toBeInTheDocument();
+    expect(within(indicators).getByText(/R\$\s8\.000,00/)).toBeInTheDocument();
+    expect(within(indicators).getByText(/R\$\s488,90/)).toBeInTheDocument();
+    expect(await screen.findByText('Ana')).toHaveTextContent('Ana');
+    expect(screen.getByText('Ana').parentElement).toHaveTextContent('Olá, Ana');
 
-    const requested = fetchMock.mock.calls.map(([url]) => String(url));
-    expect(requested.every(url => url.includes('/api/v1/auth/'))).toBe(true);
+    expect(requests('GET', '/api/v1/summary/monthly')[0].params.get('month')).toBe('2026-12');
+    const history = requests('GET', '/api/v1/summary/balance-history')[0].params;
+    expect(history.get('year')).toBe('2026');
+    expect(history.get('timeZone')).toBe(TIME_ZONE);
+
+    const recent = await screen.findByRole('table', { name: /últimas cinco transações/i });
+    expect(within(recent).getAllByRole('row').slice(1)).toHaveLength(4);
+    expect(requests('GET', '/api/v1/transactions')[0].params.get('size')).toBe('5');
+  });
+
+  test('shows an error with retry when the first load fails', async () => {
+    let failures = 1;
+    override('GET /api/v1/accounts', () => {
+      if (failures === 0) {
+        api.overrides.delete('GET /api/v1/accounts');
+        return api.fetch('/api/v1/accounts');
+      }
+      failures -= 1;
+      return json({ message: 'Serviço indisponível.' }, 503);
+    });
+    await renderLogin();
+    fillCredentials();
+    submitLogin();
+
+    expect(await screen.findByText('Serviço indisponível.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /tentar de novo/i }));
+    expect(await screen.findByRole('heading', { name: 'Dezembro de 2026' })).toBeInTheDocument();
   });
 
   test('signs out through the API', async () => {
     await signIn();
     fireEvent.click(screen.getAllByRole('button', { name: /^sair$/i })[0]);
     await screen.findByRole('heading', { name: /suas finanças, em detalhe/i });
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/auth\/logout$/), expect.objectContaining({ method: 'POST' }));
+    expect(requests('POST', '/api/v1/auth/logout')).toHaveLength(1);
   });
 
   test('navigates between sections', async () => {
@@ -151,58 +384,100 @@ describe('workspace', () => {
     expect(within(screen.getByRole('navigation', { name: /principal/i })).getByRole('button', { name: 'Contas' }))
       .toHaveAttribute('aria-current', 'page');
     navigate('Visão geral');
-    fireEvent.click(screen.getByRole('button', { name: /ver todas/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /ver todas/i }));
     expect(screen.getByRole('heading', { name: 'Transações' })).toBeInTheDocument();
+    await screen.findByRole('table', { name: /transações filtradas/i });
   });
 });
 
 describe('transactions', () => {
-  test('filters by type and search', async () => {
-    await signIn();
-    navigate('Transações');
-    expect(tableRows()).toHaveLength(16);
+  test('sends the filters to the API', async () => {
+    await openTransactions();
+    expect(tableRows()).toHaveLength(4);
+    expect(screen.getByText(/4 transações/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^receitas$/i }));
-    expect(tableRows()).toHaveLength(2);
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    expect(lastTransactionQuery().get('type')).toBe('ENTRADA');
 
     fireEvent.click(screen.getByRole('button', { name: /^todas$/i }));
-    fireEvent.change(screen.getByRole('searchbox', { name: /buscar/i }), { target: { value: 'mercado' } });
-    expect(tableRows()).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText('Filtrar por conta'), { target: { value: 'acc-cash' } });
+    await waitFor(() => expect(within(tableRows()[0]).getByText('Feira')).toBeInTheDocument());
+    expect(tableRows()).toHaveLength(1);
+    expect(lastTransactionQuery().get('accountId')).toBe('acc-cash');
 
+    fireEvent.change(screen.getByLabelText('Filtrar por conta'), { target: { value: '' } });
     fireEvent.change(screen.getByRole('searchbox', { name: /buscar/i }), { target: { value: 'xyz' } });
-    expect(screen.getByText(/nenhuma transação com esses filtros/i)).toBeInTheDocument();
+    expect(await screen.findByText(/nenhuma transação com esses filtros/i)).toBeInTheDocument();
+    expect(lastTransactionQuery().get('q')).toBe('xyz');
+
     fireEvent.click(screen.getByRole('button', { name: /limpar filtros/i }));
-    expect(tableRows()).toHaveLength(16);
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+  });
+
+  test('pages through the results', async () => {
+    for (let day = 1; day <= 21; day += 1) {
+      api.state.transactions.push({
+        id: `tx-coffee-${day}`, description: `Café ${day}`, type: 'SAIDA', amountCents: 500,
+        paidAt: `2026-10-${String(day).padStart(2, '0')}T08:00`, timeZone: TIME_ZONE, accountId: 'acc-cash', categoryId: 'cat-food',
+      });
+    }
+    await openTransactions();
+    const pages = screen.getByRole('navigation', { name: 'Páginas' });
+    expect(within(pages).getByText('Página 1 de 2')).toBeInTheDocument();
+    expect(tableRows()).toHaveLength(20);
+
+    fireEvent.click(within(pages).getByRole('button', { name: 'Próxima' }));
+    await waitFor(() => expect(tableRows()).toHaveLength(5));
+    expect(within(pages).getByText('Página 2 de 2')).toBeInTheDocument();
+    expect(lastTransactionQuery().get('page')).toBe('1');
+    expect(lastTransactionQuery().get('size')).toBe('20');
   });
 
   test('validates and registers a new transaction', async () => {
-    await signIn();
-    navigate('Transações');
+    await openTransactions();
 
     fireEvent.click(screen.getByRole('button', { name: /^registrar$/i }));
     expect(screen.getByText(/informe um valor maior que zero/i)).toBeInTheDocument();
     expect(screen.getByText(/descreva a transação/i)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/^data$/i), { target: { value: '2026-12-22' } });
+    fireEvent.change(screen.getByLabelText(/data e hora/i), { target: { value: '2026-12-22T09:00' } });
     fireEvent.click(screen.getByRole('button', { name: /^registrar$/i }));
     expect(screen.getByText(/não pode estar no futuro/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^receita$/i }));
     fireEvent.change(screen.getByRole('textbox', { name: /^valor$/i }), { target: { value: '1.200,50' } });
     fireEvent.change(screen.getByLabelText(/^descrição$/i), { target: { value: 'Bônus de fim de ano' } });
-    fireEvent.change(screen.getByLabelText(/^data$/i), { target: { value: TODAY } });
+    fireEvent.change(screen.getByLabelText(/data e hora/i), { target: { value: NOW } });
     fireEvent.click(screen.getByRole('button', { name: /^registrar$/i }));
 
-    expect(screen.getByText('Transação registrada.')).toBeInTheDocument();
-    const firstRow = tableRows()[0];
-    expect(within(firstRow).getByText('Bônus de fim de ano')).toBeInTheDocument();
-    expect(within(firstRow).getByText(/\+\sR\$\s1\.200,50/)).toBeInTheDocument();
-    expect(within(firstRow).getByText('Renda')).toBeInTheDocument();
+    expect(await screen.findByText('Transação registrada.')).toBeInTheDocument();
+    expect(requests('POST', '/api/v1/transactions')[0].body).toEqual({
+      type: 'ENTRADA',
+      amountCents: 120050,
+      description: 'Bônus de fim de ano',
+      categoryId: 'cat-income',
+      accountId: 'acc-bank',
+      paidAt: NOW,
+      timeZone: TIME_ZONE,
+    });
+    await waitFor(() => expect(within(tableRows()[0]).getByText('Bônus de fim de ano')).toBeInTheDocument());
+    expect(within(tableRows()[0]).getByText(/\+\sR\$\s1\.200,50/)).toBeInTheDocument();
   });
 
-  test('edits a transaction', async () => {
-    await signIn();
-    navigate('Transações');
+  test('shows the API error when saving fails', async () => {
+    override('POST /api/v1/transactions', () => json({ message: 'Categoria inválida para o tipo.' }, 400));
+    await openTransactions();
+
+    fireEvent.change(screen.getByRole('textbox', { name: /^valor$/i }), { target: { value: '10,00' } });
+    fireEvent.change(screen.getByLabelText(/^descrição$/i), { target: { value: 'Teste' } });
+    fireEvent.click(screen.getByRole('button', { name: /^registrar$/i }));
+    expect(await screen.findByText('Categoria inválida para o tipo.')).toHaveAttribute('role', 'alert');
+    expect(screen.getByLabelText(/^descrição$/i)).toHaveValue('Teste');
+  });
+
+  test('edits a transaction keeping its time zone', async () => {
+    await openTransactions();
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar Uber' }));
     expect(screen.getByRole('heading', { name: 'Editar transação' })).toBeInTheDocument();
@@ -212,33 +487,35 @@ describe('transactions', () => {
     fireEvent.change(amount, { target: { value: '42,10' } });
     fireEvent.click(screen.getByRole('button', { name: /salvar alterações/i }));
 
-    expect(screen.getByText('Transação atualizada.')).toBeInTheDocument();
+    expect(await screen.findByText('Transação atualizada.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Nova transação' })).toBeInTheDocument();
-    const uberRow = tableRows().find(row => within(row).queryByText('Uber'));
-    expect(within(uberRow).getByText(/−\sR\$\s42,10/)).toBeInTheDocument();
+    expect(requests('PUT', '/api/v1/transactions/tx-uber')[0].body)
+      .toMatchObject({ amountCents: 4210, paidAt: '2026-12-15T22:10', timeZone: TIME_ZONE });
+    await waitFor(() => {
+      const uberRow = tableRows().find(row => within(row).queryByText('Uber'));
+      expect(within(uberRow).getByText(/−\sR\$\s42,10/)).toBeInTheDocument();
+    });
   });
 
   test('asks for confirmation before deleting', async () => {
-    await signIn();
-    navigate('Transações');
+    await openTransactions();
 
     fireEvent.click(screen.getByRole('button', { name: 'Excluir Uber' }));
     fireEvent.click(screen.getByRole('button', { name: /^cancelar$/i }));
-    expect(tableRows()).toHaveLength(16);
+    expect(requests('DELETE', '/api/v1/transactions/tx-uber')).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Excluir Uber' }));
     fireEvent.click(screen.getByRole('button', { name: /confirmar exclusão/i }));
-    expect(tableRows()).toHaveLength(15);
-    expect(screen.getByText('"Uber" foi excluída.')).toBeInTheDocument();
+    expect(await screen.findByText('"Uber" foi excluída.')).toBeInTheDocument();
+    await waitFor(() => expect(tableRows()).toHaveLength(3));
+    expect(requests('DELETE', '/api/v1/transactions/tx-uber')).toHaveLength(1);
   });
 });
 
 describe('accounts', () => {
-  test('creates an account with an opening balance', async () => {
-    await signIn();
-    navigate('Contas');
-    const list = screen.getByRole('list', { name: /suas contas/i });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+  test('creates an account with an opening balance and date', async () => {
+    const list = await openAccounts();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: /^criar conta$/i }));
     expect(screen.getByText(/dê um nome para a conta/i)).toBeInTheDocument();
@@ -246,13 +523,66 @@ describe('accounts', () => {
     fireEvent.change(screen.getByLabelText(/^nome$/i), { target: { value: 'Conta salário' } });
     fireEvent.change(screen.getByLabelText(/instituição/i), { target: { value: 'Banco Teste' } });
     fireEvent.change(screen.getByLabelText(/saldo inicial/i), { target: { value: '-80,00' } });
+    fireEvent.change(screen.getByLabelText(/data de abertura/i), { target: { value: '2026-06-15' } });
     fireEvent.click(screen.getByRole('button', { name: /^criar conta$/i }));
 
-    expect(screen.getByText('Conta criada.')).toBeInTheDocument();
-    const items = within(list).getAllByRole('listitem');
-    expect(items).toHaveLength(4);
-    expect(within(items[3]).getByText('Conta salário')).toBeInTheDocument();
-    expect(within(items[3]).getByText('Corrente · Banco Teste')).toBeInTheDocument();
-    expect(within(items[3]).getByText(/−R\$\s80,00/)).toBeInTheDocument();
+    expect(await screen.findByText('Conta criada.')).toBeInTheDocument();
+    expect(requests('POST', '/api/v1/accounts')[0].body).toEqual({
+      label: 'Conta salário',
+      type: 'BANK',
+      institutionName: 'Banco Teste',
+      openingBalanceCents: -8000,
+      openedOn: '2026-06-15',
+    });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
+    const created = within(list).getAllByRole('listitem')[2];
+    expect(within(created).getByText('Banco · Banco Teste')).toBeInTheDocument();
+    expect(within(created).getByText(/Aberta em 15\/06\/2026/)).toBeInTheDocument();
+  });
+
+  test('edits the opening balance of an account', async () => {
+    const list = await openAccounts();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Carteira' }));
+    expect(screen.getByRole('heading', { name: 'Editar conta' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/saldo inicial/i), { target: { value: '250,00' } });
+    fireEvent.click(screen.getByRole('button', { name: /salvar alterações/i }));
+
+    expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
+    expect(requests('PUT', '/api/v1/accounts/acc-cash')[0].body).toEqual({
+      label: 'Carteira',
+      institutionName: null,
+      openingBalanceCents: 25000,
+      openedOn: '2026-01-01',
+    });
+    // 250 iniciais − 100 da feira.
+    await waitFor(() => expect(within(list).getAllByRole('listitem')[1]).toHaveTextContent(/R\$\s150,00/));
+  });
+
+  test('explains why an account in use cannot be deleted', async () => {
+    await openAccounts();
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir Conta corrente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de Conta corrente' }));
+    expect(await screen.findByText(/precisa estar com saldo zero e sem lançamentos/i)).toBeInTheDocument();
+    expect(api.state.accounts).toHaveLength(2);
+  });
+
+  test('deletes an empty account', async () => {
+    api.state.accounts.push({ id: 'acc-empty', label: 'Reserva', type: 'BANK', institutionName: null, openingBalanceCents: 0, openedOn: '2026-12-01' });
+    const list = await openAccounts();
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir Reserva' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de Reserva' }));
+    expect(await screen.findByText('"Reserva" foi excluída.')).toBeInTheDocument();
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2));
+  });
+
+  test('registers a transfer between accounts', async () => {
+    await openAccounts();
+    fireEvent.change(await screen.findByLabelText('Valor transferido'), { target: { value: '150,00' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Transferir' }).closest('form'));
+
+    expect(await screen.findByText('Transferência registrada.')).toBeInTheDocument();
+    expect(requests('POST', '/api/v1/transfers')[0].body).toMatchObject({ amountCents: 15000, executedAt: NOW, timeZone: TIME_ZONE });
+    expect(api.state.transfers).toHaveLength(1);
   });
 });

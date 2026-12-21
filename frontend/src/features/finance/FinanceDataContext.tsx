@@ -1,83 +1,113 @@
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
-import type { Account, AccountInput, BalancePoint, Category, MonthTotals, Transaction, TransactionInput } from './model';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ApiError } from '../../shared/api/ApiError';
 import {
-  SAMPLE_MONTH,
-  sampleAccounts,
-  sampleBalanceHistory,
-  sampleCategories,
-  samplePreviousMonth,
-  sampleTransactions,
-} from './sampleData';
+  createAccount as apiCreateAccount,
+  deleteAccount as apiDeleteAccount,
+  fetchAccounts,
+  updateAccount as apiUpdateAccount,
+} from '../accounts/api/accountsApi';
+import { fetchCategories } from '../categories/api/categoriesApi';
+import {
+  createTransaction as apiCreateTransaction,
+  deleteTransaction as apiDeleteTransaction,
+  updateTransaction as apiUpdateTransaction,
+} from '../transactions/api/transactionsApi';
+import { createTransfer as apiCreateTransfer, deleteTransfer as apiDeleteTransfer } from '../transfers/api/transfersApi';
+import {
+  withColors,
+  type Account,
+  type Category,
+  type CreateAccountInput,
+  type SaveTransactionInput,
+  type SaveTransferInput,
+  type UpdateAccountInput,
+} from './model';
 
 /*
- * Fonte de dados da interface. Por enquanto guarda tudo em memória, a partir dos
- * dados de exemplo; a troca por uma fonte ligada à API deve manter esta interface.
+ * Dados compartilhados pelas telas, vindos da API. Contas e categorias ficam aqui; cada
+ * tela busca o que é só dela (resumos, páginas de transações, transferências) e repete a
+ * busca quando `version` muda. Toda gravação recarrega as contas, cujos saldos mudam, e
+ * incrementa `version`. Erros das gravações chegam a quem chamou como `ApiError`.
  */
 
-type FinanceState = {
+type LoadStatus = 'loading' | 'ready' | 'error';
+
+type FinanceData = {
+  status: LoadStatus;
+  loadError: string;
   accounts: Account[];
   categories: Category[];
-  transactions: Transaction[];
-};
-
-type Action =
-  | { type: 'addTransaction'; transaction: Transaction }
-  | { type: 'updateTransaction'; transaction: Transaction }
-  | { type: 'deleteTransaction'; id: string }
-  | { type: 'addAccount'; account: Account };
-
-function reducer(state: FinanceState, action: Action): FinanceState {
-  switch (action.type) {
-    case 'addTransaction':
-      return { ...state, transactions: [...state.transactions, action.transaction] };
-    case 'updateTransaction':
-      return {
-        ...state,
-        transactions: state.transactions.map(item => (item.id === action.transaction.id ? action.transaction : item)),
-      };
-    case 'deleteTransaction':
-      return { ...state, transactions: state.transactions.filter(item => item.id !== action.id) };
-    case 'addAccount':
-      return { ...state, accounts: [...state.accounts, action.account] };
-  }
-}
-
-type FinanceData = FinanceState & {
-  /** Mês exibido no painel (YYYY-MM). */
-  referenceMonth: string;
-  balanceHistory: BalancePoint[];
-  previousMonth: MonthTotals;
-  addTransaction: (input: TransactionInput) => void;
-  updateTransaction: (id: string, input: TransactionInput) => void;
-  deleteTransaction: (id: string) => void;
-  addAccount: (input: AccountInput) => void;
+  /** Muda depois de cada gravação; as telas usam para buscar de novo. */
+  version: number;
+  reload: () => void;
+  createTransaction: (input: SaveTransactionInput) => Promise<void>;
+  updateTransaction: (id: string, input: SaveTransactionInput) => Promise<void>;
+  deleteTransaction: (id: string) => Promise<void>;
+  createAccount: (input: CreateAccountInput) => Promise<void>;
+  updateAccount: (id: string, input: UpdateAccountInput) => Promise<void>;
+  deleteAccount: (id: string) => Promise<void>;
+  createTransfer: (input: SaveTransferInput) => Promise<void>;
+  deleteTransfer: (id: string) => Promise<void>;
 };
 
 const FinanceDataContext = createContext<FinanceData | null>(null);
 
-let nextId = 0;
-function newId(prefix: string): string {
-  nextId += 1;
-  return `${prefix}-${Date.now().toString(36)}-${nextId}`;
-}
-
 export function FinanceDataProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, {
-    accounts: sampleAccounts,
-    categories: sampleCategories,
-    transactions: sampleTransactions,
-  });
+  const [status, setStatus] = useState<LoadStatus>('loading');
+  const [loadError, setLoadError] = useState('');
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [version, setVersion] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setStatus('loading');
+    Promise.all([fetchAccounts(), fetchCategories()])
+      .then(([loadedAccounts, loadedCategories]) => {
+        if (active) {
+          setAccounts(loadedAccounts);
+          setCategories(withColors(loadedCategories));
+          setStatus('ready');
+        }
+      })
+      .catch((reason: unknown) => {
+        if (active) {
+          setLoadError(reason instanceof ApiError ? reason.message : 'Não foi possível carregar seus dados.');
+          setStatus('error');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+
+  /** Executa a gravação, recarrega as contas e avisa as telas. */
+  const afterWrite = useCallback(async (write: () => Promise<unknown>) => {
+    await write();
+    try {
+      setAccounts(await fetchAccounts());
+    } finally {
+      setVersion(value => value + 1);
+    }
+  }, []);
 
   const value = useMemo<FinanceData>(() => ({
-    ...state,
-    referenceMonth: SAMPLE_MONTH,
-    balanceHistory: sampleBalanceHistory,
-    previousMonth: samplePreviousMonth,
-    addTransaction: input => dispatch({ type: 'addTransaction', transaction: { ...input, id: newId('t') } }),
-    updateTransaction: (id, input) => dispatch({ type: 'updateTransaction', transaction: { ...input, id } }),
-    deleteTransaction: id => dispatch({ type: 'deleteTransaction', id }),
-    addAccount: input => dispatch({ type: 'addAccount', account: { ...input, id: newId('a') } }),
-  }), [state]);
+    status,
+    loadError,
+    accounts,
+    categories,
+    version,
+    reload: () => setAttempt(current => current + 1),
+    createTransaction: input => afterWrite(() => apiCreateTransaction(input)),
+    updateTransaction: (id, input) => afterWrite(() => apiUpdateTransaction(id, input)),
+    deleteTransaction: id => afterWrite(() => apiDeleteTransaction(id)),
+    createAccount: input => afterWrite(() => apiCreateAccount(input)),
+    updateAccount: (id, input) => afterWrite(() => apiUpdateAccount(id, input)),
+    deleteAccount: id => afterWrite(() => apiDeleteAccount(id)),
+    createTransfer: input => afterWrite(() => apiCreateTransfer(input)),
+    deleteTransfer: id => afterWrite(() => apiDeleteTransfer(id)),
+  }), [status, loadError, accounts, categories, version, afterWrite]);
 
   return <FinanceDataContext.Provider value={value}>{children}</FinanceDataContext.Provider>;
 }

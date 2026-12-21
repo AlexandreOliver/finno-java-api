@@ -79,4 +79,22 @@ class UserServiceTest {
 
     verify(userRepository).deleteById(id);
   }
+
+  @Test
+  void currentUserExposesOnlyIdNameAndEmail() {
+    UserEntity user = new UserEntity();
+    UUID id = UUID.randomUUID();
+    user.setId(id);
+    user.setName("Ana");
+    user.setEmail("ana@example.com");
+    user.setPassword("hash-que-nao-deve-sair");
+
+    var response = userService.toCurrentUser(user);
+
+    assertEquals(id, response.id());
+    assertEquals("Ana", response.name());
+    assertEquals("ana@example.com", response.email());
+    assertEquals(3, response.getClass().getRecordComponents().length);
+    verifyNoInteractions(userRepository, passwordHasher);
+  }
 }

@@ -17,6 +17,8 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Definir o formato e a politica de expiracao/renovacao dos tokens.
 - [x] Implementar CRUD de movimentações financeiras e atualizar saldos das carteiras.
 - [x] Definir os conceitos e regras de negócio de uma transferência e permitir mover dinheiro entre espécie e bancos sem alterar o total ([ADR 0007](decisions/0007-transferencias-entre-locais.md)).
+- [x] Cobrir as rotas e os dados que o frontend precisa ([rotas e dados pendentes](api/rotas-pendentes.md)).
+- [x] Ligar as telas de visão geral, transações e contas à API, sem dados de exemplo, e mostrar as transferências e o resumo por tipo de local na tela de contas ([ADR 0016](decisions/0016-frontend-ligado-a-api.md)).
 
 ## Em andamento
 
@@ -24,8 +26,6 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ## Proposto
 
-- [ ] Cobrir as rotas e os dados que o frontend precisa (veja [rotas e dados pendentes](api/rotas-pendentes.md)).
-- [ ] Mostrar as transferências e o resumo por tipo de local na tela de contas do frontend, depois de ligar as telas à API ([ADR 0007](decisions/0007-transferencias-entre-locais.md)).
 - [ ] Definir a política de exclusão de dados
 - [ ] Criar estratégias de Reembolso.
 - [ ] Definir as primeiras permissões do sistema e criar a tabela permissions no banco de dados
@@ -34,6 +34,8 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Editar contas (nome, instituição, saldo inicial e data de abertura) e excluir contas com saldo zero e sem lançamentos ([ADR 0015](decisions/0015-edicao-e-exclusao-de-contas.md)).
+- [x] Expor os dados do usuário autenticado em `GET /api/v1/users/me`.
 - [x] Guardar o saldo inicial e a data de abertura das contas, para o histórico de saldo não contar o saldo inicial antes da abertura ([ADR 0014](decisions/0014-saldo-inicial-e-data-de-abertura.md)).
 - [x] Resumos do painel (mês e saldo ao longo do ano) calculados sob demanda, sem tabela de totais ([ADR 0013](decisions/0013-resumos-calculados-sob-demanda.md)).
 - [x] Filtrar e paginar a listagem de movimentações, com os totais do filtro ([ADR 0012](decisions/0012-listagem-paginada-de-movimentacoes.md)).

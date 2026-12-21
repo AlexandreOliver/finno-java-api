@@ -1,0 +1,48 @@
+import type { AccountType } from '../../accounts/model/account';
+
+/** Totais de um mês, como "2026-12". Valores em centavos. */
+export interface MonthTotals {
+  month: string;
+  revenueCents: number;
+  expenseCents: number;
+  resultCents: number;
+}
+
+export interface CategoryAmount {
+  categoryId: string;
+  categoryLabel: string;
+  amountCents: number;
+}
+
+/** Variação de uma conta no mês, com transferências (ADR 0013). */
+export interface AccountChange {
+  accountId: string;
+  label: string;
+  type: AccountType;
+  institutionName: string | null;
+  balanceCents: number;
+  changeCents: number;
+  transfersInCents: number;
+  transfersOutCents: number;
+}
+
+/** Resposta de `GET /api/v1/summary/monthly`. */
+export interface MonthlySummary {
+  month: MonthTotals;
+  previousMonth: MonthTotals;
+  expensesByCategory: CategoryAmount[];
+  accounts: AccountChange[];
+}
+
+export interface BalancePoint {
+  /** Mês como "2026-01". */
+  month: string;
+  /** Saldo total no fim do mês; no mês corrente, o de agora. */
+  balanceCents: number;
+}
+
+/** Resposta de `GET /api/v1/summary/balance-history`. */
+export interface BalanceHistory {
+  year: number;
+  points: BalancePoint[];
+}

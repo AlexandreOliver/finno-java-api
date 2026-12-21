@@ -1,61 +1,39 @@
 /*
- * Contrato de dados que a interface precisa. É definido pelo frontend, não pelas
- * respostas atuais da API: a integração deve converter o que a API devolve para
- * estes tipos. As diferenças estão em docs/api/rotas-pendentes.md.
+ * Tipos que as telas usam. Contas, movimentações e transferências seguem o contrato da
+ * API (ADRs 0008 a 0015). A cor das categorias é do frontend: a API não a guarda.
  */
+import type { ApiCategory } from '../categories/model/category';
 
-/** Espelha o enum `TransactionType` do backend (ADR 0003). */
-export type TransactionType = 'ENTRADA' | 'SAIDA';
+export type { Account, AccountType, CreateAccountInput, UpdateAccountInput } from '../accounts/model/account';
+export type {
+  SaveTransactionInput,
+  Transaction,
+  TransactionPage,
+  TransactionQuery,
+  TransactionType,
+} from '../transactions/model/transaction';
+export type { SaveTransferInput, Transfer } from '../transfers/model/transfer';
 
-export type AccountKind = 'CHECKING' | 'SAVINGS' | 'CASH';
+export const accountTypeLabel = {
+  CASH: 'Espécie',
+  BANK: 'Banco',
+} as const;
 
-export const accountKindLabel: Record<AccountKind, string> = {
-  CHECKING: 'Corrente',
-  SAVINGS: 'Poupança',
-  CASH: 'Dinheiro',
-};
-
-export type Category = {
-  id: string;
-  label: string;
-  /** Tipo de movimentação em que a categoria faz sentido. */
-  appliesTo: TransactionType;
+export type Category = ApiCategory & {
   /** Cor usada em gráficos e marcadores. */
   color: string;
 };
 
-export type Account = {
-  id: string;
-  label: string;
-  kind: AccountKind;
-  institutionName: string | null;
-  /** Saldo no início do mês de referência, em centavos. */
-  openingBalanceCents: number;
-};
+const EXPENSE_COLORS = ['#ff8a7e', '#f2c14e', '#7fb8ff', '#c9a7ff', '#7fe0d0', '#f7a8c8', '#ffb86b', '#8a9c94'];
+const REVENUE_COLORS = ['#4fd08f', '#9be7bd', '#5fd3e6', '#b8e986'];
 
-export type Transaction = {
-  id: string;
-  description: string;
-  type: TransactionType;
-  categoryId: string;
-  accountId: string;
-  /** Sempre positivo, em centavos; o sinal vem do tipo (ADR 0003). */
-  amountCents: number;
-  /** Data local no formato YYYY-MM-DD. */
-  paidAt: string;
-};
-
-export type TransactionInput = Omit<Transaction, 'id'>;
-
-export type AccountInput = Omit<Account, 'id'>;
-
-export type BalancePoint = {
-  /** Mês no formato YYYY-MM. */
-  month: string;
-  balanceCents: number;
-};
-
-export type MonthTotals = {
-  revenueCents: number;
-  expenseCents: number;
-};
+/** Dá a cada categoria uma cor fixa, na ordem em que a API as lista, separada por tipo. */
+export function withColors(categories: ApiCategory[]): Category[] {
+  const counters = { ENTRADA: 0, SAIDA: 0 };
+  return categories.map(category => {
+    const palette = category.appliesTo === 'ENTRADA' ? REVENUE_COLORS : EXPENSE_COLORS;
+    const color = palette[counters[category.appliesTo] % palette.length];
+    counters[category.appliesTo] += 1;
+    return { ...category, color };
+  });
+}

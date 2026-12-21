@@ -1,6 +1,7 @@
 package api.financas.services;
 
 import api.financas.dtos.UserCreateDTO;
+import api.financas.dtos.response.CurrentUserResponse;
 import api.financas.dtos.response.UserResponse;
 import api.financas.entity.UserEntity;
 import api.financas.exception.DuplicatedEmailError;
@@ -35,6 +36,11 @@ public class UserService {
     UserEntity userSaved = userRepository.save(userEntity);
 
     return new UserResponse(userSaved.getId());
+  }
+
+  /** O filtro JWT já carrega o usuário do banco a cada requisição, então os dados estão atualizados. */
+  public CurrentUserResponse toCurrentUser(UserEntity user) {
+    return new CurrentUserResponse(user.getId(), user.getName(), user.getEmail());
   }
 
   public void deleteById(UUID id) {
