@@ -15,6 +15,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0009: Contas como locais de dinheiro](0009-contas-como-locais-de-dinheiro.md)
 - [ADR 0010: Valores monetários em centavos inteiros na API](0010-valores-em-centavos-na-api.md)
 - [ADR 0011: Data e hora local com fuso horário](0011-data-hora-local-com-fuso.md)
+- [ADR 0012: Listagem paginada e filtrada de movimentações](0012-listagem-paginada-de-movimentacoes.md)
 
 ## Modelo para novas decisões
 

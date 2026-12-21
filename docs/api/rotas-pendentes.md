@@ -15,7 +15,7 @@ Esta página compara esse contrato com o que a API oferece hoje (`AccountControl
 | `GET /api/v1/categories` | Categorias do sistema e do usuário: `id`, `label`, `description`, `appliesTo`, `custom` ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)) |
 | `POST /api/v1/categories` | Cria uma categoria do usuário com `label`, `description` e `appliesTo`; nome repetido responde `409` |
 | `DELETE /api/v1/categories/{id}` | Exclui uma categoria do usuário sem uso |
-| `GET /api/v1/transactions` | Transações em páginas, mais recentes primeiro, com filtros `from`, `to`, `type`, `accountId`, `categoryId` e `q`, `page` e `size`; a resposta traz os totais e as somas de entradas e saídas do filtro ([entidade Transaction](../Entities/Transaction.md#consulta-pela-api)) |
+| `GET /api/v1/transactions` | Transações em páginas, mais recentes primeiro, com filtros `from`, `to`, `type`, `accountId`, `categoryId` e `q`, `page` e `size`; a resposta traz os totais e as somas de entradas e saídas do filtro ([entidade Transaction](../Entities/Transaction.md#consulta-pela-api), [ADR 0012](../decisions/0012-listagem-paginada-de-movimentacoes.md)) |
 | `POST /api/v1/transactions` | Cria uma transação; a categoria é informada por `categoryId` |
 | `PUT /api/v1/transactions/{id}` | Edita uma transação e reajusta os saldos |
 | `DELETE /api/v1/transactions/{id}` | Exclui permanentemente uma transação e reverte o saldo ([ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md)) |

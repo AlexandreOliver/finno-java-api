@@ -61,7 +61,8 @@ A resposta é um objeto:
 
 `totalElements`, `totalPages`, `revenueCents` e `expenseCents` valem para o filtro inteiro, não
 só para a página. Uma página além da última vem com `items` vazio e os mesmos totais. Empates de
-data e hora são desempatados pelo `id`, para que a ordem seja estável entre páginas.
+data e hora são desempatados pelo `id`, para que a ordem seja estável entre páginas. O motivo e as
+alternativas estão na [ADR 0012](../decisions/0012-listagem-paginada-de-movimentacoes.md).
 
 ### Cadastro, edição e exclusão
 
