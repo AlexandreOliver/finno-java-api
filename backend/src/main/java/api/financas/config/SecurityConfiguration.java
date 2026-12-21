@@ -24,6 +24,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -56,17 +57,29 @@ public class SecurityConfiguration {
         .build();
   }
 
+  /**
+   * Origens que podem chamar a API pelo navegador com credenciais, separadas por vírgula.
+   * Vazio desliga o CORS: só a própria origem chama a API, que é o caso em produção, com o
+   * frontend repassando {@code /api} para o backend (ADR 0017).
+   */
   @Bean
   public CorsConfigurationSource corsConfigurationSource(
-      @Value("${app.frontend-origin:http://localhost:3000}") String frontendOrigin
+      @Value("${app.frontend-origin:}") String frontendOrigins
   ) {
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    List<String> origins = Arrays.stream(frontendOrigins.split(","))
+        .map(String::trim)
+        .filter(origin -> !origin.isEmpty())
+        .toList();
+    if (origins.isEmpty()) {
+      return source;
+    }
+
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOrigins(List.of(frontendOrigin));
+    configuration.setAllowedOrigins(origins);
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
     configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
     configuration.setAllowCredentials(true);
-
-    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/api/**", configuration);
     return source;
   }

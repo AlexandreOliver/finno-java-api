@@ -1,3 +1,5 @@
+# Banco PostgreSQL só para desenvolvimento local e testes. Produção usa a Neon
+# (veja docs/deploy.md); mantenha a mesma versão principal (18) nos dois.
 services:
     db:
       image: postgres:18.3-alpine3.23

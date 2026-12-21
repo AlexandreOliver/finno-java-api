@@ -78,10 +78,8 @@ O suporte completo a JavaScript/TypeScript e ao painel npm requer IntelliJ IDEA 
 ```bash
 # 1. Configure as credenciais locais, se ainda não existir .env
 test -f .env || cp .env.example .env
-#    - JWT_SECRET: chave aleatória Base64 com pelo menos 256 bits
-#    - JWT_EXPIRATION_SECONDS (opcional; padrão 900)
-#    - JWT_REFRESH_EXPIRATION_SECONDS (opcional; padrão 2592000)
-#    - FRONTEND_ORIGIN (opcional; padrão http://localhost:3000)
+#    O perfil local (padrão) já tem valores de desenvolvimento para o banco,
+#    a chave JWT e o CORS; o .env só precisa sobrescrever o que for diferente.
 
 # 2. Subir o banco de dados
 docker compose up -d
@@ -94,7 +92,9 @@ set +a
 ./mvnw spring-boot:run
 ```
 
-A chave JWT pode ser gerada com `openssl rand -base64 32`. Nunca use uma chave de exemplo em produção. A aplicação sobe em `http://localhost:8080` (porta configurável em `application.properties`).
+Sem perfil ativo, a API usa o perfil `local`: banco do `docker-compose.yaml`, uma chave JWT de desenvolvimento e o CORS liberado para `http://localhost:3000`. A aplicação sobe em `http://localhost:8080` (ou na porta da variável `PORT`).
+
+Produção usa o perfil `prod`, o banco na Neon e o frontend na Vercel, e exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` e `JWT_SECRET` (gere com `openssl rand -base64 32`); sem elas a API não sobe. Variáveis, perfis e passo a passo estão em [ambientes e deploy](docs/deploy.md) e na [ADR 0017](docs/decisions/0017-ambientes-local-e-producao.md).
 
 ### Autenticação
 
@@ -131,7 +131,7 @@ set +a
 SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 ```
 
-O perfil cria o usuário `demo@finno.local` com senha `FinnoDemo123!`, duas
+O perfil `demo` ativa junto o perfil `local` e cria o usuário `demo@finno.local` com senha `FinnoDemo123!`, duas
 carteiras/contas, categorias e movimentações de exemplo. O seed é aditivo e
 idempotente: se o usuário demo já existir, não modifica os dados existentes.
 Essas credenciais são públicas e servem somente para desenvolvimento local;

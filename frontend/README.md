@@ -11,13 +11,20 @@ npm run dev
 
 O Vite inicia a aplicação em `http://localhost:3000`.
 
-O formulário de cadastro envia nome, e-mail e senha para `POST /api/v1/auth/register`.
-Durante o desenvolvimento, o Vite encaminha `/api` para `http://localhost:8080`;
-inicie a API separadamente conforme as instruções do README da raiz. Em outra
-implantação, prefira servir frontend e API pela mesma origem com um proxy reverso.
-Também é possível definir `VITE_API_BASE_URL` e configurar `FRONTEND_ORIGIN` na API
-para habilitar CORS com credenciais; o fluxo de refresh usa o cookie `HttpOnly`
-com `SameSite=Strict`, então a origem da API e do frontend deve ser same-site.
+O frontend chama a API por caminhos relativos (`/api/...`), então o navegador só
+fala com a origem do frontend:
+
+- **Local:** o Vite encaminha `/api` para `http://localhost:8080`. Inicie a API
+  separadamente conforme as instruções do README da raiz.
+- **Produção (Vercel):** o rewrite de `vercel.json` encaminha `/api` para o
+  endereço público da API. Na Vercel, use `frontend` como Root Directory e troque
+  o endereço de exemplo do rewrite pelo da API quando ela estiver no ar.
+
+Assim o cookie de refresh (`HttpOnly`, `SameSite=Strict`) funciona sem domínio
+próprio e sem CORS. `VITE_API_BASE_URL` só é necessária se o frontend chamar a API
+direto, no mesmo site (por exemplo, `app.` e `api.` de um domínio), com essa origem
+em `FRONTEND_ORIGIN` na API. Detalhes em [ambientes e deploy](../docs/deploy.md) e
+na [ADR 0017](../docs/decisions/0017-ambientes-local-e-producao.md).
 
 O login e o cadastro usam a API (`/api/v1/auth/*`). O access token JWT é mantido
 somente em memória; o refresh token não fica acessível ao JavaScript.

@@ -5,6 +5,7 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 ## Índice
 
 - [Roadmap](Roadmap.md): etapas sugeridas, sem datas ou compromissos implícitos.
+- [Ambientes e deploy](deploy.md): perfis local e de produção, variáveis de ambiente, banco na Neon e frontend na Vercel.
 - [Fluxo de autenticacao](flows/authentication.md): registro, login e uso do token.
 - [Resumos do painel](flows/dashboard-summary.md): totais do mês, despesas por categoria, variação das contas e saldo ao longo do ano.
 - [Entidade User](Entities/User.md): atributos, regras e persistência.

@@ -8,3 +8,4 @@
 - No frontend, execute comandos a partir de `frontend/`: `npm ci`, `npm run dev`, `npm run typecheck`, `npm test -- --run` e `npm run build`. `frontend/package.json` e a fonte dos scripts; `frontend/README.md` descreve as telas e a estrutura de pastas.
 - Preserve o TypeScript estrito e use os testes existentes com Vitest e Testing Library; acrescente ou ajuste testes para comportamentos alterados. Para acesso a API nas telas, siga a ADR 0016 (`FinanceDataContext` para contas e categorias, `useAsync` para os dados de cada tela, recarga depois de gravar).
 - Consulte o README raiz para configuracao local e use variaveis de ambiente para segredos; nunca os inclua no codigo ou em commits.
+- A API tem os perfis `local` (padrao, usado nos testes), `prod` e `demo` (ativa o `local`). Valores de desenvolvimento ficam so em `application-local.properties`; `application.properties` nao tem segredos nem enderecos locais. Veja [ambientes e deploy](docs/deploy.md) e a ADR 0017.

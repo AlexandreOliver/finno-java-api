@@ -20,6 +20,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0014: Saldo inicial e data de abertura das contas](0014-saldo-inicial-e-data-de-abertura.md)
 - [ADR 0015: Edição e exclusão de contas](0015-edicao-e-exclusao-de-contas.md)
 - [ADR 0016: Telas do frontend ligadas à API](0016-frontend-ligado-a-api.md)
+- [ADR 0017: Ambientes local e de produção](0017-ambientes-local-e-producao.md)
 
 ## Modelo para novas decisões
 

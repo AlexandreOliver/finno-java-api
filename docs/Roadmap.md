@@ -19,10 +19,11 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Definir os conceitos e regras de negócio de uma transferência e permitir mover dinheiro entre espécie e bancos sem alterar o total ([ADR 0007](decisions/0007-transferencias-entre-locais.md)).
 - [x] Cobrir as rotas e os dados que o frontend precisa ([rotas e dados pendentes](api/rotas-pendentes.md)).
 - [x] Ligar as telas de visão geral, transações e contas à API, sem dados de exemplo, e mostrar as transferências e o resumo por tipo de local na tela de contas ([ADR 0016](decisions/0016-frontend-ligado-a-api.md)).
+- [x] Separar a configuração local da de produção (perfis `local` e `prod`, sem segredos padrão fora do local) e preparar o rewrite da Vercel ([ADR 0017](decisions/0017-ambientes-local-e-producao.md)).
 
 ## Em andamento
 
-- Nenhum item no momento.
+- [ ] Escolher o serviço da API e publicar API, banco (Neon) e frontend (Vercel) ([ambientes e deploy](deploy.md)).
 
 ## Proposto
 
