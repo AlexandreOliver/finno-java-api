@@ -94,7 +94,7 @@ set +a
 
 Sem perfil ativo, a API usa o perfil `local`: banco do `docker-compose.yaml`, uma chave JWT de desenvolvimento e o CORS liberado para `http://localhost:3000`. A aplicação sobe em `http://localhost:8080` (ou na porta da variável `PORT`).
 
-Produção usa o perfil `prod`, o banco na Neon e o frontend na Vercel, e exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` e `JWT_SECRET` (gere com `openssl rand -base64 32`); sem elas a API não sobe. Variáveis, perfis e passo a passo estão em [ambientes e deploy](docs/deploy.md) e na [ADR 0017](docs/decisions/0017-ambientes-local-e-producao.md).
+Produção usa o perfil `prod`, o banco na Neon, a API no Google Cloud Run (imagem do `backend/Dockerfile`) e o frontend na Vercel, e exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` e `JWT_SECRET` (gere com `openssl rand -base64 32`); sem elas a API não sobe. Variáveis, perfis e passo a passo estão em [ambientes e deploy](docs/deploy.md) e na [ADR 0017](docs/decisions/0017-ambientes-local-e-producao.md).
 
 ### Autenticação
 

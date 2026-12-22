@@ -5,7 +5,7 @@ O Finno roda em dois ambientes. A separação e o motivo de cada escolha estão 
 | | Local | Produção |
 |---|---|---|
 | Banco | PostgreSQL 18 do `docker-compose.yaml` | PostgreSQL 18 na Neon |
-| API | `./mvnw spring-boot:run`, perfil `local` (padrão) | Serviço de hospedagem ainda não escolhido, perfil `prod` |
+| API | `./mvnw spring-boot:run`, perfil `local` (padrão) | Google Cloud Run em São Paulo (`southamerica-east1`), perfil `prod` |
 | Frontend | `npm run dev` (Vite em `http://localhost:3000`) | Vercel |
 | Como o navegador chega à API | Proxy do Vite: `/api` → `http://localhost:8080` | Rewrite da Vercel: `/api` → endereço público da API |
 | Variáveis | `.env` na raiz (copiado de `.env.example`) | Painel de cada serviço; nunca no repositório |
@@ -73,20 +73,135 @@ Ela só é necessária se um dia o frontend chamar a API direto em outro endere�
 
 A Vercel não aceita variáveis de ambiente no `vercel.json`. O endereço da API fica no arquivo, e não é segredo: quem abre o frontend já acessa a API por ele.
 
-## API: o que qualquer serviço precisa
+## API no Google Cloud Run
 
-O serviço ainda não foi escolhido. Qualquer um que rode Java serve:
+A API roda no Cloud Run, na região de São Paulo, a mesma do banco na Neon ([ADR 0019](decisions/0019-api-no-cloud-run.md)). A imagem é montada pelo `backend/Dockerfile`.
 
-- Java 21.
-- Build, a partir de `backend/`: `./mvnw -DskipTests package`. Gera `target/financas-0.0.1-SNAPSHOT.jar`.
-- Execução: `java -jar target/financas-0.0.1-SNAPSHOT.jar`.
-- Variáveis: `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` e, se o serviço exigir, `PORT`.
-- HTTPS no endereço público. O rewrite leva senhas e tokens pela internet até a API, então use o endereço `https://` no `vercel.json`.
+Os comandos usam a [CLI `gcloud`](https://cloud.google.com/sdk/docs/install) e rodam a partir da raiz do repositório. Também dá para fazer tudo pelo console do Google Cloud.
 
-Se o serviço montar a aplicação a partir de um contêiner, será preciso um `backend/Dockerfile`, que ainda não existe. O `docker-compose.yaml` da raiz só sobe o banco local e não é usado em produção.
+### 1. Projeto, faturamento e alerta de gastos
+
+1. Crie um projeto no console do Google Cloud e associe uma conta de faturamento. O Google exige cartão mesmo para usar só a cota gratuita.
+2. Em **Faturamento → Orçamentos e alertas**, crie um orçamento baixo (por exemplo, R$ 5) com alerta por e-mail.
+3. Na sua máquina:
+
+   ```bash
+   gcloud auth login
+   gcloud config set project ID_DO_PROJETO
+   gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
+   ```
+
+### 2. Segredos
+
+A chave JWT e a senha do banco ficam no Secret Manager, não em variáveis comuns do serviço:
+
+```bash
+openssl rand -base64 32 | tr -d '\n' | gcloud secrets create finno-jwt-secret --data-file=-
+```
+
+```bash
+read -rs DB_PASS && printf '%s' "$DB_PASS" | gcloud secrets create finno-db-password --data-file=- && unset DB_PASS
+```
+
+O segundo comando espera você colar a senha da Neon e apertar Enter; ela não aparece na tela nem fica no histórico do terminal.
+
+O Cloud Run roda com a conta de serviço padrão do Compute Engine, que precisa ler esses segredos:
+
+```bash
+PROJECT_NUMBER=$(gcloud projects describe "$(gcloud config get-value project)" --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding "$(gcloud config get-value project)" \
+  --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
+  --role=roles/secretmanager.secretAccessor
+```
+
+### 3. Deploy
+
+Troque `HOST`, `BANCO` e `USUARIO` pelos dados da conexão direta da Neon (veja [Banco na Neon](#banco-na-neon)):
+
+```bash
+gcloud run deploy finno-api \
+  --source backend \
+  --region southamerica-east1 \
+  --allow-unauthenticated \
+  --memory 512Mi --cpu 1 --cpu-boost \
+  --min-instances 0 --max-instances 1 \
+  --set-env-vars "SPRING_PROFILES_ACTIVE=prod,DB_URL=jdbc:postgresql://HOST/BANCO?sslmode=require,DB_USERNAME=USUARIO" \
+  --set-secrets "JWT_SECRET=finno-jwt-secret:latest,DB_PASSWORD=finno-db-password:latest"
+```
+
+- `--source backend` envia a pasta para o Cloud Build, que monta a imagem com o `Dockerfile` e a guarda no Artifact Registry.
+- `--allow-unauthenticated` deixa a API pública na rede. As rotas continuam exigindo o JWT; quem barra o acesso é a autenticação.
+- `--min-instances 0` desliga a API sem uso e mantém o custo na cota gratuita. O primeiro acesso depois de uma pausa leva alguns segundos (veja a ADR 0019).
+- `--max-instances 1` limita o custo e as conexões abertas na Neon.
+- `--cpu-boost` dá mais CPU durante a inicialização, o que encurta a espera do primeiro acesso.
+
+Se o build falhar por falta de permissão, o erro diz qual papel falta para a conta de serviço do Cloud Build. Conceda o papel e rode o deploy de novo.
+
+Para mudar uma variável depois, use `gcloud run services update finno-api --region southamerica-east1 --update-env-vars ...`. Para trocar um segredo, crie uma nova versão com `gcloud secrets versions add` e faça um novo deploy.
+
+### 4. Conferir
+
+O deploy termina mostrando o endereço do serviço (`https://finno-api-....run.app`). Sem cookie, o refresh deve responder `401`:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://ENDERECO-DO-SERVICO/api/v1/auth/refresh
+```
+
+Nos logs, procure `The following 1 profile is active: "prod"` e a linha das migrações do Flyway:
+
+```bash
+gcloud run services logs read finno-api --region southamerica-east1 --limit 100
+```
+
+Depois, troque o endereço do rewrite em `frontend/vercel.json` pelo do serviço (veja [Frontend na Vercel](#frontend-na-vercel)).
+
+### 5. Limpar imagens antigas
+
+Cada deploy guarda uma imagem nova no repositório `cloud-run-source-deploy` do Artifact Registry, e a cota gratuita de armazenamento é pequena. Uma política de limpeza mantém só as duas mais recentes. Salve como `politica.json`:
+
+```json
+[
+  { "name": "manter-recentes", "action": { "type": "Keep" }, "mostRecentVersions": { "keepCount": 2 } },
+  { "name": "apagar-antigas", "action": { "type": "Delete" }, "condition": { "tagState": "any" } }
+]
+```
+
+E aplique, depois do primeiro deploy (que cria o repositório):
+
+```bash
+gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy \
+  --location=southamerica-east1 --policy=politica.json --no-dry-run
+```
+
+### 6. Deploy automático (opcional)
+
+Para publicar a cada push no `main`, abra o serviço no console do Cloud Run e use **Configurar implantação contínua**. Conecte o repositório do GitHub, escolha a branch `main`, o tipo de build **Dockerfile** e o arquivo `backend/Dockerfile`, com `backend` como diretório de origem. Sem isso, cada publicação é um `gcloud run deploy` como o do passo 3.
+
+### A imagem
+
+O `backend/Dockerfile` tem duas etapas:
+
+- **Build:** JDK 21. O Maven Wrapper baixa as dependências e empacota o jar, que depois é extraído (`-Djarmode=tools extract`). Extraído, ele sobe mais rápido: cerca de 7 s contra 10 s, num teste local com o perfil `prod`.
+- **Execução:** só o JRE 21 (Alpine), com um usuário sem privilégios. A JVM usa até 75% da memória do contêiner (cerca de 290 MB em uso no teste) e compila só no nível C1, que acelera a inicialização. O perfil `prod` já vem definido na imagem.
+
+As imagens base vêm do Docker Hub. Se ele limitar os downloads, passe outras com `--build-arg JDK_IMAGE=...` e `--build-arg JRE_IMAGE=...`.
+
+Para testar a imagem localmente, com o banco do compose rodando:
+
+```bash
+docker build -t finno-api backend
+docker run --rm -p 8080:8080 --add-host=host.docker.internal:host-gateway \
+  -e DB_URL=jdbc:postgresql://host.docker.internal:5432/myfinance_db \
+  -e DB_USERNAME=user -e DB_PASSWORD=password \
+  -e JWT_SECRET="$(openssl rand -base64 32)" finno-api
+```
+
+### Outro serviço no lugar do Cloud Run
+
+A API não depende do Cloud Run. Qualquer serviço que rode o contêiner do `backend/Dockerfile`, ou Java 21 com `./mvnw -DskipTests package` e `java -jar target/financas-0.0.1-SNAPSHOT.jar`, serve. Ele precisa receber `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` e `JWT_SECRET` e ter HTTPS no endereço público: o rewrite leva senhas e tokens pela internet até a API.
 
 ## Docker no desenvolvimento
 
-O `docker-compose.yaml` continua sendo o banco local. Use-o para desenvolver sem internet, rodar o perfil `demo`, testar migrações antes de elas chegarem à Neon e rodar os testes do backend (`FinancasApplicationTests` precisa de um Postgres). A versão (18) é a mesma da Neon.
+O `docker-compose.yaml` continua sendo o banco local. Use-o para desenvolver sem internet, rodar o perfil `demo`, testar migrações antes de elas chegarem à Neon e rodar os testes do backend (`FinancasApplicationTests` precisa de um Postgres). A versão (18) é a mesma da Neon. Produção não usa o compose: a API vai no contêiner do `backend/Dockerfile`, e o banco fica na Neon.
 
 Se a API recusar subir com "Migration checksum mismatch", o banco local foi criado com migrações antigas (antes da [ADR 0018](decisions/0018-migracoes-consolidadas.md)). Recrie-o com `docker compose down -v` e `docker compose up -d`; os dados locais se perdem, e o perfil `demo` cria os de exemplo de novo. Se o erro for "Found more than one migration with version", rode `./mvnw clean` (ou "Rebuild Project" no IntelliJ).
