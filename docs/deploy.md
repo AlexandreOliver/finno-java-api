@@ -181,7 +181,7 @@ gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy \
 
 ### 6. Deploy automático (opcional)
 
-Depois do primeiro deploy manual, um gatilho do Cloud Build pode publicar a API a cada push no `main`. Ele usa o `cloudbuild.yaml` da raiz do repositório, que:
+Depois do primeiro deploy manual, um gatilho do Cloud Build pode publicar a API a cada push no `main`. Ele usa o `backend/cloudbuild.yaml`, que:
 
 1. monta a imagem a partir de `backend/` (onde ficam o `Dockerfile`, o `mvnw` e o `pom.xml`);
 2. guarda a imagem no repositório `cloud-run-source-deploy` do Artifact Registry;
@@ -192,8 +192,8 @@ Depois do primeiro deploy manual, um gatilho do Cloud Build pode publicar a API 
 No console, em **Cloud Build → Gatilhos**, crie um gatilho (ou edite o que já existe):
 
 - **Evento:** push para uma branch; **branch:** `^main$`.
-- **Filtro de arquivos incluídos** (em "Mostrar filtros de arquivos incluídos e ignorados"): `backend/**` e `cloudbuild.yaml`. Assim, um commit que só mexe no frontend ou nos docs não publica a API de novo.
-- **Configuração:** tipo **Arquivo de configuração do Cloud Build (YAML ou JSON)**, local **Repositório**, arquivo `/cloudbuild.yaml`. Não use o tipo **Dockerfile**: ele procura o arquivo na raiz e falha com `lstat /workspace/Dockerfile: no such file or directory`.
+- **Filtro de arquivos incluídos** (em "Mostrar filtros de arquivos incluídos e ignorados"): `backend/**`. Assim, um commit que só mexe no frontend ou nos docs não publica a API de novo.
+- **Configuração:** tipo **Arquivo de configuração do Cloud Build (YAML ou JSON)**, local **Repositório**, arquivo `/backend/cloudbuild.yaml`. Não use o tipo **Dockerfile**: ele procura o arquivo na raiz e falha com `lstat /workspace/Dockerfile: no such file or directory`.
 - **Conta de serviço:** a padrão do Compute Engine (`NUMERO-compute@developer.gserviceaccount.com`) serve.
 
 A conta de serviço do gatilho precisa montar e guardar a imagem, publicar no Cloud Run e escrever os logs:
@@ -207,10 +207,10 @@ for ROLE in roles/run.developer roles/iam.serviceAccountUser roles/artifactregis
 done
 ```
 
-Para testar sem push, rode o gatilho com **Executar** no console, ou o arquivo direto, a partir da raiz do repositório:
+Para testar sem push, rode o gatilho com **Executar** no console, ou o arquivo direto, a partir da **raiz** do repositório. O `.` no fim envia o repositório inteiro, e os caminhos do arquivo partem dele:
 
 ```bash
-gcloud builds submit --config cloudbuild.yaml
+gcloud builds submit --config backend/cloudbuild.yaml .
 ```
 
 Se um passo falhar, o log em **Cloud Build → Histórico** mostra qual (`Build`, `Push` ou `Deploy`) e por quê. Um `PERMISSION_DENIED` diz qual papel falta para a conta de serviço.

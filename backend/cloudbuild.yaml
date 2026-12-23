@@ -5,8 +5,9 @@
 # passo 3): é ele que guarda as variáveis de ambiente e os segredos. Este arquivo só troca
 # a imagem, e o Cloud Run mantém o resto da configuração.
 #
-# Para rodar à mão, a partir da raiz do repositório:
-#   gcloud builds submit --config cloudbuild.yaml
+# Os caminhos abaixo são relativos à raiz do repositório, que é o que o gatilho baixa,
+# mesmo com este arquivo dentro de backend/. Para rodar à mão, a partir da raiz:
+#   gcloud builds submit --config backend/cloudbuild.yaml .
 
 substitutions:
   _SERVICE: finno-api

@@ -1,0 +1,10 @@
+# Arquivos que o "gcloud builds submit" e o "gcloud run deploy --source" não enviam ao
+# Cloud Build. A imagem da API só precisa de backend/ (docs/deploy.md).
+.git/
+.gitignore
+.gcloudignore
+frontend/
+docs/
+backend/target/
+.env
+.env.*
