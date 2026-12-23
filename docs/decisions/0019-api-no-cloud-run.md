@@ -46,4 +46,4 @@ O passo a passo está em [ambientes e deploy](../deploy.md#api-no-google-cloud-r
 ## Referências
 
 - [Ambientes e deploy](../deploy.md)
-- Código: `backend/Dockerfile` e `backend/.dockerignore`
+- Código: `backend/Dockerfile`, `backend/.dockerignore` e `cloudbuild.yaml` (deploy automático pelo gatilho do Cloud Build)

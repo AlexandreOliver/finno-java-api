@@ -77,7 +77,13 @@ A Vercel não aceita variáveis de ambiente no `vercel.json`. O endereço da API
 
 A API roda no Cloud Run, na região de São Paulo, a mesma do banco na Neon ([ADR 0019](decisions/0019-api-no-cloud-run.md)). A imagem é montada pelo `backend/Dockerfile`.
 
-Os comandos usam a [CLI `gcloud`](https://cloud.google.com/sdk/docs/install) e rodam a partir da raiz do repositório. Também dá para fazer tudo pelo console do Google Cloud.
+Os comandos usam a [CLI `gcloud`](https://cloud.google.com/sdk/docs/install) e rodam a partir da raiz do repositório, num terminal **bash**. No PowerShell ou no CMD do Windows eles não funcionam como estão: a `\` no fim das linhas, o `$(...)` e o `read -rs` são do bash.
+
+O jeito mais simples é o **Cloud Shell**, o terminal que abre no navegador pelo botão `>_` no topo do console do Google Cloud. Ele é gratuito, já vem com o `gcloud` e já está logado na sua conta. Lá, clone o repositório e rode os comandos como estão:
+
+```bash
+git clone https://github.com/AlexandreOliver/finno-java-api.git && cd finno-java-api
+```
 
 ### 1. Projeto, faturamento e alerta de gastos
 
@@ -175,7 +181,39 @@ gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy \
 
 ### 6. Deploy automático (opcional)
 
-Para publicar a cada push no `main`, abra o serviço no console do Cloud Run e use **Configurar implantação contínua**. Conecte o repositório do GitHub, escolha a branch `main`, o tipo de build **Dockerfile** e o arquivo `backend/Dockerfile`, com `backend` como diretório de origem. Sem isso, cada publicação é um `gcloud run deploy` como o do passo 3.
+Depois do primeiro deploy manual, um gatilho do Cloud Build pode publicar a API a cada push no `main`. Ele usa o `cloudbuild.yaml` da raiz do repositório, que:
+
+1. monta a imagem a partir de `backend/` (onde ficam o `Dockerfile`, o `mvnw` e o `pom.xml`);
+2. guarda a imagem no repositório `cloud-run-source-deploy` do Artifact Registry;
+3. publica a nova imagem no serviço `finno-api`, mantendo as variáveis e os segredos que o serviço já tem.
+
+**Faça o deploy manual do passo 3 antes.** É ele que cria o serviço com as variáveis de ambiente e o repositório de imagens. O gatilho só troca a imagem; se o serviço não existir, a API sobe sem configuração e falha.
+
+No console, em **Cloud Build → Gatilhos**, crie um gatilho (ou edite o que já existe):
+
+- **Evento:** push para uma branch; **branch:** `^main$`.
+- **Filtro de arquivos incluídos** (em "Mostrar filtros de arquivos incluídos e ignorados"): `backend/**` e `cloudbuild.yaml`. Assim, um commit que só mexe no frontend ou nos docs não publica a API de novo.
+- **Configuração:** tipo **Arquivo de configuração do Cloud Build (YAML ou JSON)**, local **Repositório**, arquivo `/cloudbuild.yaml`. Não use o tipo **Dockerfile**: ele procura o arquivo na raiz e falha com `lstat /workspace/Dockerfile: no such file or directory`.
+- **Conta de serviço:** a padrão do Compute Engine (`NUMERO-compute@developer.gserviceaccount.com`) serve.
+
+A conta de serviço do gatilho precisa montar e guardar a imagem, publicar no Cloud Run e escrever os logs:
+
+```bash
+PROJECT_ID=$(gcloud config get-value project)
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+SA="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+for ROLE in roles/run.developer roles/iam.serviceAccountUser roles/artifactregistry.writer roles/logging.logWriter; do
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="$SA" --role="$ROLE" --condition=None
+done
+```
+
+Para testar sem push, rode o gatilho com **Executar** no console, ou o arquivo direto, a partir da raiz do repositório:
+
+```bash
+gcloud builds submit --config cloudbuild.yaml
+```
+
+Se um passo falhar, o log em **Cloud Build → Histórico** mostra qual (`Build`, `Push` ou `Deploy`) e por quê. Um `PERMISSION_DENIED` diz qual papel falta para a conta de serviço.
 
 ### A imagem
 
