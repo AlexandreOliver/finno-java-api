@@ -125,7 +125,7 @@ gcloud projects add-iam-policy-binding "$(gcloud config get-value project)" \
 Troque `HOST`, `BANCO` e `USUARIO` pelos dados da conexão direta da Neon (veja [Banco na Neon](#banco-na-neon)):
 
 ```bash
-gcloud run deploy finno-api \
+gcloud run deploy finno-java-api \
   --source backend \
   --region southamerica-east1 \
   --allow-unauthenticated \
@@ -143,11 +143,11 @@ gcloud run deploy finno-api \
 
 Se o build falhar por falta de permissão, o erro diz qual papel falta para a conta de serviço do Cloud Build. Conceda o papel e rode o deploy de novo.
 
-Para mudar uma variável depois, use `gcloud run services update finno-api --region southamerica-east1 --update-env-vars ...`. Para trocar um segredo, crie uma nova versão com `gcloud secrets versions add` e faça um novo deploy.
+Para mudar uma variável depois, use `gcloud run services update finno-java-api --region southamerica-east1 --update-env-vars ...`. Para trocar um segredo, crie uma nova versão com `gcloud secrets versions add` e faça um novo deploy.
 
 ### 4. Conferir
 
-O deploy termina mostrando o endereço do serviço (`https://finno-api-....run.app`). Sem cookie, o refresh deve responder `401`:
+O deploy termina mostrando o endereço do serviço (`https://finno-java-api-....run.app`). Sem cookie, o refresh deve responder `401`:
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" -X POST https://ENDERECO-DO-SERVICO/api/v1/auth/refresh
@@ -156,7 +156,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST https://ENDERECO-DO-SERVICO/api
 Nos logs, procure `The following 1 profile is active: "prod"` e a linha das migrações do Flyway:
 
 ```bash
-gcloud run services logs read finno-api --region southamerica-east1 --limit 100
+gcloud run services logs read finno-java-api --region southamerica-east1 --limit 100
 ```
 
 Depois, troque o endereço do rewrite em `frontend/vercel.json` pelo do serviço (veja [Frontend na Vercel](#frontend-na-vercel)).
@@ -169,7 +169,7 @@ Se o deploy falhar com **"The user-provided container failed to start and listen
 Se o serviço responder `403 Forbidden` a qualquer requisição, ele foi criado sem acesso público. Libere com:
 
 ```bash
-gcloud run services add-iam-policy-binding finno-api --region southamerica-east1 \
+gcloud run services add-iam-policy-binding finno-java-api --region southamerica-east1 \
   --member=allUsers --role=roles/run.invoker
 ```
 
@@ -197,7 +197,7 @@ Depois do primeiro deploy manual, um gatilho do Cloud Build pode publicar a API 
 
 1. monta a imagem a partir de `backend/` (onde ficam o `Dockerfile`, o `mvnw` e o `pom.xml`);
 2. guarda a imagem no repositório `cloud-run-source-deploy` do Artifact Registry;
-3. publica a nova imagem no serviço `finno-api`, mantendo as variáveis e os segredos que o serviço já tem.
+3. publica a nova imagem no serviço `finno-java-api`, mantendo as variáveis e os segredos que o serviço já tem.
 
 **Faça o deploy manual do passo 3 antes.** É ele que cria o serviço com as variáveis de ambiente, os segredos e o acesso público (`--allow-unauthenticated`), além do repositório de imagens. O gatilho só troca a imagem (`gcloud run services update`); se o serviço não existir, o passo `Deploy` falha com "service not found".
 
@@ -206,6 +206,7 @@ No console, em **Cloud Build → Gatilhos**, crie um gatilho (ou edite o que já
 - **Evento:** push para uma branch; **branch:** `^main$`.
 - **Filtro de arquivos incluídos** (em "Mostrar filtros de arquivos incluídos e ignorados"): `backend/**`. Assim, um commit que só mexe no frontend ou nos docs não publica a API de novo.
 - **Configuração:** tipo **Arquivo de configuração do Cloud Build (YAML ou JSON)**, local **Repositório**, arquivo `/backend/cloudbuild.yaml`. Não use o tipo **Dockerfile**: ele procura o arquivo na raiz e falha com `lstat /workspace/Dockerfile: no such file or directory`.
+- **Variáveis de substituição** (opcional, em "Avançado"): o arquivo publica no serviço `finno-java-api` em `southamerica-east1`. Se o seu serviço tiver outro nome ou estiver em outra região, adicione `_SERVICE` e/ou `_REGION` com os valores dele. A lista em **Cloud Run → Serviços** mostra o nome e a região.
 - **Conta de serviço:** a padrão do Compute Engine (`NUMERO-compute@developer.gserviceaccount.com`) serve.
 
 A conta de serviço do gatilho precisa montar e guardar a imagem, publicar no Cloud Run e escrever os logs:
@@ -239,11 +240,11 @@ As imagens base vêm do Docker Hub. Se ele limitar os downloads, passe outras co
 Para testar a imagem localmente, com o banco do compose rodando:
 
 ```bash
-docker build -t finno-api backend
+docker build -t finno-java-api backend
 docker run --rm -p 8080:8080 --add-host=host.docker.internal:host-gateway \
   -e DB_URL=jdbc:postgresql://host.docker.internal:5432/myfinance_db \
   -e DB_USERNAME=user -e DB_PASSWORD=password \
-  -e JWT_SECRET="$(openssl rand -base64 32)" finno-api
+  -e JWT_SECRET="$(openssl rand -base64 32)" finno-java-api
 ```
 
 ### Outro serviço no lugar do Cloud Run

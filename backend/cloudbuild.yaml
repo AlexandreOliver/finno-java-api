@@ -2,7 +2,7 @@
 # Monta a imagem a partir de backend/, guarda no Artifact Registry e publica no Cloud Run.
 #
 # O serviço precisa existir antes, criado pelo primeiro deploy manual (docs/deploy.md,
-# passo 3): é ele que define as variáveis de ambiente, os segredos e o acesso público.
+# passo 3) ou pelo console: é ele que define as variáveis de ambiente, os segredos e o acesso público.
 # Este arquivo só troca a imagem ("services update"), e o Cloud Run mantém o resto. Se o
 # serviço não existir, o passo Deploy falha em vez de criar um serviço sem configuração.
 #
@@ -10,10 +10,14 @@
 # mesmo com este arquivo dentro de backend/. Para rodar à mão, a partir da raiz:
 #   gcloud builds submit --config backend/cloudbuild.yaml .
 
+# Valores padrão; um gatilho pode sobrescrevê-los em "Variáveis de substituição".
 substitutions:
-  _SERVICE: finno-api
+  # Nome e região do serviço do Cloud Run que recebe a nova imagem.
+  _SERVICE: finno-java-api
   _REGION: southamerica-east1
-  # Repositório criado pelo primeiro deploy com --source.
+  # Onde a imagem fica guardada: repositório do Artifact Registry criado pelo primeiro
+  # deploy com --source. Independe da região do serviço.
+  _AR_REGION: southamerica-east1
   _AR_REPO: cloud-run-source-deploy
 
 steps:
@@ -23,14 +27,14 @@ steps:
     args:
       - build
       - -t
-      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID
+      - ${_AR_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID
       - backend
 
   - id: Push
     name: gcr.io/cloud-builders/docker
     args:
       - push
-      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID
+      - ${_AR_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID
 
   - id: Deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
@@ -41,12 +45,12 @@ steps:
       - update
       - ${_SERVICE}
       - --image
-      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID
+      - ${_AR_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID
       - --region
       - ${_REGION}
 
 images:
-  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID
+  - ${_AR_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID
 
 options:
   # Exigido quando o gatilho usa uma conta de serviço escolhida, como a padrão do Compute.
