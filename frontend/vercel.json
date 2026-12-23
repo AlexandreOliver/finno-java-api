@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://finno-api.example.com/api/:path*"
+      "destination": "https://finno-java-api-303519426401.southamerica-east1.run.app/api/:path*"
     }
   ]
 }

@@ -62,13 +62,11 @@ Ela só é necessária se um dia o frontend chamar a API direto em outro endere�
 ## Frontend na Vercel
 
 1. Importe o repositório na Vercel e defina **Root Directory** como `frontend`. O `frontend/vercel.json` já define o framework (Vite), o build (`npm run build`) e a pasta `dist`.
-2. **Quando a API estiver no ar, troque o endereço do rewrite** em `frontend/vercel.json`, hoje `https://finno-api.example.com` (um endereço de exemplo que não responde):
+2. O rewrite de `frontend/vercel.json` já aponta para a API no Cloud Run, `https://finno-java-api-303519426401.southamerica-east1.run.app`. Se o serviço mudar de nome, de projeto ou de região, o endereço muda, e é preciso trocar o `destination`:
 
    ```json
    { "source": "/api/:path*", "destination": "https://ENDERECO-DA-API/api/:path*" }
    ```
-
-   Até lá, o frontend publica, mas o login falha.
 3. Não defina `VITE_API_BASE_URL`.
 
 A Vercel não aceita variáveis de ambiente no `vercel.json`. O endereço da API fica no arquivo, e não é segredo: quem abre o frontend já acessa a API por ele.
