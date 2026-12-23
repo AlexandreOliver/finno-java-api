@@ -2,8 +2,9 @@
 # Monta a imagem a partir de backend/, guarda no Artifact Registry e publica no Cloud Run.
 #
 # O serviço precisa existir antes, criado pelo primeiro deploy manual (docs/deploy.md,
-# passo 3): é ele que guarda as variáveis de ambiente e os segredos. Este arquivo só troca
-# a imagem, e o Cloud Run mantém o resto da configuração.
+# passo 3): é ele que define as variáveis de ambiente, os segredos e o acesso público.
+# Este arquivo só troca a imagem ("services update"), e o Cloud Run mantém o resto. Se o
+# serviço não existir, o passo Deploy falha em vez de criar um serviço sem configuração.
 #
 # Os caminhos abaixo são relativos à raiz do repositório, que é o que o gatilho baixa,
 # mesmo com este arquivo dentro de backend/. Para rodar à mão, a partir da raiz:
@@ -36,7 +37,8 @@ steps:
     entrypoint: gcloud
     args:
       - run
-      - deploy
+      - services
+      - update
       - ${_SERVICE}
       - --image
       - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$BUILD_ID

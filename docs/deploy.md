@@ -161,6 +161,18 @@ gcloud run services logs read finno-api --region southamerica-east1 --limit 100
 
 Depois, troque o endereço do rewrite em `frontend/vercel.json` pelo do serviço (veja [Frontend na Vercel](#frontend-na-vercel)).
 
+Se o deploy falhar com **"The user-provided container failed to start and listen on the port defined provided by the PORT=8080 environment variable"**, a API encerrou antes de abrir a porta. Abra o link "Logs URL" da mensagem e procure o motivo:
+
+- `Could not resolve placeholder 'JWT_SECRET'` (ou outra variável): falta essa variável no serviço. Rode de novo o comando do passo 3 com todas as variáveis e segredos. Ele atualiza o serviço existente, mesmo que tenha sido criado sem configuração.
+- Erro de conexão com o banco: confira o `DB_URL` (endereço direto da Neon, com `?sslmode=require`), o usuário e a senha.
+
+Se o serviço responder `403 Forbidden` a qualquer requisição, ele foi criado sem acesso público. Libere com:
+
+```bash
+gcloud run services add-iam-policy-binding finno-api --region southamerica-east1 \
+  --member=allUsers --role=roles/run.invoker
+```
+
 ### 5. Limpar imagens antigas
 
 Cada deploy guarda uma imagem nova no repositório `cloud-run-source-deploy` do Artifact Registry, e a cota gratuita de armazenamento é pequena. Uma política de limpeza mantém só as duas mais recentes. Salve como `politica.json`:
@@ -187,7 +199,7 @@ Depois do primeiro deploy manual, um gatilho do Cloud Build pode publicar a API 
 2. guarda a imagem no repositório `cloud-run-source-deploy` do Artifact Registry;
 3. publica a nova imagem no serviço `finno-api`, mantendo as variáveis e os segredos que o serviço já tem.
 
-**Faça o deploy manual do passo 3 antes.** É ele que cria o serviço com as variáveis de ambiente e o repositório de imagens. O gatilho só troca a imagem; se o serviço não existir, a API sobe sem configuração e falha.
+**Faça o deploy manual do passo 3 antes.** É ele que cria o serviço com as variáveis de ambiente, os segredos e o acesso público (`--allow-unauthenticated`), além do repositório de imagens. O gatilho só troca a imagem (`gcloud run services update`); se o serviço não existir, o passo `Deploy` falha com "service not found".
 
 No console, em **Cloud Build → Gatilhos**, crie um gatilho (ou edite o que já existe):
 
