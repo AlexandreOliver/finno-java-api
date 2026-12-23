@@ -17,8 +17,8 @@ fala com a origem do frontend:
 - **Local:** o Vite encaminha `/api` para `http://localhost:8080`. Inicie a API
   separadamente conforme as instruções do README da raiz.
 - **Produção (Vercel):** o rewrite de `vercel.json` encaminha `/api` para o
-  endereço público da API. Na Vercel, use `frontend` como Root Directory e troque
-  o endereço de exemplo do rewrite pelo da API quando ela estiver no ar.
+  endereço público da API, no Cloud Run. Na Vercel, use `frontend` como Root
+  Directory.
 
 Assim o cookie de refresh (`HttpOnly`, `SameSite=Strict`) funciona sem domínio
 próprio e sem CORS. `VITE_API_BASE_URL` só é necessária se o frontend chamar a API
@@ -29,8 +29,8 @@ na [ADR 0017](../docs/decisions/0017-ambientes-local-e-producao.md).
 O login e o cadastro usam a API (`/api/v1/auth/*`). O access token JWT é mantido
 somente em memória; o refresh token não fica acessível ao JavaScript.
 
-Depois de entrar, o espaço financeiro tem três seções: **Visão geral**,
-**Transações** e **Contas**. Todas leem e gravam pela API autenticada; não há
+Depois de entrar, o espaço financeiro tem quatro seções: **Visão geral**,
+**Transações**, **Contas** e **Categorias**. Todas leem e gravam pela API autenticada; não há
 dados de exemplo. Como os dados são carregados e atualizados está na
 [ADR 0016](../docs/decisions/0016-frontend-ligado-a-api.md).
 
@@ -50,6 +50,11 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   **transferências** entre contas: lista, registro e exclusão. Uma transferência
   não é receita nem despesa e não muda o total
   ([ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md)).
+- **Categorias:** as padrão e as criadas pelo usuário, separadas em despesas e
+  receitas. Cadastro com tipo, nome e descrição, e exclusão com confirmação, que
+  a API só aceita para categorias do usuário sem transações. O formulário de
+  transações tem um atalho para esta seção
+  ([entidade Category](../docs/Entities/Category.md)).
 
 O topo do espaço mostra o nome de quem entrou (`/api/v1/users/me`) e o saldo
 total. Cada bloco tem o próprio estado de carregamento e de erro, com o botão
@@ -70,7 +75,7 @@ npm run build
 - `src/features/overview/`: cliente dos resumos (`api/summaryApi.ts`), visão geral e seus painéis.
 - `src/features/transactions/`: cliente de `/api/v1/transactions`, tabela, filtros e formulário de transações.
 - `src/features/accounts/`: cliente de `/api/v1/accounts`, tela de contas, formulário de cadastro e edição e resumo por tipo de local.
-- `src/features/categories/`: cliente de `/api/v1/categories`.
+- `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers`, formulário e lista de transferências, usados na tela de contas.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.
 - `src/shared/`: formatação, datas, `useAsync`, avisos de carregamento e erro e tratamento de erros da API.

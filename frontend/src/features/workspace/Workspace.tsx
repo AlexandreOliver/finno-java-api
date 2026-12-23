@@ -5,6 +5,7 @@ import { browserTimeZone, nowLocalDateTime } from '../../shared/lib/dateTime';
 import { formatBRL } from '../../shared/lib/format';
 import { useAsync } from '../../shared/lib/useAsync';
 import AccountsPage from '../accounts/pages/AccountsPage';
+import CategoriesPage from '../categories/pages/CategoriesPage';
 import { fetchCurrentUser } from '../auth/api/userApi';
 import { useAuth } from '../auth/context/AuthContext';
 import { FinanceDataProvider, useFinanceData } from '../finance/FinanceDataContext';
@@ -61,8 +62,11 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
               timeZone={timeZone}
             />
           )}
-          {page === 'transactions' && <TransactionsPage now={now} timeZone={timeZone} />}
+          {page === 'transactions' && (
+            <TransactionsPage now={now} onManageCategories={() => setPage('categories')} timeZone={timeZone} />
+          )}
           {page === 'accounts' && <AccountsPage month={month} now={now} timeZone={timeZone} />}
+          {page === 'categories' && <CategoriesPage />}
         </>
       )}
     </AppShell>

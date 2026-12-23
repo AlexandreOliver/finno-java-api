@@ -11,6 +11,8 @@ type TransactionFormProps = {
   /** Transação em edição; sem ela, o formulário cria uma nova. */
   editing?: Transaction | null;
   onCancelEdit?: () => void;
+  /** Leva à tela de categorias, para criar uma que falte. */
+  onManageCategories?: () => void;
   /** Data e hora local de agora ("YYYY-MM-DDTHH:mm"); injetável para testes. */
   now?: string;
   /** Fuso IANA enviado com transações novas; por padrão, o do navegador (ADR 0011). */
@@ -30,6 +32,7 @@ export default function TransactionForm({
   onSubmit,
   editing,
   onCancelEdit,
+  onManageCategories,
   now = nowLocalDateTime(),
   timeZone = browserTimeZone(),
 }: TransactionFormProps) {
@@ -188,6 +191,15 @@ export default function TransactionForm({
             ))}
           </select>
         </label>
+        {onManageCategories && (
+          <button
+            className="-mt-2 self-start text-xs text-finno-muted underline-offset-2 hover:text-finno-ink hover:underline"
+            onClick={onManageCategories}
+            type="button"
+          >
+            Não achou a categoria? Crie uma nova
+          </button>
+        )}
 
         <label className="block text-xs text-finno-muted">
           Conta

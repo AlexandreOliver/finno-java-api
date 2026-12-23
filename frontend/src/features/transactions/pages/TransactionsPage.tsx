@@ -12,6 +12,8 @@ type TransactionsPageProps = {
   /** Data e hora local de agora; injetável para testes. */
   now?: string;
   timeZone?: string;
+  /** Leva à tela de categorias. */
+  onManageCategories?: () => void;
 };
 
 type TypeFilter = 'all' | TransactionType;
@@ -39,7 +41,7 @@ function useDebounced(value: string, delay: number): string {
  * Filtros, paginação e totais são feitos pela API (ADR 0012): a tela só mostra a página
  * pedida e os totais do filtro inteiro.
  */
-export default function TransactionsPage({ now, timeZone }: TransactionsPageProps) {
+export default function TransactionsPage({ now, onManageCategories, timeZone }: TransactionsPageProps) {
   const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction } = useFinanceData();
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
@@ -255,6 +257,7 @@ export default function TransactionsPage({ now, timeZone }: TransactionsPageProp
             key={editing?.id ?? 'new'}
             now={now}
             onCancelEdit={() => setEditing(null)}
+            onManageCategories={onManageCategories}
             onSubmit={handleSubmit}
             timeZone={timeZone}
           />

@@ -4,6 +4,8 @@
  */
 import type { ApiCategory } from '../categories/model/category';
 
+export type { CreateCategoryInput } from '../categories/model/category';
+
 export type { Account, AccountType, CreateAccountInput, UpdateAccountInput } from '../accounts/model/account';
 export type {
   SaveTransactionInput,

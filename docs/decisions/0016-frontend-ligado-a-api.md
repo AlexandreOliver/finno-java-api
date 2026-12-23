@@ -25,16 +25,17 @@ Faltava decidir como as telas buscam os dados, como se mantêm atualizadas depoi
 - **Cada tela busca o próprio recorte:**
   - a visão geral pede os resumos do mês e do ano ([ADR 0013](0013-resumos-calculados-sob-demanda.md)) e as cinco últimas transações;
   - transações pede a página filtrada ([ADR 0012](0012-listagem-paginada-de-movimentacoes.md));
-  - contas pede o resumo do mês e as transferências.
+  - contas pede o resumo do mês e as transferências;
+  - categorias usa só a lista do contexto.
 
   O hook `useAsync` (`src/shared/lib/useAsync.ts`) faz essas buscas e descarta respostas que chegam depois de uma busca mais nova.
-- **Depois de gravar, recarrega.** Toda ação do contexto (criar, editar ou excluir transação, conta ou transferência) chama a API, recarrega as contas e incrementa um contador `version`. As buscas das telas dependem desse contador, então refazem a consulta. Não há atualização otimista: o que aparece é sempre o que a API devolveu.
+- **Depois de gravar, recarrega.** Toda ação do contexto (criar, editar ou excluir transação, conta ou transferência) chama a API, recarrega as contas e incrementa um contador `version`. Criar ou excluir uma categoria recarrega a lista de categorias no lugar das contas, porque é ela que o seletor do formulário, os filtros e as cores usam. As buscas das telas dependem desse contador, então refazem a consulta. Não há atualização otimista: o que aparece é sempre o que a API devolveu.
 - **Filtros e paginação ficam na API.** A busca por texto espera 300 ms sem digitação antes de consultar. A página tem 20 itens.
 
 ### O que a API não entrega
 
 - **Cor das categorias.** A API não tem cor. O frontend atribui uma cor fixa de duas paletas, uma para despesas e outra para receitas, pela ordem em que a API lista as categorias de cada tipo (`withColors` em `model.ts`).
-- **Mensagens de erro.** O corpo de erro padrão do Spring não traz a mensagem de `ResponseStatusException`. Quando a resposta não tem `message`, cada ação mostra um texto próprio. Exemplo: ao excluir uma conta recusada com `409`, a tela diz que ela precisa estar com saldo zero e sem lançamentos ([ADR 0015](0015-edicao-e-exclusao-de-contas.md)).
+- **Mensagens de erro.** O corpo de erro padrão do Spring não traz a mensagem de `ResponseStatusException`. Quando a resposta não tem `message`, cada ação mostra um texto próprio. Exemplo: ao excluir uma conta recusada com `409`, a tela diz que ela precisa estar com saldo zero e sem lançamentos ([ADR 0015](0015-edicao-e-exclusao-de-contas.md)). Nas categorias, o cliente HTTP (`categoriesApi.ts`) traduz o status: `409` ao criar é nome repetido; ao excluir, `409` é categoria em uso e `403` é categoria padrão.
 - **"Agora" e fuso.** O formulário usa a data e a hora local do navegador e envia `Intl.DateTimeFormat().resolvedOptions().timeZone`. Na edição, a transação mantém o fuso em que foi registrada. Os testes injetam `now` e `timeZone` em `App`.
 
 ## Alternativas descartadas

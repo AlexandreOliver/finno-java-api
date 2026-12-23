@@ -39,10 +39,11 @@ function createFakeApi() {
       { id: 'tx-fair', description: 'Feira', type: 'SAIDA', amountCents: 10000, paidAt: '2026-11-20T08:00', timeZone: TIME_ZONE, accountId: 'acc-cash', categoryId: 'cat-food' },
     ],
     transfers: [],
+    categories: CATEGORIES.map(category => ({ ...category })),
   };
 
   const accountById = id => state.accounts.find(account => account.id === id);
-  const categoryLabel = id => CATEGORIES.find(category => category.id === id).label;
+  const categoryLabel = id => state.categories.find(category => category.id === id).label;
   const signed = tx => (tx.type === 'ENTRADA' ? tx.amountCents : -tx.amountCents);
   const sum = (items, value) => items.reduce((total, item) => total + value(item), 0);
   const balanceOf = account =>
@@ -74,7 +75,25 @@ function createFakeApi() {
     if (pathname === '/api/v1/auth/login') return json({ accessToken: 'jwt-access', tokenType: 'Bearer', expiresIn: 900 });
     if (pathname === '/api/v1/auth/logout') return empty();
     if (pathname === '/api/v1/users/me') return json({ id: 'user-1', name: 'Ana', email: 'ana@example.com' });
-    if (pathname === '/api/v1/categories') return json(CATEGORIES);
+    if (resource === 'categories') {
+      // Erros de regra como na API real: corpo padrão do Spring, sem a mensagem.
+      const springError = status => json({ timestamp: '2026-12-21T13:00:00Z', status, path: pathname }, status);
+      if (method === 'GET') return json(state.categories);
+      if (method === 'POST') {
+        if (state.categories.some(category => category.label.toLowerCase() === body.label.toLowerCase())) return springError(409);
+        const category = { id: newId('cat'), ...body, custom: true };
+        state.categories.push(category);
+        return json(category, 201);
+      }
+      const category = state.categories.find(item => item.id === id);
+      if (!category) return notFound();
+      if (method === 'DELETE') {
+        if (!category.custom) return springError(403);
+        if (state.transactions.some(tx => tx.categoryId === id)) return springError(409);
+        state.categories = state.categories.filter(item => item !== category);
+        return empty();
+      }
+    }
 
     if (resource === 'accounts') {
       if (method === 'GET') return json(state.accounts.map(accountJson));
@@ -584,5 +603,95 @@ describe('accounts', () => {
     expect(await screen.findByText('Transferência registrada.')).toBeInTheDocument();
     expect(requests('POST', '/api/v1/transfers')[0].body).toMatchObject({ amountCents: 15000, executedAt: NOW, timeZone: TIME_ZONE });
     expect(api.state.transfers).toHaveLength(1);
+  });
+});
+
+describe('categories', () => {
+  async function openCategories() {
+    await signIn();
+    navigate('Categorias');
+    await screen.findByRole('heading', { name: 'Categorias', level: 1 });
+  }
+
+  function createCategory({ type = 'Despesa', label, description }) {
+    const form = screen.getByRole('region', { name: /nova categoria/i });
+    fireEvent.click(within(form).getByRole('button', { name: type }));
+    fireEvent.change(within(form).getByLabelText(/^nome$/i), { target: { value: label } });
+    fireEvent.change(within(form).getByLabelText(/descrição/i), { target: { value: description } });
+    fireEvent.submit(within(form).getByRole('button', { name: /criar categoria/i }).closest('form'));
+  }
+
+  test('lists default categories by type, without a delete button', async () => {
+    await openCategories();
+    const expenses = screen.getByRole('list', { name: /categorias de despesas/i });
+    const revenues = screen.getByRole('list', { name: /categorias de receitas/i });
+    expect(within(expenses).getByText('Alimentação')).toBeInTheDocument();
+    expect(within(revenues).getByText('Renda')).toBeInTheDocument();
+    expect(within(expenses).getAllByText('Padrão')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /excluir alimentação/i })).not.toBeInTheDocument();
+  });
+
+  test('creates a category and offers it in the transaction form', async () => {
+    await openCategories();
+    createCategory({ type: 'Receita', label: '  Freelance   extra ', description: 'Trabalhos avulsos' });
+
+    const revenues = screen.getByRole('list', { name: /categorias de receitas/i });
+    expect(await within(revenues).findByText('Freelance extra')).toBeInTheDocument();
+    expect(requests('POST', '/api/v1/categories')[0].body).toEqual({
+      label: 'Freelance extra',
+      description: 'Trabalhos avulsos',
+      appliesTo: 'ENTRADA',
+    });
+    expect(screen.getByText('Categoria "Freelance extra" criada.')).toBeInTheDocument();
+
+    navigate('Transações');
+    await screen.findByRole('table', { name: /transações filtradas/i });
+    const form = screen.getByRole('region', { name: /nova transação/i });
+    fireEvent.click(within(form).getByRole('button', { name: /receita/i }));
+    expect(within(form).getByRole('option', { name: 'Freelance extra' })).toBeInTheDocument();
+  });
+
+  test('validates the fields before calling the API', async () => {
+    await openCategories();
+    createCategory({ label: 'a', description: ' ' });
+    expect(screen.getByText(/o nome precisa ter pelo menos 2 caracteres/i)).toBeInTheDocument();
+    expect(screen.getByText(/descreva o que entra nesta categoria/i)).toBeInTheDocument();
+    expect(requests('POST', '/api/v1/categories')).toHaveLength(0);
+  });
+
+  test('explains a duplicated name', async () => {
+    await openCategories();
+    createCategory({ label: 'alimentação', description: 'Repetida' });
+    expect(await screen.findByText('Já existe uma categoria com esse nome.')).toBeInTheDocument();
+  });
+
+  test('deletes an unused category after confirmation', async () => {
+    await openCategories();
+    createCategory({ label: 'Pets', description: 'Ração e veterinário' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Excluir Pets' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de Pets' }));
+
+    expect(await screen.findByText('"Pets" foi excluída.')).toBeInTheDocument();
+    expect(screen.queryByText('Pets')).not.toBeInTheDocument();
+  });
+
+  test('explains why a category in use cannot be deleted', async () => {
+    api.state.categories.push({ id: 'cat-pets', label: 'Pets', description: 'Ração', appliesTo: 'SAIDA', custom: true });
+    api.state.transactions.push({
+      id: 'tx-vet', description: 'Veterinário', type: 'SAIDA', amountCents: 20000, paidAt: '2026-12-18T10:00',
+      timeZone: TIME_ZONE, accountId: 'acc-bank', categoryId: 'cat-pets',
+    });
+    await openCategories();
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir Pets' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de Pets' }));
+
+    expect(await screen.findByText(/a categoria está em uso/i)).toBeInTheDocument();
+    expect(screen.getByText('Pets')).toBeInTheDocument();
+  });
+
+  test('the transaction form links to the categories screen', async () => {
+    await openTransactions();
+    fireEvent.click(screen.getByRole('button', { name: /não achou a categoria/i }));
+    expect(await screen.findByRole('heading', { name: 'Categorias', level: 1 })).toBeInTheDocument();
   });
 });

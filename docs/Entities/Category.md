@@ -28,6 +28,14 @@ Todas as rotas exigem autenticação JWT.
 - `POST /api/v1/categories` recebe `label`, `description` e `appliesTo` e responde `201` com a categoria criada. Responde `400` para nome ou descrição inválidos e `409` para nome repetido.
 - `DELETE /api/v1/categories/{id}` responde `204`. Responde `404` se a categoria não existe ou é de outro usuário, `403` se é do sistema e `409` se está em uso.
 
+## No frontend
+
+- A seção **Categorias** lista as categorias em dois grupos, despesas e receitas, com a cor de cada uma. As padrão têm a marca "Padrão" e não podem ser excluídas; as do usuário têm o botão de excluir, com confirmação.
+- O formulário cria uma categoria com tipo (despesa ou receita), nome e descrição, que normaliza e valida como a API (pelo menos 2 caracteres em cada campo) antes de enviar.
+- Depois de criar ou excluir, a lista é recarregada, e a categoria nova já aparece no formulário e nos filtros de transações. O formulário de transações tem o atalho "Não achou a categoria? Crie uma nova", que abre a seção.
+- As recusas da API (`409` e `403`) chegam sem mensagem, então o texto vem de `categoriesApi.ts` ([ADR 0016](../decisions/0016-frontend-ligado-a-api.md)).
+- Código: `frontend/src/features/categories/` (cliente HTTP, página e formulário).
+
 ## Persistência e código
 
 - Tabela: `categories`, criada em `backend/src/main/resources/db/migration/V4__categories.sql`, que também insere as categorias do sistema.

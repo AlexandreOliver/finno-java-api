@@ -23,10 +23,11 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Consolidar as migrações em uma por tabela antes do primeiro deploy ([ADR 0018](decisions/0018-migracoes-consolidadas.md)).
 - [x] Escolher o serviço da API: Google Cloud Run em São Paulo, com o `backend/Dockerfile` ([ADR 0019](decisions/0019-api-no-cloud-run.md)).
 - [x] Publicar a API no Cloud Run (`finno-java-api`, São Paulo), ligada ao banco da Neon, com deploy automático pelo gatilho do Cloud Build.
+- [x] Publicar o frontend na Vercel, com o rewrite apontando para a API ([ambientes e deploy](deploy.md)).
+- [x] Tela de categorias no frontend: lista as padrão e as do usuário, cria e exclui as do usuário ([ADR 0008](decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 
 ## Em andamento
 
-- [ ] Publicar o frontend na Vercel; o rewrite já aponta para a API ([ambientes e deploy](deploy.md)).
 
 ## Proposto
 

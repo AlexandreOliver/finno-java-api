@@ -6,7 +6,7 @@ import {
   fetchAccounts,
   updateAccount as apiUpdateAccount,
 } from '../accounts/api/accountsApi';
-import { fetchCategories } from '../categories/api/categoriesApi';
+import { createCategory as apiCreateCategory, deleteCategory as apiDeleteCategory, fetchCategories } from '../categories/api/categoriesApi';
 import {
   createTransaction as apiCreateTransaction,
   deleteTransaction as apiDeleteTransaction,
@@ -18,6 +18,7 @@ import {
   type Account,
   type Category,
   type CreateAccountInput,
+  type CreateCategoryInput,
   type SaveTransactionInput,
   type SaveTransferInput,
   type UpdateAccountInput,
@@ -26,8 +27,8 @@ import {
 /*
  * Dados compartilhados pelas telas, vindos da API. Contas e categorias ficam aqui; cada
  * tela busca o que é só dela (resumos, páginas de transações, transferências) e repete a
- * busca quando `version` muda. Toda gravação recarrega as contas, cujos saldos mudam, e
- * incrementa `version`. Erros das gravações chegam a quem chamou como `ApiError`.
+ * busca quando `version` muda. Toda gravação recarrega as contas, cujos saldos mudam, ou as
+ * categorias, quando é uma delas, e incrementa `version`. Erros das gravações chegam a quem chamou como `ApiError`.
  */
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -48,6 +49,8 @@ type FinanceData = {
   deleteAccount: (id: string) => Promise<void>;
   createTransfer: (input: SaveTransferInput) => Promise<void>;
   deleteTransfer: (id: string) => Promise<void>;
+  createCategory: (input: CreateCategoryInput) => Promise<void>;
+  deleteCategory: (id: string) => Promise<void>;
 };
 
 const FinanceDataContext = createContext<FinanceData | null>(null);
@@ -92,6 +95,16 @@ export function FinanceDataProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** Grava uma categoria e recarrega a lista, que dá as cores às telas. */
+  const afterCategoryWrite = useCallback(async (write: () => Promise<unknown>) => {
+    await write();
+    try {
+      setCategories(withColors(await fetchCategories()));
+    } finally {
+      setVersion(value => value + 1);
+    }
+  }, []);
+
   const value = useMemo<FinanceData>(() => ({
     status,
     loadError,
@@ -107,7 +120,9 @@ export function FinanceDataProvider({ children }: { children: ReactNode }) {
     deleteAccount: id => afterWrite(() => apiDeleteAccount(id)),
     createTransfer: input => afterWrite(() => apiCreateTransfer(input)),
     deleteTransfer: id => afterWrite(() => apiDeleteTransfer(id)),
-  }), [status, loadError, accounts, categories, version, afterWrite]);
+    createCategory: input => afterCategoryWrite(() => apiCreateCategory(input)),
+    deleteCategory: id => afterCategoryWrite(() => apiDeleteCategory(id)),
+  }), [status, loadError, accounts, categories, version, afterWrite, afterCategoryWrite]);
 
   return <FinanceDataContext.Provider value={value}>{children}</FinanceDataContext.Provider>;
 }

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { ArrowLeftRight, LayoutDashboard, LogOut, Wallet } from 'lucide-react';
+import { ArrowLeftRight, LayoutDashboard, LogOut, Tags, Wallet } from 'lucide-react';
 import Logo from '../../shared/components/Logo';
 
-export type WorkspacePage = 'overview' | 'transactions' | 'accounts';
+export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'categories';
 
 type AppShellProps = {
   current: WorkspacePage;
@@ -19,6 +19,7 @@ const navItems: { page: WorkspacePage; label: string; icon: ReactNode }[] = [
   { page: 'overview', label: 'Visão geral', icon: <LayoutDashboard aria-hidden="true" size={17} /> },
   { page: 'transactions', label: 'Transações', icon: <ArrowLeftRight aria-hidden="true" size={17} /> },
   { page: 'accounts', label: 'Contas', icon: <Wallet aria-hidden="true" size={17} /> },
+  { page: 'categories', label: 'Categorias', icon: <Tags aria-hidden="true" size={17} /> },
 ];
 
 export default function AppShell({ current, onNavigate, onSignOut, totalBalance, signOutError, userName, children }: AppShellProps) {
