@@ -1,5 +1,6 @@
-# Arquivos que o "gcloud builds submit" e o "gcloud run deploy --source" não enviam ao
-# Cloud Build. A imagem da API só precisa de backend/ (docs/deploy.md).
+# Arquivos que o "gcloud builds submit --config backend/cloudbuild.yaml ." não envia ao
+# Cloud Build: a imagem da API só precisa de backend/ (docs/deploy.md). O
+# "gcloud run deploy --source backend" já envia só a pasta backend/.
 .git/
 .gitignore
 .gcloudignore
