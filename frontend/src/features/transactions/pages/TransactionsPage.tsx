@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import MonthNavigator from '../../../shared/components/MonthNavigator';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import type { SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
-import { monthRange, nextMonthOf, previousMonthOf } from '../../finance/summary';
+import { monthRange } from '../../finance/summary';
 import { fetchTransactions } from '../api/transactionsApi';
 import TransactionForm from '../components/TransactionForm';
 import TransactionsTable from '../components/TransactionsTable';
@@ -17,6 +17,8 @@ type TransactionsPageProps = {
   timeZone?: string;
   /** Leva à tela de categorias. */
   onManageCategories?: () => void;
+  /** Mês em que a tela abre; por padrão, o atual. */
+  initialMonth?: string;
 };
 
 type TypeFilter = 'all' | TransactionType;
@@ -44,7 +46,7 @@ function useDebounced(value: string, delay: number): string {
  * Filtros, paginação e totais são feitos pela API (ADR 0012): a tela só mostra a página
  * pedida e os totais do filtro inteiro. Abre no mês atual; o mês vira `from` e `to`.
  */
-export default function TransactionsPage({ now, onManageCategories, timeZone }: TransactionsPageProps) {
+export default function TransactionsPage({ now, onManageCategories, timeZone, initialMonth }: TransactionsPageProps) {
   const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction } = useFinanceData();
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
@@ -52,7 +54,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone }: 
   const [categoryId, setCategoryId] = useState('');
   const currentMonth = (now ?? nowLocalDateTime()).slice(0, 7);
   /** Mês filtrado, como "2026-12"; `null` mostra todo o período. */
-  const [month, setMonth] = useState<string | null>(currentMonth);
+  const [month, setMonth] = useState<string | null>(initialMonth ?? currentMonth);
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [notice, setNotice] = useState('');
@@ -151,24 +153,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone }: 
             <div aria-label="Período" className="flex items-center rounded-lg border border-finno-line bg-finno-field p-0.5" role="group">
               {month ? (
                 <>
-                  <button
-                    aria-label="Mês anterior"
-                    className="grid size-9 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink"
-                    onClick={() => changeFilter(() => setMonth(previousMonthOf(month)))}
-                    type="button"
-                  >
-                    <ChevronLeft aria-hidden="true" size={16} />
-                  </button>
-                  <span aria-live="polite" className="min-w-[9.5rem] whitespace-nowrap px-1 text-center text-[13px] font-semibold">{formatMonthLabel(month)}</span>
-                  <button
-                    aria-label="Próximo mês"
-                    className="grid size-9 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink disabled:opacity-30 disabled:hover:bg-transparent"
-                    disabled={month >= currentMonth}
-                    onClick={() => changeFilter(() => setMonth(nextMonthOf(month)))}
-                    type="button"
-                  >
-                    <ChevronRight aria-hidden="true" size={16} />
-                  </button>
+                  <MonthNavigator max={currentMonth} month={month} onChange={next => changeFilter(() => setMonth(next))} />
                   <button
                     className="h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
                     onClick={() => changeFilter(() => setMonth(null))}

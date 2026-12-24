@@ -34,10 +34,14 @@ Depois de entrar, o espaço financeiro tem quatro seções: **Visão geral**,
 dados de exemplo. Como os dados são carregados e atualizados está na
 [ADR 0016](../docs/decisions/0016-frontend-ligado-a-api.md).
 
-- **Visão geral:** indicadores do mês (saldo total, receitas, despesas,
-  resultado e taxa de poupança) com variação contra o mês anterior, saldo
-  acumulado no ano, despesas por categoria, variação de cada conta no mês e as
-  cinco últimas transações. Os números vêm de `/api/v1/summary/*`.
+- **Visão geral:** abre no mês atual, e as setas trocam o mês de todos os
+  blocos: indicadores (receitas, despesas, resultado e taxa de poupança, com
+  variação contra o mês anterior; nos meses passados, o saldo no fim do mês),
+  despesas por categoria, variação de cada conta e as cinco últimas transações
+  do mês, com "Ver todas" abrindo a tela de transações no mesmo mês. O gráfico
+  de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
+  o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do
+  mês e a variação sobre o anterior. Os números vêm de `/api/v1/summary/*`.
 - **Transações:** abre no mês atual, com setas para os meses anteriores e a
   opção "Todo o período"; busca na descrição e filtros por tipo, conta e
   categoria, aplicados pela API, com páginas de 20 itens e totais do filtro inteiro.

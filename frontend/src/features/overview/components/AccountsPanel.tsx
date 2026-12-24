@@ -5,9 +5,11 @@ import type { AccountChange } from '../model/summary';
 type AccountsPanelProps = {
   accounts: AccountChange[];
   onManage?: () => void;
+  /** Nome do mês escolhido, quando não é o atual: os saldos continuam sendo os de hoje. */
+  monthName?: string;
 };
 
-export default function AccountsPanel({ accounts, onManage }: AccountsPanelProps) {
+export default function AccountsPanel({ accounts, onManage, monthName }: AccountsPanelProps) {
   return (
     <section className="panel flex-[1_1_300px]">
       <div className="mb-3 flex justify-between gap-2">
@@ -16,6 +18,9 @@ export default function AccountsPanel({ accounts, onManage }: AccountsPanelProps
           <button className="font-medium text-finno-green hover:underline" onClick={onManage} type="button">Gerenciar</button>
         )}
       </div>
+      {monthName && accounts.length > 0 && (
+        <p className="-mt-1.5 mb-2 text-xs text-finno-muted">Saldos de hoje; variação em {monthName}.</p>
+      )}
       {accounts.length === 0 ? (
         <p className="text-finno-muted">Nenhuma conta cadastrada.</p>
       ) : (
@@ -32,7 +37,7 @@ export default function AccountsPanel({ accounts, onManage }: AccountsPanelProps
                   account.changeCents > 0 ? 'text-finno-green' : account.changeCents < 0 ? 'text-finno-red' : 'text-finno-muted'
                 }`}
               >
-                {account.changeCents === 0 ? 'Sem variação' : `${formatBRL(account.changeCents, { signed: true })} no mês`}
+                {account.changeCents === 0 ? 'Sem variação' : `${formatBRL(account.changeCents, { signed: true })} ${monthName ? `em ${monthName}` : 'no mês'}`}
               </span>
             </li>
           ))}

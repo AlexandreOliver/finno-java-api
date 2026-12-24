@@ -25,6 +25,8 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
   const { status, loadError, reload, accounts } = useFinanceData();
   const user = useAsync(fetchCurrentUser, []);
   const [page, setPage] = useState<WorkspacePage>('overview');
+  /** Mês em que a tela de transações abre quando vem do "Ver todas" da visão geral. */
+  const [transactionsMonth, setTransactionsMonth] = useState<string | undefined>();
   const [signOutError, setSignOutError] = useState('');
   // Sem `now` injetado, cada tela calcula o próprio "agora" ao abrir.
   const month = (now ?? nowLocalDateTime()).slice(0, 7);
@@ -43,7 +45,10 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
   return (
     <AppShell
       current={page}
-      onNavigate={setPage}
+      onNavigate={next => {
+        setTransactionsMonth(undefined);
+        setPage(next);
+      }}
       onSignOut={handleSignOut}
       signOutError={signOutError}
       totalBalance={status === 'ready' ? formatBRL(totalBalance) : '—'}
@@ -57,13 +62,24 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
             <OverviewPage
               month={month}
               onManageAccounts={() => setPage('accounts')}
-              onNewTransaction={() => setPage('transactions')}
-              onSeeAllTransactions={() => setPage('transactions')}
+              onNewTransaction={() => {
+                setTransactionsMonth(undefined);
+                setPage('transactions');
+              }}
+              onSeeAllTransactions={selected => {
+                setTransactionsMonth(selected);
+                setPage('transactions');
+              }}
               timeZone={timeZone}
             />
           )}
           {page === 'transactions' && (
-            <TransactionsPage now={now} onManageCategories={() => setPage('categories')} timeZone={timeZone} />
+            <TransactionsPage
+              initialMonth={transactionsMonth}
+              now={now}
+              onManageCategories={() => setPage('categories')}
+              timeZone={timeZone}
+            />
           )}
           {page === 'accounts' && <AccountsPage month={month} now={now} timeZone={timeZone} />}
           {page === 'categories' && <CategoriesPage />}

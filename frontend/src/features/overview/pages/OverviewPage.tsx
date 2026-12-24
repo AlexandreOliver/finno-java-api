@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Plus } from 'lucide-react';
+import MonthNavigator from '../../../shared/components/MonthNavigator';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { formatBRL, formatChange, formatMonthLabel, formatPercent } from '../../../shared/lib/format';
 import { useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
-import { previousMonthOf, savingsRate } from '../../finance/summary';
+import { monthRange, previousMonthOf, savingsRate } from '../../finance/summary';
 import { fetchTransactions } from '../../transactions/api/transactionsApi';
 import TransactionsTable from '../../transactions/components/TransactionsTable';
 import { fetchBalanceHistory, fetchMonthlySummary } from '../api/summaryApi';
@@ -13,28 +15,49 @@ import CategoryBreakdown from '../components/CategoryBreakdown';
 import KpiCard from '../components/KpiCard';
 
 type OverviewPageProps = {
-  /** Mês exibido, como "2026-12". */
+  /** Mês corrente, como "2026-12": a tela abre nele e não passa dele. */
   month: string;
   /** Fuso IANA de quem consulta, para o histórico de saldo. */
   timeZone: string;
   onNewTransaction: () => void;
-  onSeeAllTransactions: () => void;
+  /** Abre a tela de transações no mês indicado. */
+  onSeeAllTransactions: (month: string) => void;
   onManageAccounts: () => void;
 };
 
 const FALLBACK_COLOR = '#8a9c94';
 
-/** Os números vêm dos resumos da API (ADR 0013); a tela só formata e compara. */
-export default function OverviewPage({ month, timeZone, onNewTransaction, onSeeAllTransactions, onManageAccounts }: OverviewPageProps) {
+/**
+ * Os números vêm dos resumos da API (ADR 0013); a tela só formata e compara. Abre no mês
+ * corrente, e as setas trocam o mês de todos os blocos; o gráfico mostra o ano do mês
+ * escolhido.
+ */
+export default function OverviewPage({ month: currentMonth, timeZone, onNewTransaction, onSeeAllTransactions, onManageAccounts }: OverviewPageProps) {
   const { accounts, categories, version } = useFinanceData();
+  const [month, setMonth] = useState(currentMonth);
+  const isCurrent = month === currentMonth;
   const year = Number(month.slice(0, 4));
+  const previousMonth = previousMonthOf(month);
+  const previousYear = Number(previousMonth.slice(0, 4));
   const summary = useAsync(() => fetchMonthlySummary(month), [month, version], 'Não foi possível carregar o resumo do mês.');
   const history = useAsync(() => fetchBalanceHistory(year, timeZone), [year, timeZone, version], 'Não foi possível carregar o histórico de saldo.');
-  const recent = useAsync(() => fetchTransactions({ size: 5 }), [version], 'Não foi possível carregar as últimas transações.');
+  // Em janeiro, o saldo do mês anterior está no histórico do ano anterior.
+  const previousHistory = useAsync(
+    () => (previousYear === year ? Promise.resolve(null) : fetchBalanceHistory(previousYear, timeZone)),
+    [previousYear, year, timeZone, version],
+  );
+  const recent = useAsync(
+    () => fetchTransactions({ ...monthRange(month), size: 5 }),
+    [month, version],
+    'Não foi possível carregar as últimas transações.',
+  );
 
-  const totalBalance = accounts.reduce((sum, account) => sum + account.balanceCents, 0);
-  const previousMonth = previousMonthOf(month);
-  const previousBalance = history.data?.points.find(point => point.month === previousMonth)?.balanceCents;
+  const balanceAt = (target: string) =>
+    [...(history.data?.points ?? []), ...(previousHistory.data?.points ?? [])].find(point => point.month === target)?.balanceCents;
+  // No mês corrente, o saldo de agora vem das contas; nos anteriores, o do fim do mês.
+  const totalBalance = isCurrent ? accounts.reduce((sum, account) => sum + account.balanceCents, 0) : balanceAt(month);
+  const previousBalance = balanceAt(previousMonth);
+  const monthName = formatMonthLabel(month).split(' ')[0].toLowerCase();
   const versus = (change: string | null) => (change ? `${change} vs mês anterior` : null);
   const tone = (good: boolean) => (good ? 'good' : 'bad');
   const colorById = new Map(categories.map(category => [category.id, category.color]));
@@ -45,7 +68,19 @@ export default function OverviewPage({ month, timeZone, onNewTransaction, onSeeA
   return (
     <>
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex-[1_1_220px] text-[22px] font-semibold">{formatMonthLabel(month)}</h1>
+        <div className="flex min-w-0 flex-[1_1_220px] flex-wrap items-center gap-1">
+          <h1 className="sr-only">Visão geral de {formatMonthLabel(month)}</h1>
+          <MonthNavigator labelClassName="text-[22px] font-semibold" max={currentMonth} month={month} onChange={setMonth} />
+          {!isCurrent && (
+            <button
+              className="ml-1 h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
+              onClick={() => setMonth(currentMonth)}
+              type="button"
+            >
+              Voltar ao mês atual
+            </button>
+          )}
+        </div>
         <button
           className="flex h-11 items-center gap-1.5 rounded-lg bg-finno-green px-4 font-bold text-finno-green-ink hover:brightness-110"
           onClick={onNewTransaction}
@@ -62,10 +97,10 @@ export default function OverviewPage({ month, timeZone, onNewTransaction, onSeeA
       {current && previous && (
         <section aria-label="Indicadores do mês" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-2.5">
           <KpiCard
-            label="Saldo total"
-            note={previousBalance === undefined ? null : versus(formatChange(totalBalance, previousBalance))}
-            noteTone={tone(previousBalance === undefined || totalBalance >= previousBalance)}
-            value={formatBRL(totalBalance)}
+            label={isCurrent ? 'Saldo total' : 'Saldo no fim do mês'}
+            note={totalBalance === undefined || previousBalance === undefined ? null : versus(formatChange(totalBalance, previousBalance))}
+            noteTone={tone(totalBalance === undefined || previousBalance === undefined || totalBalance >= previousBalance)}
+            value={totalBalance === undefined ? '—' : formatBRL(totalBalance)}
           />
           <KpiCard
             label="Receitas"
@@ -100,7 +135,7 @@ export default function OverviewPage({ month, timeZone, onNewTransaction, onSeeA
         {history.error ? (
           <div className="flex-[2_1_520px]"><ErrorNote message={history.error} onRetry={history.reload} /></div>
         ) : (
-          history.data && <BalanceChart points={history.data.points} />
+          history.data && <BalanceChart currentMonth={currentMonth} points={history.data.points} selectedMonth={month} />
         )}
         {summary.data && current && (
           <CategoryBreakdown
@@ -118,11 +153,13 @@ export default function OverviewPage({ month, timeZone, onNewTransaction, onSeeA
       </div>
 
       <div className="flex flex-wrap gap-3.5">
-        {summary.data && <AccountsPanel accounts={summary.data.accounts} onManage={onManageAccounts} />}
+        {summary.data && (
+          <AccountsPanel accounts={summary.data.accounts} monthName={isCurrent ? undefined : monthName} onManage={onManageAccounts} />
+        )}
         <section className="panel min-w-0 flex-[2_1_520px]">
           <div className="mb-3 flex justify-between gap-2">
-            <h2 className="text-sm font-semibold">Últimas transações</h2>
-            <button className="font-medium text-finno-green hover:underline" onClick={onSeeAllTransactions} type="button">
+            <h2 className="text-sm font-semibold">{isCurrent ? 'Últimas transações' : `Últimas transações de ${monthName}`}</h2>
+            <button className="font-medium text-finno-green hover:underline" onClick={() => onSeeAllTransactions(month)} type="button">
               Ver todas
             </button>
           </div>
@@ -132,7 +169,7 @@ export default function OverviewPage({ month, timeZone, onNewTransaction, onSeeA
             <TransactionsTable
               caption="Últimas cinco transações"
               categories={categories}
-              emptyMessage="Nenhuma transação registrada."
+              emptyMessage={`Nenhuma transação em ${monthName}.`}
               transactions={recent.data.items}
             />
           )}

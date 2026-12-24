@@ -272,7 +272,7 @@ async function signIn() {
   await renderLogin();
   fillCredentials();
   submitLogin();
-  await screen.findByRole('heading', { name: 'Dezembro de 2026' });
+  await screen.findByRole('heading', { name: 'Visão geral de Dezembro de 2026' });
 }
 
 function navigate(name) {
@@ -368,8 +368,60 @@ describe('workspace', () => {
     expect(history.get('timeZone')).toBe(TIME_ZONE);
 
     const recent = await screen.findByRole('table', { name: /últimas cinco transações/i });
-    expect(within(recent).getAllByRole('row').slice(1)).toHaveLength(4);
-    expect(requests('GET', '/api/v1/transactions')[0].params.get('size')).toBe('5');
+    // Só as de dezembro: a feira de novembro fica de fora.
+    expect(within(recent).getAllByRole('row').slice(1)).toHaveLength(3);
+    const recentQuery = requests('GET', '/api/v1/transactions')[0].params;
+    expect(recentQuery.get('size')).toBe('5');
+    expect(recentQuery.get('from')).toBe('2026-12-01');
+    expect(recentQuery.get('to')).toBe('2026-12-31');
+  });
+
+  test('changes the month of every block in the overview', async () => {
+    await signIn();
+    const next = screen.getByRole('button', { name: 'Próximo mês' });
+    expect(next).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }));
+    expect(await screen.findByRole('heading', { name: 'Visão geral de Novembro de 2026' })).toBeInTheDocument();
+    await waitFor(() => expect(requests('GET', '/api/v1/summary/monthly').at(-1).params.get('month')).toBe('2026-11'));
+
+    const indicators = await screen.findByRole('region', { name: /indicadores do mês/i });
+    // Saldo no fim de novembro: o atual menos o resultado de dezembro (8.000 − 488,90).
+    expect(await within(indicators).findByText('Saldo no fim do mês')).toBeInTheDocument();
+    expect(within(indicators).getByText(/R\$\s4\.900,00/)).toBeInTheDocument();
+    // Despesa de novembro (a feira) e resultado negativo de mesmo valor.
+    expect(await within(indicators).findAllByText(/R\$\s100,00/)).toHaveLength(2);
+
+    expect(await screen.findByRole('heading', { name: 'Últimas transações de novembro' })).toBeInTheDocument();
+    const recent = screen.getByRole('table', { name: /últimas cinco transações/i });
+    await waitFor(() => expect(within(recent).getAllByRole('row').slice(1)).toHaveLength(1));
+    expect(within(recent).getByText('Feira')).toBeInTheDocument();
+    expect(screen.getByText('Saldos de hoje; variação em novembro.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver todas' }));
+    const period = await screen.findByRole('group', { name: 'Período' });
+    expect(within(period).getByText('Novembro de 2026')).toBeInTheDocument();
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+
+    navigate('Visão geral');
+    expect(await screen.findByRole('heading', { name: 'Visão geral de Dezembro de 2026' })).toBeInTheDocument();
+  });
+
+  test('shows the balance of a month in the chart with the keyboard', async () => {
+    await signIn();
+    const chart = await screen.findByRole('group', { name: /saldo por mês/i });
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    expect(within(chart).getByRole('status')).toHaveTextContent('Dezembro de 2026 · saldo até agora');
+    expect(within(chart).getByRole('status')).toHaveTextContent(/R\$\s12\.411,10/);
+
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    expect(within(chart).getByRole('status')).toHaveTextContent('Novembro de 2026 · saldo no fim do mês');
+    expect(within(chart).getByRole('status')).toHaveTextContent(/R\$\s4\.900,00/);
+
+    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    expect(within(chart).getByRole('status')).toHaveTextContent(/\+\s?R\$\s7\.511,10 no mês/);
+    fireEvent.blur(chart);
+    expect(within(chart).queryByRole('status')).not.toBeInTheDocument();
   });
 
   test('shows an error with retry when the first load fails', async () => {
@@ -388,7 +440,7 @@ describe('workspace', () => {
 
     expect(await screen.findByText('Serviço indisponível.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /tentar de novo/i }));
-    expect(await screen.findByRole('heading', { name: 'Dezembro de 2026' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Visão geral de Dezembro de 2026' })).toBeInTheDocument();
   });
 
   test('signs out through the API', async () => {
