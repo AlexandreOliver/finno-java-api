@@ -125,6 +125,8 @@ function createFakeApi() {
         const param = name => searchParams.get(name);
         const q = param('q')?.toLowerCase();
         const filtered = state.transactions
+          .filter(tx => !param('from') || tx.paidAt.slice(0, 10) >= param('from'))
+          .filter(tx => !param('to') || tx.paidAt.slice(0, 10) <= param('to'))
           .filter(tx => !param('type') || tx.type === param('type'))
           .filter(tx => !param('accountId') || tx.accountId === param('accountId'))
           .filter(tx => !param('categoryId') || tx.categoryId === param('categoryId'))
@@ -410,9 +412,39 @@ describe('workspace', () => {
 });
 
 describe('transactions', () => {
+  test('opens on the current month and moves between months', async () => {
+    await openTransactions();
+    const period = screen.getByRole('group', { name: 'Período' });
+    expect(within(period).getByText('Dezembro de 2026')).toBeInTheDocument();
+    expect(tableRows()).toHaveLength(3);
+    expect(lastTransactionQuery().get('from')).toBe('2026-12-01');
+    expect(lastTransactionQuery().get('to')).toBe('2026-12-31');
+    expect(within(period).getByRole('button', { name: 'Próximo mês' })).toBeDisabled();
+
+    fireEvent.click(within(period).getByRole('button', { name: 'Mês anterior' }));
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    expect(within(tableRows()[0]).getByText('Feira')).toBeInTheDocument();
+    expect(within(period).getByText('Novembro de 2026')).toBeInTheDocument();
+    expect(lastTransactionQuery().get('from')).toBe('2026-11-01');
+    expect(lastTransactionQuery().get('to')).toBe('2026-11-30');
+
+    fireEvent.click(within(period).getByRole('button', { name: 'Mês anterior' }));
+    expect(await screen.findByText('Nenhuma transação em outubro de 2026.')).toBeInTheDocument();
+
+    fireEvent.click(within(period).getByRole('button', { name: 'Todo o período' }));
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+    expect(lastTransactionQuery().has('from')).toBe(false);
+    expect(lastTransactionQuery().has('to')).toBe(false);
+
+    fireEvent.click(within(period).getByRole('button', { name: 'Filtrar por mês' }));
+    await waitFor(() => expect(tableRows()).toHaveLength(3));
+    expect(within(period).getByText('Dezembro de 2026')).toBeInTheDocument();
+  });
+
   test('sends the filters to the API', async () => {
     await openTransactions();
-    expect(tableRows()).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Todo o período' }));
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
     expect(screen.getByText(/4 transações/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^receitas$/i }));
@@ -438,7 +470,7 @@ describe('transactions', () => {
     for (let day = 1; day <= 21; day += 1) {
       api.state.transactions.push({
         id: `tx-coffee-${day}`, description: `Café ${day}`, type: 'SAIDA', amountCents: 500,
-        paidAt: `2026-10-${String(day).padStart(2, '0')}T08:00`, timeZone: TIME_ZONE, accountId: 'acc-cash', categoryId: 'cat-food',
+        paidAt: `2026-12-${String(day).padStart(2, '0')}T08:00`, timeZone: TIME_ZONE, accountId: 'acc-cash', categoryId: 'cat-food',
       });
     }
     await openTransactions();
@@ -447,7 +479,8 @@ describe('transactions', () => {
     expect(tableRows()).toHaveLength(20);
 
     fireEvent.click(within(pages).getByRole('button', { name: 'Próxima' }));
-    await waitFor(() => expect(tableRows()).toHaveLength(5));
+    // 21 cafés e as 3 transações de dezembro.
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
     expect(within(pages).getByText('Página 2 de 2')).toBeInTheDocument();
     expect(lastTransactionQuery().get('page')).toBe('1');
     expect(lastTransactionQuery().get('size')).toBe('20');
@@ -526,7 +559,7 @@ describe('transactions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Excluir Uber' }));
     fireEvent.click(screen.getByRole('button', { name: /confirmar exclusão/i }));
     expect(await screen.findByText('"Uber" foi excluída.')).toBeInTheDocument();
-    await waitFor(() => expect(tableRows()).toHaveLength(3));
+    await waitFor(() => expect(tableRows()).toHaveLength(2));
     expect(requests('DELETE', '/api/v1/transactions/tx-uber')).toHaveLength(1);
   });
 });

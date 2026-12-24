@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { withColors } from './model';
-import { previousMonthOf, savingsRate, signedAmount } from './summary';
+import { monthRange, nextMonthOf, previousMonthOf, savingsRate, signedAmount } from './summary';
 
 describe('summary helpers', () => {
   test('signedAmount usa o tipo para o sinal', () => {
@@ -16,6 +16,17 @@ describe('summary helpers', () => {
   test('previousMonthOf atravessa a virada do ano', () => {
     expect(previousMonthOf('2026-12')).toBe('2026-11');
     expect(previousMonthOf('2026-01')).toBe('2025-12');
+  });
+
+  test('nextMonthOf atravessa a virada do ano', () => {
+    expect(nextMonthOf('2026-11')).toBe('2026-12');
+    expect(nextMonthOf('2026-12')).toBe('2027-01');
+  });
+
+  test('monthRange vai do primeiro ao último dia do mês', () => {
+    expect(monthRange('2026-12')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(monthRange('2026-02')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+    expect(monthRange('2028-02')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
   });
 
   test('withColors dá cores estáveis por tipo', () => {

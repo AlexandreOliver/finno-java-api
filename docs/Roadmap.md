@@ -25,6 +25,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Publicar a API no Cloud Run (`finno-java-api`, São Paulo), ligada ao banco da Neon, com deploy automático pelo gatilho do Cloud Build.
 - [x] Publicar o frontend na Vercel, com o rewrite apontando para a API ([ambientes e deploy](deploy.md)).
 - [x] Tela de categorias no frontend: lista as padrão e as do usuário, cria e exclui as do usuário ([ADR 0008](decisions/0008-categorias-do-sistema-e-do-usuario.md)).
+- [x] Filtro por mês na tela de transações, que abre no mês atual ([ADR 0016](decisions/0016-frontend-ligado-a-api.md)).
 
 ## Em andamento
 

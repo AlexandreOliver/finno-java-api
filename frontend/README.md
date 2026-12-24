@@ -38,8 +38,9 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   resultado e taxa de poupança) com variação contra o mês anterior, saldo
   acumulado no ano, despesas por categoria, variação de cada conta no mês e as
   cinco últimas transações. Os números vêm de `/api/v1/summary/*`.
-- **Transações:** busca na descrição e filtros por tipo, conta e categoria,
-  aplicados pela API, com páginas de 20 itens e totais do filtro inteiro.
+- **Transações:** abre no mês atual, com setas para os meses anteriores e a
+  opção "Todo o período"; busca na descrição e filtros por tipo, conta e
+  categoria, aplicados pela API, com páginas de 20 itens e totais do filtro inteiro.
   Cadastro e edição com data e hora (valor positivo, momento não futuro; a
   edição mantém o fuso original) e exclusão com confirmação.
 - **Contas:** total e subtotais em espécie e em bancos; para cada conta, saldo,

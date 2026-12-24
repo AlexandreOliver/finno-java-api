@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
-import { formatBRL } from '../../../shared/lib/format';
+import { nowLocalDateTime } from '../../../shared/lib/dateTime';
+import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import type { SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
+import { monthRange, nextMonthOf, previousMonthOf } from '../../finance/summary';
 import { fetchTransactions } from '../api/transactionsApi';
 import TransactionForm from '../components/TransactionForm';
 import TransactionsTable from '../components/TransactionsTable';
@@ -39,7 +42,7 @@ function useDebounced(value: string, delay: number): string {
 
 /**
  * Filtros, paginação e totais são feitos pela API (ADR 0012): a tela só mostra a página
- * pedida e os totais do filtro inteiro.
+ * pedida e os totais do filtro inteiro. Abre no mês atual; o mês vira `from` e `to`.
  */
 export default function TransactionsPage({ now, onManageCategories, timeZone }: TransactionsPageProps) {
   const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction } = useFinanceData();
@@ -47,6 +50,9 @@ export default function TransactionsPage({ now, onManageCategories, timeZone }: 
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [accountId, setAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const currentMonth = (now ?? nowLocalDateTime()).slice(0, 7);
+  /** Mês filtrado, como "2026-12"; `null` mostra todo o período. */
+  const [month, setMonth] = useState<string | null>(currentMonth);
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [notice, setNotice] = useState('');
@@ -56,6 +62,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone }: 
 
   const result = useAsync(
     () => fetchTransactions({
+      ...(month ? monthRange(month) : {}),
       type: typeFilter === 'all' ? undefined : typeFilter,
       accountId: accountId || undefined,
       categoryId: categoryId || undefined,
@@ -63,7 +70,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone }: 
       page,
       size: PAGE_SIZE,
     }),
-    [typeFilter, accountId, categoryId, search, page, version],
+    [month, typeFilter, accountId, categoryId, search, page, version],
     'Não foi possível carregar as transações.',
   );
   const data = result.data;
@@ -141,6 +148,48 @@ export default function TransactionsPage({ now, onManageCategories, timeZone }: 
       <div className="flex flex-wrap items-start gap-3.5">
         <section aria-label="Lista de transações" className="panel min-w-0 flex-[999_1_560px] p-3">
           <div className="flex flex-wrap gap-2 pb-3">
+            <div aria-label="Período" className="flex items-center rounded-lg border border-finno-line bg-finno-field p-0.5" role="group">
+              {month ? (
+                <>
+                  <button
+                    aria-label="Mês anterior"
+                    className="grid size-9 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink"
+                    onClick={() => changeFilter(() => setMonth(previousMonthOf(month)))}
+                    type="button"
+                  >
+                    <ChevronLeft aria-hidden="true" size={16} />
+                  </button>
+                  <span aria-live="polite" className="min-w-[9.5rem] whitespace-nowrap px-1 text-center text-[13px] font-semibold">{formatMonthLabel(month)}</span>
+                  <button
+                    aria-label="Próximo mês"
+                    className="grid size-9 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink disabled:opacity-30 disabled:hover:bg-transparent"
+                    disabled={month >= currentMonth}
+                    onClick={() => changeFilter(() => setMonth(nextMonthOf(month)))}
+                    type="button"
+                  >
+                    <ChevronRight aria-hidden="true" size={16} />
+                  </button>
+                  <button
+                    className="h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
+                    onClick={() => changeFilter(() => setMonth(null))}
+                    type="button"
+                  >
+                    Todo o período
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="whitespace-nowrap px-2.5 text-[13px] font-semibold">Todo o período</span>
+                  <button
+                    className="h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
+                    onClick={() => changeFilter(() => setMonth(currentMonth))}
+                    type="button"
+                  >
+                    Filtrar por mês
+                  </button>
+                </>
+              )}
+            </div>
             <label className="min-w-0 flex-[1_1_220px]">
               <span className="sr-only">Buscar</span>
               <input
@@ -212,7 +261,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone }: 
                 caption="Transações filtradas"
                 categories={categories}
                 editingId={editing?.id}
-                emptyMessage={hasFilters ? 'Nenhuma transação com esses filtros.' : 'Nenhuma transação registrada.'}
+                emptyMessage={hasFilters ? 'Nenhuma transação com esses filtros.' : month ? `Nenhuma transação em ${formatMonthLabel(month).toLowerCase()}.` : 'Nenhuma transação registrada.'}
                 onDelete={transaction => void handleDelete(transaction)}
                 onEdit={transaction => {
                   setEditing(transaction);

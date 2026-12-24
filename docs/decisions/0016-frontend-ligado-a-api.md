@@ -31,6 +31,7 @@ Faltava decidir como as telas buscam os dados, como se mantêm atualizadas depoi
   O hook `useAsync` (`src/shared/lib/useAsync.ts`) faz essas buscas e descarta respostas que chegam depois de uma busca mais nova.
 - **Depois de gravar, recarrega.** Toda ação do contexto (criar, editar ou excluir transação, conta ou transferência) chama a API, recarrega as contas e incrementa um contador `version`. Criar ou excluir uma categoria recarrega a lista de categorias no lugar das contas, porque é ela que o seletor do formulário, os filtros e as cores usam. As buscas das telas dependem desse contador, então refazem a consulta. Não há atualização otimista: o que aparece é sempre o que a API devolveu.
 - **Filtros e paginação ficam na API.** A busca por texto espera 300 ms sem digitação antes de consultar. A página tem 20 itens.
+- **A tela de transações abre no mês atual.** O mês vira `from` (primeiro dia) e `to` (último dia), comparados com a data local de cada transação, a mesma regra do resumo mensal da visão geral; assim os totais das duas telas batem. As setas andam de mês em mês, sem passar do mês atual, porque não há transações futuras. "Todo o período" tira as datas da consulta. "Limpar filtros" não mexe no mês.
 
 ### O que a API não entrega
 
