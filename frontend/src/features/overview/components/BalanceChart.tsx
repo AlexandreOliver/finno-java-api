@@ -46,7 +46,6 @@ export default function BalanceChart({ points, selectedMonth, currentMonth }: Ba
   const coords = positions.map(({ left, top }) => `${((left / 100) * WIDTH).toFixed(1)} ${((top / 100) * HEIGHT).toFixed(1)}`);
   const line = `M${coords.join(' L')}`;
   const growth = last.balanceCents - first.balanceCents;
-  const labeled = points.filter((_, index) => index % 2 === 0 || index === points.length - 1);
   const selectedIndex = points.findIndex(point => point.month === selectedMonth);
 
   const active = activeIndex === null ? null : points[activeIndex];
@@ -163,12 +162,23 @@ export default function BalanceChart({ points, selectedMonth, currentMonth }: Ba
           )}
         </div>
         <span />
-        <div aria-hidden="true" className="num flex justify-between text-[11px] text-finno-muted">
-          {labeled.map(point => (
-            <span className={point.month === active?.month || point.month === selectedMonth ? 'text-finno-ink' : undefined} key={point.month}>
-              {formatShortMonth(point.month)}
-            </span>
-          ))}
+        {/* Cada rótulo fica na mesma posição horizontal do seu ponto. Em telas estreitas,
+            os meses pares somem (menos o escolhido e o apontado) para não se encostarem. */}
+        <div aria-hidden="true" className="num relative h-4 text-[11px] text-finno-muted">
+          {points.map((point, index) => {
+            const highlighted = point.month === active?.month || point.month === selectedMonth;
+            return (
+              <span
+                className={`absolute top-0 -translate-x-1/2 whitespace-nowrap ${highlighted ? 'text-finno-ink' : ''} ${
+                  index % 2 === 1 && !highlighted ? 'max-sm:hidden' : ''
+                }`}
+                key={point.month}
+                style={{ left: `${positions[index].left}%` }}
+              >
+                {formatShortMonth(point.month)}
+              </span>
+            );
+          })}
         </div>
       </div>
     </div>
