@@ -86,6 +86,13 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   uma vez no cartão pode ser parcelada. Na visão geral do mês corrente, o bloco
   **A lançar** mostra as pendentes do mês e as atrasadas
   ([ADR 0026](../docs/decisions/0026-receitas-e-despesas-planejadas.md)).
+  Abaixo dos planejados fica o bloco **Metas**: tetos de gasto e mínimos de
+  receita, por categoria ou no total, mensais ou anuais, criados e editados no
+  painel lateral. Na visão geral, o bloco **Metas** mostra o progresso no mês
+  escolhido (as anuais no ano dele): o lançado em cor cheia, o planejado em cor
+  clara, um traço no valor da meta e a situação (dentro da meta, em risco,
+  estourada; atingida, no caminho, abaixo)
+  ([ADR 0027](../docs/decisions/0027-metas-de-gasto-e-receita.md)).
 - **Categorias:** as padrão e as criadas pelo usuário, separadas em despesas e
   receitas. Cadastro com tipo, nome e descrição, e exclusão com confirmação, que
   a API só aceita para categorias do usuário sem transações. O formulário de
@@ -120,6 +127,7 @@ npm run build
 - `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências, usada na tela de Transações e, sem a coluna de ações, na visão geral.
 - `src/features/accounts/`: cliente de `/api/v1/accounts` (inclusive as faturas do cartão), tela de contas, faturas do cartão, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
 - `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
+- `src/features/goals/`: cliente de `/api/v1/goals`, formulário de meta, lista de metas do Planejamento e progresso na visão geral.
 - `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.

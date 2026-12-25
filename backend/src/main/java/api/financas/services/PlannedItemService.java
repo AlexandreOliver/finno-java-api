@@ -92,9 +92,8 @@ public class PlannedItemService {
   }
 
   /**
-   * Ocorrências dos planejados entre os meses, inclusive, em ordem de data. Datas anteriores ao
-   * cadastro do planejado não aparecem: ele trata do que vem pela frente, e o que já passou foi
-   * lançado (ou não) antes dele existir.
+   * Ocorrências dos planejados entre os meses, inclusive, em ordem de data. Num planejado que conta
+   * a partir do cadastro ({@code includePast} falso), as datas anteriores ao cadastro não aparecem.
    */
   @Transactional(readOnly = true)
   public List<PlannedOccurrenceResponse> occurrences(UserEntity owner, YearMonth from, YearMonth to, String timeZone) {
@@ -127,6 +126,45 @@ public class PlannedItemService {
     }
     result.sort(Comparator.comparing(PlannedOccurrenceResponse::dueOn)
         .thenComparing(PlannedOccurrenceResponse::description, String.CASE_INSENSITIVE_ORDER));
+    return result;
+  }
+
+  /** Valor de um planejado pendente que cai numa data: a ocorrência inteira ou uma das parcelas. */
+  public record PendingAmount(TransactionType type, UUID categoryId, LocalDate date, int amountCents) { }
+
+  /**
+   * Valores dos planejados pendentes entre as datas, inclusive, para as metas (ADR 0027). Uma compra
+   * planejada parcelada conta cada parcela no mês dela, como a compra lançada (ADR 0025), por isso
+   * uma ocorrência de meses antes ainda pode ter parcelas no período.
+   */
+  @Transactional(readOnly = true)
+  public List<PendingAmount> pendingAmounts(UserEntity owner, LocalDate from, LocalDate to, String timeZone) {
+    ZoneId zone = OccurrenceTime.zone(timeZone);
+    Map<UUID, List<LocalDate>> recorded = new HashMap<>();
+    for (PlannedOccurrenceEntity occurrence
+        : occurrenceRepository.findOwnedBetween(owner.getId(), from.minusMonths(Installments.MAX), to)) {
+      recorded.computeIfAbsent(occurrence.getPlannedItem().getId(), key -> new ArrayList<>()).add(occurrence.getDueOn());
+    }
+    List<PendingAmount> result = new ArrayList<>();
+    for (PlannedItemEntity item : plannedItemRepository.findAllOwned(owner.getId())) {
+      int count = item.getInstallments();
+      LocalDate visibleFrom = firstVisibleDay(item, zone);
+      LocalDate earliest = from.minusMonths(count - 1L);
+      List<LocalDate> done = recorded.getOrDefault(item.getId(), List.of());
+      for (LocalDate dueOn : PlannedSchedule.between(item, earliest.isBefore(visibleFrom) ? visibleFrom : earliest, to)) {
+        if (done.contains(dueOn)) {
+          continue;
+        }
+        int part = item.getAmount() / count;
+        int remainder = item.getAmount() % count;
+        for (int k = 0; k < count; k++) {
+          LocalDate date = dueOn.plusMonths(k);
+          if (!date.isBefore(from) && !date.isAfter(to)) {
+            result.add(new PendingAmount(item.getKind(), item.getCategory().getId(), date, part + (k == 0 ? remainder : 0)));
+          }
+        }
+      }
+    }
     return result;
   }
 

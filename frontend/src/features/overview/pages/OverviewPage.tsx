@@ -13,6 +13,7 @@ import AccountsPanel from '../components/AccountsPanel';
 import BalanceChart from '../components/BalanceChart';
 import CategoryBreakdown from '../components/CategoryBreakdown';
 import KpiCard from '../components/KpiCard';
+import GoalsOverview from '../../goals/components/GoalsOverview';
 import PendingPlanned from '../../planning/components/PendingPlanned';
 
 type OverviewPageProps = {
@@ -143,6 +144,8 @@ export default function OverviewPage({
       )}
 
       {isCurrent && <PendingPlanned month={currentMonth} now={now} onOpenPlanning={onOpenPlanning} timeZone={timeZone} />}
+
+      <GoalsOverview month={month} onManage={onOpenPlanning} timeZone={timeZone} />
 
       <div className="flex flex-wrap gap-3.5">
         {history.error ? (

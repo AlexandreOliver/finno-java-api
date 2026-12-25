@@ -30,6 +30,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0024: Remoção das tabelas `legacy_transactions` e `legacy_transfers`](0024-remocao-das-tabelas-legacy.md)
 - [ADR 0025: Cartão de crédito e compras parceladas](0025-cartao-de-credito-e-compras-parceladas.md)
 - [ADR 0026: Receitas e despesas planejadas](0026-receitas-e-despesas-planejadas.md)
+- [ADR 0027: Metas de gasto e de receita](0027-metas-de-gasto-e-receita.md)
 
 ## Modelo para novas decisões
 

@@ -6,7 +6,7 @@ Próximas fases depois dos planejados ([ADR 0026](../0026-receitas-e-despesas-pl
 
 ## Fase 2: metas
 
-Metas de gasto e de receita, por categoria ou totais, mensais ou anuais, acompanhadas na visão geral.
+Implementada: veja a [ADR 0027](../0027-metas-de-gasto-e-receita.md).
 
 ## Fase 3: critérios, projeção e simulação
 

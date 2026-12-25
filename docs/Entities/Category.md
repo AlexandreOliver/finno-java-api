@@ -17,7 +17,7 @@ Classifica movimentações financeiras. Toda [Transaction](./Transaction.md) tem
 - Nome e descrição são normalizados: sem espaços nas pontas e sem espaços repetidos. Só o nome precisa ser único.
 - O nome não pode repetir, sem diferenciar maiúsculas, o de uma categoria do sistema nem o de outra do mesmo usuário (`409`). Usuários diferentes podem repetir nomes entre si.
 - Uma movimentação só aceita categoria do sistema ou do próprio usuário, e do mesmo tipo (`appliesTo`) que ela.
-- Só categorias do usuário, sem movimentações e sem planejados ([ADR 0026](../decisions/0026-receitas-e-despesas-planejadas.md)) podem ser excluídas. Não há edição.
+- Só categorias do usuário, sem movimentações e sem planejados ([ADR 0026](../decisions/0026-receitas-e-despesas-planejadas.md)) e sem metas ([ADR 0027](../decisions/0027-metas-de-gasto-e-receita.md)) podem ser excluídas. Não há edição.
 - Categorias do sistema são criadas pela migração `V8`: Salário e Renda extra (receitas); Moradia, Alimentação, Transporte, Contas, Saúde, Lazer e Outros (despesas).
 
 ## API

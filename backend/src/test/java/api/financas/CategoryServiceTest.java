@@ -5,6 +5,7 @@ import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.CategoryRepository;
+import api.financas.persistence.GoalRepository;
 import api.financas.persistence.PlannedItemRepository;
 import api.financas.persistence.MovementRepository;
 import api.financas.services.CategoryService;
@@ -41,6 +42,9 @@ class CategoryServiceTest {
 
   @Mock
   private PlannedItemRepository plannedItemRepository;
+
+  @Mock
+  private GoalRepository goalRepository;
 
   @InjectMocks
   private CategoryService categoryService;

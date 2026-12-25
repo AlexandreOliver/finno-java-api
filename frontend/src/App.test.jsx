@@ -266,7 +266,10 @@ function createFakeApi() {
       });
     }
 
-    // Planejados (ADR 0026): testados à parte; aqui, nenhum.
+    // Planejados e metas (ADR 0026 e 0027): testados à parte; aqui, nenhum.
+    if (method === 'GET' && (pathname === '/api/v1/goals' || pathname === '/api/v1/goals/progress')) {
+      return json([]);
+    }
     if (method === 'GET' && (pathname === '/api/v1/planned-items' || pathname === '/api/v1/planned-items/occurrences')) {
       return json([]);
     }

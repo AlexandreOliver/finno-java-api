@@ -5,6 +5,7 @@ import api.financas.dtos.response.CategoryResponse;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.persistence.CategoryRepository;
+import api.financas.persistence.GoalRepository;
 import api.financas.persistence.MovementRepository;
 import api.financas.persistence.PlannedItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class CategoryService {
   private final CategoryRepository categoryRepository;
   private final MovementRepository movementRepository;
   private final PlannedItemRepository plannedItemRepository;
+  private final GoalRepository goalRepository;
 
   @Transactional(readOnly = true)
   public List<CategoryResponse> findAll(UserEntity owner) {
@@ -74,6 +76,9 @@ public class CategoryService {
     }
     if (plannedItemRepository.existsByCategory_Id(categoryId)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "A categoria está em uso por receitas ou despesas planejadas.");
+    }
+    if (goalRepository.existsByCategory_Id(categoryId)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "A categoria tem uma meta. Exclua a meta antes.");
     }
     categoryRepository.delete(category);
   }

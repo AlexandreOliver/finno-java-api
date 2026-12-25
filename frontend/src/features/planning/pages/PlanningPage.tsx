@@ -7,6 +7,7 @@ import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { createPlannedItem, deletePlannedItem, fetchOccurrences, fetchPlannedItems, updatePlannedItem } from '../api/plannedApi';
+import GoalsPanel from '../../goals/components/GoalsPanel';
 import OccurrenceList from '../components/OccurrenceList';
 import PlannedItemForm from '../components/PlannedItemForm';
 import { useOccurrenceActions } from '../components/useOccurrenceActions';
@@ -159,7 +160,8 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
           })}
         </section>
 
-        <section aria-labelledby="planning-items-title" className="panel flex min-w-0 flex-[1_1_300px] flex-col gap-3 lg:max-w-[400px]">
+        <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-3.5 lg:max-w-[400px]">
+        <section aria-labelledby="planning-items-title" className="panel flex min-w-0 flex-col gap-3">
           <h2 className="text-sm font-semibold" id="planning-items-title">Planejados</h2>
           {items.error && <ErrorNote message={items.error} onRetry={items.reload} />}
           {!items.data && items.loading && <LoadingNote>Carregando os planejados...</LoadingNote>}
@@ -180,7 +182,7 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
                   {groupItems.map(item => (
                     <li className="flex items-center gap-2 py-2" key={item.id}>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{item.description}</span>
+                        <span className="block font-medium">{item.description}</span>
                         <span className="block text-xs text-finno-muted">
                           {describeFrequency(item)}{item.installments > 1 ? ` · ${item.installments}x` : ''} · {item.accountLabel}
                         </span>
@@ -235,6 +237,8 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
             );
           })}
         </section>
+          <GoalsPanel />
+        </div>
       </div>
 
       {panel && (
