@@ -66,7 +66,6 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
   );
 
   const selected = accounts.find(account => account.id === selectedId) ?? accounts[0] ?? null;
-  const total = accounts.reduce((sum, account) => sum + account.balanceCents, 0);
   const accountHistory = selected && history.data?.year === year
     ? history.data.accounts.find(entry => entry.accountId === selected.id)
     : undefined;
@@ -148,10 +147,6 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
     <>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="text-[22px] font-semibold">Contas</h1>
-        <p className="num text-[13px] text-finno-muted">
-          {accounts.length} {accounts.length === 1 ? 'conta' : 'contas'} · saldo total{' '}
-          <span className="text-finno-ink">{formatBRL(total)}</span>
-        </p>
         <div className="ml-auto flex gap-2">
           {accounts.length >= 2 && (
             <button className={outlineButton} onClick={() => openPanel({ kind: 'transfer' })} type="button">
@@ -210,7 +205,6 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
             <section aria-labelledby="account-focus-title" className="panel flex min-w-0 flex-[999_1_520px] flex-col gap-3">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
                 <h2 className="text-lg font-semibold" id="account-focus-title">{selected.label}</h2>
-                <span className="text-xs text-finno-muted">{describe(selected)}</span>
                 <div className="ml-auto flex items-center gap-1.5">
                   <YearSelector
                     max={currentYear}

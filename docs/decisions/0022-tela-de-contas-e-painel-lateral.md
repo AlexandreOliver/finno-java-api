@@ -12,7 +12,7 @@ O desenho escolhido, a proposta B revisada, foi discutido em várias rodadas. As
 
 ### Tela de Contas
 
-- **Cabeçalho:** título, número de contas e saldo total, com os botões "Transferir" (a partir de duas contas) e "Nova conta".
+- **Cabeçalho:** título, com os botões "Transferir" (a partir de duas contas) e "Nova conta". O número de contas e o saldo total ficavam ao lado do título, mas saíram porque repetiam a lista e o total da faixa de saldos. Pelo mesmo motivo, a conta em foco mostra só o nome, sem o tipo e a instituição, que já aparecem na lista.
 - **Faixa de saldos:** ocupa a largura toda, com os valores em bancos e em espécie, o total e uma barra com a proporção de cada um. Ela substitui os três cartões de resumo.
 - **Contas e conta em foco:** as contas ficam à esquerda, com nome, tipo, instituição e saldo. A escolhida aparece à direita com:
   - **Seletor de ano:** vai do ano de abertura da conta até o atual. A tela pede `GET /summary/account-balance-history` uma vez por ano escolhido e troca de conta sem nova chamada.
