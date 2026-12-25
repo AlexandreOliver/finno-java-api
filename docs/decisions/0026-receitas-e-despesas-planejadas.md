@@ -49,7 +49,7 @@ Uma despesa de uma vez num cartão pode ter parcelas, com as regras da [ADR 0025
 
 ### Telas
 
-- **Planejamento:** as ocorrências dos próximos doze meses, numa janela da altura de três meses que rola para os demais, com cada mês recolhido no resumo de entradas, saídas e saldo até ser aberto, com o total previsto de cada mês, e as atrasadas dos doze meses anteriores; ao lado, a lista dos planejados, criados e editados no painel lateral ([ADR 0022](0022-tela-de-contas-e-painel-lateral.md)).
+- **Planejamento** (arranjo substituído pela [ADR 0034](0034-grafico-e-lista-mensal-no-planejamento.md))**:** as ocorrências dos próximos doze meses, numa janela da altura de três meses que rola para os demais, com cada mês recolhido no resumo de entradas, saídas e saldo até ser aberto, com o total previsto de cada mês, e as atrasadas dos doze meses anteriores; ao lado, a lista dos planejados, criados e editados no painel lateral ([ADR 0022](0022-tela-de-contas-e-painel-lateral.md)).
 - **Visão geral:** no mês corrente, o bloco **A lançar**, com as pendentes do mês e as atrasadas dos doze meses anteriores, que some quando não há nada pendente.
 
 ## Alternativas descartadas

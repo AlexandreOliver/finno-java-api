@@ -86,3 +86,17 @@ export function describeFrequency(item: Pick<PlannedItem, 'frequency' | 'startsO
       return `Todo ano em ${dayMonth(item.startsOn)}${until}`;
   }
 }
+
+/** Totais planejados de um mês, em centavos. */
+export interface PlannedMonth {
+  month: string;
+  revenueCents: number;
+  expenseCents: number;
+}
+
+/** Soma o valor planejado de um tipo. As puladas não contam; as lançadas contam pelo previsto. */
+export function sumPlanned(occurrences: PlannedOccurrence[], type: TransactionType): number {
+  return occurrences
+    .filter(occurrence => occurrence.type === type && occurrence.status !== 'SKIPPED')
+    .reduce((sum, occurrence) => sum + occurrence.amountCents, 0);
+}

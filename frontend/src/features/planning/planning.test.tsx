@@ -3,8 +3,12 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FinanceDataProvider } from '../finance/FinanceDataContext';
 import type { Account } from '../accounts/model/account';
 import type { Category } from '../finance/model';
+import type { ProjectionMonth } from '../analysis/model/analysis';
+import MonthBalanceChart from './components/MonthBalanceChart';
+import NetWorthChart from './components/NetWorthChart';
+import PlannedChart from './components/PlannedChart';
 import PlannedItemForm from './components/PlannedItemForm';
-import { describeFrequency, type PlannedItem, type PlannedOccurrence } from './model/planned';
+import { describeFrequency, sumPlanned, type PlannedItem, type PlannedOccurrence } from './model/planned';
 import PlanningPage, { addMonths } from './pages/PlanningPage';
 
 vi.mock('../auth/api/authApi', () => ({ authorizedFetch: vi.fn() }));
@@ -42,6 +46,11 @@ const occurrence = (dueOn: string, overrides: Partial<PlannedOccurrence> = {}): 
   accountLabel: 'Conta', accountType: 'BANK', categoryId: 'cat-salary', categoryLabel: 'Salário', frequency: 'MONTHLY',
   installments: 1, status: 'PENDING', overdue: false, movementId: null, realizedAmountCents: null, ...overrides,
 });
+
+const projected = (month: string, surplusCents: number, endBalanceCents: number): ProjectionMonth => ({
+  month, revenueCents: 480000, expenseCents: 480000 - surplusCents, surplusCents, installmentsCents: 0, endBalanceCents, checks: [],
+});
+const projection = { today: '2026-12-20', months: [projected('2026-12', 480000, 580000), projected('2027-01', -80000, 500000)] };
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -105,6 +114,7 @@ describe('planejamento', () => {
       if (url === '/api/v1/accounts') return jsonResponse([bank, card]);
       if (url === '/api/v1/categories') return jsonResponse(categories.map(({ color: _color, ...rest }) => rest));
       if (url === '/api/v1/planned-items') return jsonResponse([salary]);
+      if (url.startsWith('/api/v1/analysis/projection')) return jsonResponse(projection);
       if (url.startsWith('/api/v1/planned-items/occurrences')) return jsonResponse(occurrences);
       if (method === 'POST' && url.endsWith('/realize')) {
         const body = JSON.parse(String(init?.body));
@@ -120,12 +130,10 @@ describe('planejamento', () => {
 
     render(<FinanceDataProvider><PlanningPage now={NOW} timeZone={TIME_ZONE} /></FinanceDataProvider>);
 
-    const decemberGroup = await screen.findByRole('button', { name: /Dezembro de 2026/ });
-    expect(decemberGroup.getAttribute('aria-expanded')).toBe('false');
-    expect(decemberGroup.textContent).toMatch(/1 planejado.*Entradas.*R\$\s4\.800,00.*Saídas.*R\$\s0,00.*Saldo.*\+ R\$\s4\.800,00/);
-    expect(screen.queryByRole('list', { name: 'Planejados de dezembro de 2026' })).toBeNull();
-    fireEvent.click(decemberGroup);
-    fireEvent.click(screen.getByRole('button', { name: /Janeiro de 2027/ }));
+    const chart = await screen.findByRole('group', { name: 'Receitas e despesas planejadas por mês' });
+    expect(screen.getByText(/^Cresce R\$\s4\.000,00 até jan\/2027/)).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Saldo previsto de cada mês' })).toBeTruthy();
+    const january = within(chart).getByRole('button', { name: /^Janeiro de 2027: receitas R\$\s4\.800,00, despesas R\$\s0,00$/ });
     const december = screen.getByRole('list', { name: 'Planejados de dezembro de 2026' });
     expect(within(december).getByText('Atrasado')).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Receitas planejadas' }).textContent).toMatch(/Todo dia 5/);
@@ -146,9 +154,104 @@ describe('planejamento', () => {
     });
     await waitFor(() => expect(screen.getByText(/lançado R\$\s4\.805,00/)).toBeTruthy());
 
-    const january = screen.getByRole('list', { name: 'Planejados de janeiro de 2027' });
-    fireEvent.click(within(january).getByRole('button', { name: 'Pular Salário de 05/01' }));
+    fireEvent.click(january);
+    expect(screen.queryByRole('list', { name: 'Planejados de dezembro de 2026' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('list', { name: 'Planejados de janeiro de 2027' })).getByRole('button', { name: 'Pular Salário de 05/01' }));
     expect(await screen.findByText('"Salário" de 05/01 foi pulado.')).toBeTruthy();
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Planejados de janeiro de 2027' })).getByText('Pulado')).toBeTruthy());
+  });
+
+  test('soma o planejado: as lançadas pelo previsto e as puladas de fora', () => {
+    const rent = { type: 'SAIDA' as const, amountCents: 180000 };
+    const list = [
+      occurrence('2026-12-05', { status: 'REALIZED', realizedAmountCents: 480500 }),
+      occurrence('2026-12-06', { status: 'SKIPPED' }),
+      occurrence('2026-12-10', rent),
+      occurrence('2026-12-11', { ...rent, status: 'SKIPPED' }),
+    ];
+    expect(sumPlanned(list, 'ENTRADA')).toBe(480000);
+    expect(sumPlanned(list, 'SAIDA')).toBe(180000);
+  });
+
+  test('o gráfico tem duas barras por mês, na mesma escala, mostra os valores e escolhe o mês', () => {
+    const onSelect = vi.fn();
+    render(
+      <PlannedChart
+        months={[
+          { month: '2026-12', revenueCents: 400000, expenseCents: 200000 },
+          { month: '2027-01', revenueCents: 0, expenseCents: 100000 },
+        ]}
+        onSelect={onSelect}
+        selectedMonth="2026-12"
+      />,
+    );
+    const [december, january] = screen.getAllByRole('button');
+    const heights = (button: HTMLElement) => Array.from(button.querySelectorAll<HTMLElement>('[style]')).map(bar => bar.style.height);
+    expect(heights(december)).toEqual(['100%', '50%']);
+    expect(heights(january)).toEqual(['0%', '25%']);
+    expect(december.getAttribute('aria-pressed')).toBe('true');
+
+    expect(screen.queryByTestId('chart-tooltip')).toBeNull();
+    fireEvent.focus(january);
+    expect(screen.getByTestId('chart-tooltip').textContent).toMatch(/Janeiro de 2027Receitas\s?R\$\s0,00Despesas\s?R\$\s1\.000,00/);
+    fireEvent.click(january);
+    expect(onSelect).toHaveBeenCalledWith('2027-01');
+  });
+
+  test('os atrasados de meses anteriores e as setas de mês, só dentro dos doze meses', async () => {
+    authorizedFetchMock.mockImplementation(async input => {
+      const url = String(input);
+      if (url === '/api/v1/accounts') return jsonResponse([bank]);
+      if (url === '/api/v1/categories') return jsonResponse([]);
+      if (url.startsWith('/api/v1/analysis/projection')) return jsonResponse(projection);
+      if (url.startsWith('/api/v1/planned-items/occurrences')) return jsonResponse([occurrence('2026-11-05', { overdue: true })]);
+      return jsonResponse([]);
+    });
+    render(<FinanceDataProvider><PlanningPage now={NOW} timeZone={TIME_ZONE} /></FinanceDataProvider>);
+
+    fireEvent.click(await screen.findByRole('button', { name: /1 atrasado de meses anteriores/ }));
+    expect(within(screen.getByRole('list', { name: 'Planejados atrasados' })).getByText('Salário')).toBeTruthy();
+    expect(screen.getByText('Nada planejado neste mês.')).toBeTruthy();
+
+    const navigator = within(screen.getByRole('group', { name: 'Mês da lista' }));
+    const previous = navigator.getByRole('button', { name: 'Mês anterior' }) as HTMLButtonElement;
+    const next = navigator.getByRole('button', { name: 'Próximo mês' }) as HTMLButtonElement;
+    expect(previous.disabled).toBe(true);
+    for (let index = 0; index < 11; index += 1) {
+      fireEvent.click(next);
+    }
+    expect(navigator.getByText('Novembro de 2027')).toBeTruthy();
+    expect(next.disabled).toBe(true);
+  });
+
+  test('a evolução do patrimônio diz se cresce ou diminui a partir de hoje', () => {
+    const props = { months: projection.months, onSelect: vi.fn(), selectedMonth: '2026-12' };
+    const { rerender } = render(<NetWorthChart {...props} todayCents={400000} />);
+    expect(screen.getByText(/^Cresce R\$\s1\.000,00 até jan\/2027/).textContent).toMatch(/\(\+ 25%\)/);
+    fireEvent.focus(screen.getByRole('button', { name: /^Janeiro de 2027: patrimônio de R\$\s5\.000,00/ }));
+    expect(screen.getByTestId('chart-tooltip').textContent).toMatch(/No mês−\sR\$\s800,00/);
+
+    rerender(<NetWorthChart {...props} todayCents={625000} />);
+    expect(screen.getByText(/^Diminui R\$\s1\.250,00 até jan\/2027/).textContent).toMatch(/\(− 20%\)/);
+    rerender(<NetWorthChart {...props} todayCents={500000} />);
+    expect(screen.getByText('Fica igual até jan/2027')).toBeTruthy();
+  });
+
+  test('o saldo de cada mês desce abaixo do zero quando falta dinheiro', () => {
+    const onSelect = vi.fn();
+    render(
+      <MonthBalanceChart
+        months={[projected('2026-12', 300000, 0), projected('2027-01', -100000, 0)]}
+        onSelect={onSelect}
+        selectedMonth="2026-12"
+      />,
+    );
+    expect(screen.getByText('1 de 2 meses fecha no negativo.')).toBeTruthy();
+    const bar = (button: HTMLElement) => (button.querySelector('[style]') as HTMLElement).style;
+    const [december, january] = screen.getAllByRole('button');
+    expect([bar(december).bottom, bar(december).height]).toEqual(['25%', '75%']);
+    expect([bar(january).bottom, bar(january).height]).toEqual(['0%', '25%']);
+    fireEvent.click(january);
+    expect(onSelect).toHaveBeenCalledWith('2027-01');
   });
 });

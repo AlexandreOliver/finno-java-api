@@ -14,6 +14,9 @@
 	--color-finno-red: #ff8a7e;
 	--color-finno-yellow: #f2c14e;
 	--color-finno-blue: #7fb8ff;
+	/* Barras lado a lado: verde e vermelho distinguíveis também por quem tem daltonismo (ADR 0034). */
+	--color-finno-bar-revenue: #2fb67a;
+	--color-finno-bar-expense: #d03b3b;
 	--font-sans: "Inter", system-ui, sans-serif;
 	--font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }

@@ -1,18 +1,23 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import MonthNavigator from '../../../shared/components/MonthNavigator';
 import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
+import { fetchProjection } from '../../analysis/api/analysisApi';
 import { createPlannedItem, deletePlannedItem, fetchOccurrences, fetchPlannedItems, updatePlannedItem } from '../api/plannedApi';
 import GoalsPanel from '../../goals/components/GoalsPanel';
-import MonthGroup from '../components/MonthGroup';
+import MonthBalanceChart from '../components/MonthBalanceChart';
+import NetWorthChart from '../components/NetWorthChart';
 import OccurrenceList from '../components/OccurrenceList';
+import OverdueGroup from '../components/OverdueGroup';
+import PlannedChart from '../components/PlannedChart';
 import PlannedItemForm from '../components/PlannedItemForm';
 import { useOccurrenceActions } from '../components/useOccurrenceActions';
-import { describeFrequency, type PlannedItem, type PlannedOccurrence, type SavePlannedItemInput } from '../model/planned';
+import { describeFrequency, sumPlanned, type PlannedItem, type PlannedOccurrence, type SavePlannedItemInput } from '../model/planned';
 
 type PlanningPageProps = {
   /** Data e hora local de agora; injetável para testes. */
@@ -24,8 +29,6 @@ type Panel = { kind: 'create' } | { kind: 'edit'; item: PlannedItem };
 
 /** Quantos meses, a partir do atual, a tela mostra. */
 const MONTHS_AHEAD = 12;
-/** Quantos meses (recolhidos) cabem na janela de "Próximos meses"; os demais rolam dentro dela. */
-const VISIBLE_MONTHS = 3;
 /** Até quantos meses para trás as atrasadas aparecem. */
 const MONTHS_BACK = 12;
 
@@ -36,26 +39,13 @@ export function addMonths(yearMonth: string, months: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
-/** Valor que conta na previsão: o lançado, quando houver; nada, quando pulada. */
-function expectedCents(occurrence: PlannedOccurrence): number {
-  if (occurrence.status === 'SKIPPED') {
-    return 0;
-  }
-  return occurrence.realizedAmountCents ?? occurrence.amountCents;
-}
-
-/** Soma prevista de um tipo: o lançado, quando houver; nada, nas puladas. */
-function sumOf(occurrences: PlannedOccurrence[], type: PlannedOccurrence['type']): number {
-  return occurrences.filter(occurrence => occurrence.type === type).reduce((sum, occurrence) => sum + expectedCents(occurrence), 0);
-}
-
 /**
- * Receitas e despesas planejadas (ADR 0026): à esquerda, as ocorrências dos próximos meses e as
- * atrasadas, com lançar e pular; à direita, os planejados, que se criam e editam no painel lateral.
- * Nada aqui muda saldo até ser lançado.
+ * Receitas e despesas planejadas (ADR 0026 e 0034): a evolução do patrimônio, o planejado e o
+ * saldo dos próximos meses, a lista do mês escolhido nos gráficos, com lançar e pular, os planejados, que se criam e editam no painel lateral, e as
+ * metas. Nada aqui muda saldo até ser lançado.
  */
 export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
-  const { accounts, categories, version, runWrite } = useFinanceData();
+  const { accounts, categories, status, version, runWrite } = useFinanceData();
   const current = now ?? nowLocalDateTime();
   const today = current.slice(0, 10);
   const month = current.slice(0, 7);
@@ -69,34 +59,13 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
     [month, timeZone, version],
     'Não foi possível carregar as ocorrências dos planejados.',
   );
+  const projection = useAsync(
+    () => fetchProjection(month, MONTHS_AHEAD, timeZone),
+    [month, timeZone, version],
+    'Não foi possível calcular a evolução do patrimônio.',
+  );
   const actions = useOccurrenceActions({ now, timeZone });
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const windowRef = useRef<HTMLDivElement>(null);
-  const [windowHeight, setWindowHeight] = useState<number | undefined>(undefined);
-
-  // A janela tem a altura das linhas dos atrasados e dos três primeiros meses, medidas recolhidas:
-  // abrir um mês não a aumenta, o conteúdo rola dentro dela.
-  useLayoutEffect(() => {
-    function measure() {
-      const groups = Array.from(windowRef.current?.querySelectorAll<HTMLElement>('[data-month-group]') ?? []);
-      const alerts = groups.filter(group => group.dataset.monthGroup === 'alert');
-      const months = groups.filter(group => group.dataset.monthGroup === 'month').slice(0, VISIBLE_MONTHS);
-      const height = [...alerts, ...months].reduce((sum, group) => sum + (group.firstElementChild as HTMLElement).offsetHeight + 1, 0);
-      setWindowHeight(height > 0 ? height : undefined);
-    }
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [occurrences.data]);
-  const toggle = (key: string) => setExpanded(current => {
-    const next = new Set(current);
-    if (next.has(key)) {
-      next.delete(key);
-    } else {
-      next.add(key);
-    }
-    return next;
-  });
+  const [selectedMonth, setSelectedMonth] = useState(month);
 
   async function save(input: SavePlannedItemInput): Promise<string> {
     const editing = panel?.kind === 'edit' ? panel.item : null;
@@ -126,6 +95,21 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
   const list = occurrences.data ?? [];
   const overdue = list.filter(occurrence => occurrence.overdue && occurrence.dueOn.slice(0, 7) < month);
   const months = Array.from({ length: MONTHS_AHEAD }, (_, index) => addMonths(month, index));
+  const inMonth = (target: string) => list.filter(occurrence => occurrence.dueOn.slice(0, 7) === target);
+  const totals = months.map(target => ({
+    month: target,
+    revenueCents: sumPlanned(inMonth(target), 'ENTRADA'),
+    expenseCents: sumPlanned(inMonth(target), 'SAIDA'),
+  }));
+  const selected = inMonth(selectedMonth);
+  const revenueCents = sumPlanned(selected, 'ENTRADA');
+  const expenseCents = sumPlanned(selected, 'SAIDA');
+  const balance = revenueCents - expenseCents;
+  const summary = [
+    { label: 'Receitas', value: formatBRL(revenueCents), tone: 'text-finno-green' },
+    { label: 'Despesas', value: formatBRL(expenseCents), tone: 'text-finno-red' },
+    { label: 'Saldo planejado', value: formatBRL(balance, { signed: balance !== 0 }), tone: balance < 0 ? 'text-finno-red' : '' },
+  ];
   const listProps = {
     busyKey: actions.busyKey,
     onRealize: actions.realize,
@@ -160,62 +144,79 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
       {error && <ErrorNote message={error} />}
       <p aria-live="polite" className={message ? 'text-xs text-finno-green' : 'sr-only'}>{message}</p>
 
-      <div className="flex flex-wrap items-start gap-3.5">
-        <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-3.5">
-        <section aria-labelledby="planning-upcoming-title" className="panel flex min-w-0 flex-col gap-3">
-          <div className="flex flex-wrap items-baseline gap-x-2.5">
-            <h2 className="text-sm font-semibold" id="planning-upcoming-title">Próximos meses</h2>
-            <span className="text-xs text-finno-muted">os próximos {MONTHS_AHEAD} meses; role para ver mais e clique num mês para abrir</span>
+      <section aria-labelledby="planning-worth-title" className="panel flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-2.5">
+          <h2 className="text-sm font-semibold" id="planning-worth-title">Evolução do patrimônio</h2>
+          <span className="text-xs text-finno-muted">
+            todas as contas no fim de cada mês, com o já lançado e os planejados; gastos que você não planejou ficam de fora
+          </span>
+        </div>
+        {projection.error && <ErrorNote message={projection.error} onRetry={projection.reload} />}
+        {!projection.data && projection.loading && <LoadingNote>Calculando a evolução...</LoadingNote>}
+        {projection.data && status === 'ready' && (
+          <NetWorthChart
+            months={projection.data.months}
+            onSelect={setSelectedMonth}
+            selectedMonth={selectedMonth}
+            todayCents={accounts.reduce((sum, account) => sum + account.balanceCents, 0)}
+          />
+        )}
+      </section>
+
+      <div className="grid gap-3.5 xl:grid-cols-2">
+        <section aria-labelledby="planning-chart-title" className="panel flex flex-col gap-2">
+          <div>
+            <h2 className="text-sm font-semibold" id="planning-chart-title">Planejado por mês</h2>
+            <p className="text-xs text-finno-muted">clique num mês para ver a lista dele</p>
           </div>
           {occurrences.error && <ErrorNote message={occurrences.error} onRetry={occurrences.reload} />}
-          {!occurrences.data && occurrences.loading && <LoadingNote>Carregando as ocorrências...</LoadingNote>}
+          {!occurrences.data && occurrences.loading && <LoadingNote>Carregando os planejados por mês...</LoadingNote>}
+          {occurrences.data && <PlannedChart months={totals} onSelect={setSelectedMonth} selectedMonth={selectedMonth} />}
+        </section>
 
-          {/* Janela fixa: os meses vêm recolhidos, com o resumo; o resto rola dentro dela. */}
-          <div
-            aria-label="Ocorrências dos próximos meses"
-            className="-mr-2 flex flex-col overflow-y-auto overscroll-contain pr-2 [scrollbar-color:var(--color-finno-line)_transparent]"
-            ref={windowRef}
-            role="region"
-            style={{ maxHeight: windowHeight }}
-            tabIndex={0}
-          >
-          {overdue.length > 0 && (
-            <MonthGroup
-              alert
-              count={overdue.length}
-              expanded={expanded.has('overdue')}
-              expenseCents={sumOf(overdue, 'SAIDA')}
-              onToggle={() => toggle('overdue')}
-              pendingCount={overdue.length}
-              revenueCents={sumOf(overdue, 'ENTRADA')}
-              title="Atrasados"
-            >
-              <OccurrenceList label="Planejados atrasados" occurrences={overdue} {...listProps} />
-            </MonthGroup>
-          )}
-
-          {occurrences.data && months.map(target => {
-            const inMonth = list.filter(occurrence => occurrence.dueOn.slice(0, 7) === target);
-            return (
-              <MonthGroup
-                count={inMonth.length}
-                expanded={expanded.has(target)}
-                expenseCents={sumOf(inMonth, 'SAIDA')}
-                key={target}
-                onToggle={() => toggle(target)}
-                pendingCount={inMonth.filter(occurrence => occurrence.status === 'PENDING').length}
-                revenueCents={sumOf(inMonth, 'ENTRADA')}
-                title={formatMonthLabel(target)}
-              >
-                {inMonth.length === 0 ? (
-                  <p className="py-2 text-xs text-finno-muted">Nada planejado.</p>
-                ) : (
-                  <OccurrenceList label={`Planejados de ${formatMonthLabel(target).toLowerCase()}`} occurrences={inMonth} {...listProps} />
-                )}
-              </MonthGroup>
-            );
-          })}
+        <section aria-labelledby="planning-balance-title" className="panel flex flex-col gap-2">
+          <div>
+            <h2 className="text-sm font-semibold" id="planning-balance-title">Saldo de cada mês</h2>
+            <p className="text-xs text-finno-muted">receitas menos despesas, com o já lançado e os planejados</p>
           </div>
+          {!projection.data && projection.loading && <LoadingNote>Calculando o saldo...</LoadingNote>}
+          {projection.data && (
+            <MonthBalanceChart months={projection.data.months} onSelect={setSelectedMonth} selectedMonth={selectedMonth} />
+          )}
+        </section>
+      </div>
+
+      <div className="flex flex-wrap items-start gap-3.5">
+        <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-3.5">
+        <section aria-labelledby="planning-month-title" className="panel flex min-w-0 flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-x-2.5">
+            <h2 className="text-sm font-semibold" id="planning-month-title">Planejados do mês</h2>
+            <div aria-label="Mês da lista" className="-mr-2 ml-auto flex items-center" role="group">
+              <MonthNavigator max={months[months.length - 1]} min={month} month={selectedMonth} onChange={setSelectedMonth} />
+            </div>
+          </div>
+          {occurrences.data && (
+            <>
+              {overdue.length > 0 && (
+                <OverdueGroup count={overdue.length} expenseCents={sumPlanned(overdue, 'SAIDA')} revenueCents={sumPlanned(overdue, 'ENTRADA')}>
+                  <OccurrenceList label="Planejados atrasados" occurrences={overdue} {...listProps} />
+                </OverdueGroup>
+              )}
+              <dl aria-label="Totais do mês" className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">
+                {summary.map(item => (
+                  <div className="min-w-0 rounded-lg border border-finno-line bg-finno-field px-2 py-2 sm:px-3" key={item.label}>
+                    <dt className="text-[11px] text-finno-muted">{item.label}</dt>
+                    <dd className={`num mt-0.5 text-[11px] font-semibold sm:text-[15px] ${item.tone}`}>{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {selected.length === 0 ? (
+                <p className="py-2 text-sm text-finno-muted">Nada planejado neste mês.</p>
+              ) : (
+                <OccurrenceList label={`Planejados de ${formatMonthLabel(selectedMonth).toLowerCase()}`} occurrences={selected} {...listProps} />
+              )}
+            </>
+          )}
         </section>
           <GoalsPanel initialMonth={month} timeZone={timeZone} />
         </div>

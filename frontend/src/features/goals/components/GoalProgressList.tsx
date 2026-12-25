@@ -60,7 +60,7 @@ function periodSuffix(goal: GoalProgress): string {
 type GoalProgressListProps = {
   goals: GoalProgress[];
   label: string;
-  /** Mostra cada meta num card, como no Planejamento. */
+  /** Mostra cada meta num card, em duas colunas (uma no celular), como no Planejamento. */
   cards?: boolean;
   /** Conteúdo ao lado da situação, como o menu de opções. */
   menu?: (goal: GoalProgress) => ReactNode;
@@ -70,7 +70,7 @@ export default function GoalProgressList({ goals, label, cards = false, menu }: 
   return (
     <ul
       aria-label={label}
-      className={`grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] ${cards ? 'gap-3' : 'gap-x-8 gap-y-4'}`}
+      className={cards ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-8 gap-y-4'}
     >
       {goals.map(goal => {
         // A sobra do mês e a reserva podem ser negativas: a barra começa em zero.

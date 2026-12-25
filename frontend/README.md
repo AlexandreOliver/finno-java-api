@@ -84,15 +84,20 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   exclusão pede confirmação, e a API só a aceita com saldo zero e sem lançamentos
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
 - **Planejamento:** receitas e despesas planejadas (uma vez, mensal ou anual),
-  que não mudam saldo até serem lançadas. À esquerda, as ocorrências dos
-  próximos doze meses, numa janela da altura de três meses recolhidos (os demais rolam dentro dela, e abrir um mês não a aumenta): cada mês vem recolhido, com o número de planejados e o resumo de entradas, saídas e saldo, e clicar no nome abre os planejados dele, e as atrasadas dos últimos doze meses (com início no passado, o formulário mostra a caixa "Já houve pagamentos desde dd/mm?" ("recebimentos" numa receita): marcada, as datas desde o início aparecem para lançar retroativamente; desmarcada, conta a partir do cadastro); cada
+  que não mudam saldo até serem lançadas. No alto, a **Evolução do patrimônio**
+  mostra em linha o patrimônio previsto no fim de cada mês e quanto ele cresce ou diminui a partir
+  de hoje, e o **Saldo de cada mês**, em barras acima ou abaixo do zero, o que sobra ou falta. O gráfico
+  **Planejado por mês** traz duas barras por mês, receitas e despesas previstas, dos
+  próximos doze meses; clicar num mês de qualquer gráfico (ou usar as setas) abre a lista **Planejados do mês**,
+  com os totais, as ocorrências e, recolhidas, as atrasadas dos últimos doze meses
+  ([ADR 0034](../docs/decisions/0034-grafico-e-lista-mensal-no-planejamento.md)) (com início no passado, o formulário mostra a caixa "Já houve pagamentos desde dd/mm?" ("recebimentos" numa receita): marcada, as datas desde o início aparecem para lançar retroativamente; desmarcada, conta a partir do cadastro); cada
   pendente tem **Lançar** (abre o formulário de transação preenchido, com valor,
   conta e data ajustáveis) e **Pular**, e uma pulada tem **Desfazer**. À direita,
   a lista dos planejados, criados e editados no painel lateral; uma despesa de
   uma vez no cartão pode ser parcelada. Na visão geral do mês corrente, o bloco
   **A lançar** mostra as pendentes do mês e as atrasadas
   ([ADR 0026](../docs/decisions/0026-receitas-e-despesas-planejadas.md)).
-  Abaixo dos próximos meses fica o bloco **Metas**, e a lista dos planejados fica à direita (no celular, por último). O bloco tem setas de mês e mostra cada meta num card com a barra de progresso (realizado, planejado e a marca do alvo), a situação e um botão ⋮ que abre um painel com a vigência e as opções de editar e tirar: tetos de gasto
+  Abaixo da lista do mês fica o bloco **Metas**, e a lista dos planejados fica à direita (no celular, por último). O bloco tem setas de mês e mostra cada meta num card, em duas colunas (uma no celular), com a barra de progresso (realizado, planejado e a marca do alvo), a situação e um botão ⋮ que abre um painel com a vigência e as opções de editar e tirar: tetos de gasto
   e mínimos de receita, por categoria ou no total, mensais ou anuais, com a
   vigência de cada um ("desde dez/2026", "só em jan/2027"). Criar vale a partir
   do mês escolhido ou só nele; mudar o valor, só nele ou dele em diante; tirar,
@@ -157,7 +162,7 @@ npm run build
 - `src/features/transactions/`: cliente de `/api/v1/transactions` (só gravação), tela de transações e formulário de transações.
 - `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências, usada na tela de Transações e, sem a coluna de ações, na visão geral.
 - `src/features/accounts/`: cliente de `/api/v1/accounts` (inclusive as faturas do cartão), tela de contas, faturas do cartão, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
-- `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
+- `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, gráficos por mês, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
 - `src/features/goals/`: cliente de `/api/v1/goals`, formulário de meta, lista de metas do Planejamento e progresso na visão geral.
 - `src/features/analysis/`: cliente de `/api/v1/criteria`, `/api/v1/analysis` e `/api/v1/statistics`, indicadores, telas de Simulador e de Análise financeira, simulador, projeção, lista e formulário de critérios e o bloco de critérios da visão geral.
 - `src/features/categories/`: cliente de `/api/v1/categories` e `/api/v1/statistics/categories`, cálculo das médias, tela de categorias (ranking e detalhe) e formulário de cadastro.
