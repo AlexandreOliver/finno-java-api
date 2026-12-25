@@ -65,6 +65,13 @@ public class PlannedItemEntity {
   @Column(nullable = false)
   private Integer installments;
 
+  /**
+   * Se as ocorrências entre a data de início e o dia do cadastro aparecem (lançamento retroativo);
+   * falso quando o planejado conta só a partir do cadastro.
+   */
+  @Column(name = "include_past", nullable = false)
+  private Boolean includePast;
+
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 

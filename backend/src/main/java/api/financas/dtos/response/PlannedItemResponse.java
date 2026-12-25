@@ -21,5 +21,6 @@ public record PlannedItemResponse(
     PlannedFrequency frequency,
     LocalDate startsOn,
     LocalDate endsOn,
-    int installments
+    int installments,
+    boolean includePast
 ) { }

@@ -144,10 +144,27 @@ class PlannedItemIntegrationTest {
   }
 
   @Test
+  void anItemCanCountOnlyFromTheDayItWasCreated() {
+    PlannedItemResponse item = plannedItemService.create(owner, monthlySalary(thisMonth.minusMonths(4).atDay(1), false));
+    assertFalse(item.includePast());
+    assertTrue(occurrences(thisMonth.minusMonths(4), thisMonth.minusMonths(1)).isEmpty());
+    assertThrows(ResponseStatusException.class, () -> plannedItemService.skip(
+        owner, item.id(), thisMonth.minusMonths(4).atDay(1), TIME_ZONE));
+
+    // Como se tivesse sido cadastrado três meses atrás: aparecem as de depois do cadastro.
+    plannedItemRepository.findById(item.id()).orElseThrow()
+        .setCreatedAt(thisMonth.minusMonths(3).atDay(1).atStartOfDay(ZONE).toInstant());
+    entityManager.flush();
+    List<PlannedOccurrenceResponse> past = occurrences(thisMonth.minusMonths(4), thisMonth.minusMonths(1));
+    assertEquals(3, past.size());
+    assertTrue(past.stream().allMatch(PlannedOccurrenceResponse::overdue));
+  }
+
+  @Test
   void aCardPurchaseCanBePlannedInInstallments() {
     LocalDate inTenDays = today.plusDays(10);
     PlannedItemResponse item = plannedItemService.create(owner, new SavePlannedItemRequest(
-        "Relógio", TransactionType.SAIDA, 50_000, card.id(), food.getId(), PlannedFrequency.ONCE, inTenDays, null, 5));
+        "Relógio", TransactionType.SAIDA, 50_000, card.id(), food.getId(), PlannedFrequency.ONCE, inTenDays, null, 5, null));
     assertEquals(5, item.installments());
 
     // Lançar antes da data planejada: a compra é registrada agora, em 5x.
@@ -162,13 +179,13 @@ class PlannedItemIntegrationTest {
   @Test
   void validatesTheRule() {
     assertThrows(ResponseStatusException.class, () -> plannedItemService.create(owner, new SavePlannedItemRequest(
-        "Mercado", TransactionType.SAIDA, 50_000, card.id(), food.getId(), PlannedFrequency.MONTHLY, today, null, 3)));
+        "Mercado", TransactionType.SAIDA, 50_000, card.id(), food.getId(), PlannedFrequency.MONTHLY, today, null, 3, null)));
     assertThrows(ResponseStatusException.class, () -> plannedItemService.create(owner, new SavePlannedItemRequest(
-        "Mercado", TransactionType.SAIDA, 50_000, bank.id(), food.getId(), PlannedFrequency.ONCE, today, null, 3)));
+        "Mercado", TransactionType.SAIDA, 50_000, bank.id(), food.getId(), PlannedFrequency.ONCE, today, null, 3, null)));
     assertThrows(ResponseStatusException.class, () -> plannedItemService.create(owner, new SavePlannedItemRequest(
-        "IPVA", TransactionType.SAIDA, 50_000, bank.id(), food.getId(), PlannedFrequency.ONCE, today, today.plusMonths(1), null)));
+        "IPVA", TransactionType.SAIDA, 50_000, bank.id(), food.getId(), PlannedFrequency.ONCE, today, today.plusMonths(1), null, null)));
     assertThrows(ResponseStatusException.class, () -> plannedItemService.create(owner, new SavePlannedItemRequest(
-        "Salário", TransactionType.ENTRADA, 50_000, bank.id(), food.getId(), PlannedFrequency.MONTHLY, today, null, null)));
+        "Salário", TransactionType.ENTRADA, 50_000, bank.id(), food.getId(), PlannedFrequency.MONTHLY, today, null, null, null)));
     assertThrows(ResponseStatusException.class, () -> plannedItemService.occurrences(owner, thisMonth, thisMonth.plusMonths(24), TIME_ZONE));
   }
 
@@ -188,8 +205,13 @@ class PlannedItemIntegrationTest {
   }
 
   private SavePlannedItemRequest monthlySalary(LocalDate startsOn) {
+    return monthlySalary(startsOn, null);
+  }
+
+  private SavePlannedItemRequest monthlySalary(LocalDate startsOn, Boolean includePast) {
     return new SavePlannedItemRequest(
-        "Salário", TransactionType.ENTRADA, 480_000, bank.id(), salary.getId(), PlannedFrequency.MONTHLY, startsOn, null, null);
+        "Salário", TransactionType.ENTRADA, 480_000, bank.id(), salary.getId(), PlannedFrequency.MONTHLY, startsOn, null, null,
+        includePast);
   }
 
   private SaveTransactionRequest salaryTransaction(int amountCents) {

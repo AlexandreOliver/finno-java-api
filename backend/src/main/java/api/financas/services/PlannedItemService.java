@@ -117,8 +117,8 @@ public class PlannedItemService {
     List<PlannedOccurrenceResponse> result = new ArrayList<>();
     for (PlannedItemEntity item : plannedItemRepository.findAllOwned(owner.getId())) {
       Map<LocalDate, PlannedOccurrenceEntity> byDate = records.getOrDefault(item.getId(), Map.of());
-      // Desde o início, mesmo antes do cadastro: lançamentos retroativos (ADR 0026).
-      List<LocalDate> dates = new ArrayList<>(PlannedSchedule.between(item, start, end));
+      LocalDate visibleFrom = firstVisibleDay(item, zone);
+      List<LocalDate> dates = new ArrayList<>(PlannedSchedule.between(item, start.isBefore(visibleFrom) ? visibleFrom : start, end));
       // Uma lançada continua aparecendo mesmo que a regra tenha mudado depois.
       byDate.keySet().stream().filter(date -> !dates.contains(date)).forEach(dates::add);
       for (LocalDate date : dates) {
@@ -180,13 +180,25 @@ public class PlannedItemService {
   }
 
   private void requirePendingOccurrence(PlannedItemEntity item, LocalDate dueOn, String timeZone) {
-    OccurrenceTime.zone(timeZone);
-    if (!PlannedSchedule.occursOn(item, dueOn)) {
+    ZoneId zone = OccurrenceTime.zone(timeZone);
+    if (dueOn.isBefore(firstVisibleDay(item, zone)) || !PlannedSchedule.occursOn(item, dueOn)) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Este planejado não tem ocorrência nesta data.");
     }
     if (occurrenceRepository.findByPlannedItem_IdAndDueOn(item.getId(), dueOn).isPresent()) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta ocorrência já foi lançada ou pulada.");
     }
+  }
+
+  /**
+   * Primeira data com ocorrências: a de início, quando o planejado inclui o passado; senão, o dia
+   * do cadastro no fuso de quem consulta, ou o início, se for depois (ADR 0026).
+   */
+  private static LocalDate firstVisibleDay(PlannedItemEntity item, ZoneId zone) {
+    if (item.getIncludePast()) {
+      return item.getStartsOn();
+    }
+    LocalDate created = LocalDate.ofInstant(item.getCreatedAt(), zone);
+    return item.getStartsOn().isAfter(created) ? item.getStartsOn() : created;
   }
 
   private void apply(UserEntity owner, PlannedItemEntity item, SavePlannedItemRequest request) {
@@ -224,6 +236,7 @@ public class PlannedItemService {
     item.setStartsOn(request.startsOn());
     item.setEndsOn(request.endsOn());
     item.setInstallments(installments);
+    item.setIncludePast(request.includePast() == null || request.includePast());
     item.setUpdatedAt(Instant.now());
   }
 
@@ -295,7 +308,8 @@ public class PlannedItemService {
         item.getFrequency(),
         item.getStartsOn(),
         item.getEndsOn(),
-        item.getInstallments()
+        item.getInstallments(),
+        item.getIncludePast()
     );
   }
 }

@@ -79,7 +79,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
 - **Planejamento:** receitas e despesas planejadas (uma vez, mensal ou anual),
   que não mudam saldo até serem lançadas. À esquerda, as ocorrências dos
-  próximos três meses, com o total previsto de cada mês, e as atrasadas dos últimos doze meses (um planejado com início no passado mostra as ocorrências desde o início); cada
+  próximos três meses, com o total previsto de cada mês, e as atrasadas dos últimos doze meses (com início no passado, o formulário pergunta se o planejado conta desde o início, para lançar retroativamente, ou a partir do cadastro); cada
   pendente tem **Lançar** (abre o formulário de transação preenchido, com valor,
   conta e data ajustáveis) e **Pular**, e uma pulada tem **Desfazer**. À direita,
   a lista dos planejados, criados e editados no painel lateral; uma despesa de

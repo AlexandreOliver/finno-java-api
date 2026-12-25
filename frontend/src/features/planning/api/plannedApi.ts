@@ -32,7 +32,8 @@ function isPlannedItem(value: unknown): value is PlannedItem {
     && typeof value.id === 'string'
     && hasItemFields(value)
     && typeof value.startsOn === 'string'
-    && (value.endsOn === null || typeof value.endsOn === 'string');
+    && (value.endsOn === null || typeof value.endsOn === 'string')
+    && typeof value.includePast === 'boolean';
 }
 
 function isOccurrence(value: unknown): value is PlannedOccurrence {

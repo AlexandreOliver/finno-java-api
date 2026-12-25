@@ -22,6 +22,11 @@ export interface PlannedItem {
   /** Última data possível de uma que se repete; `null` quando não tem fim. */
   endsOn: string | null;
   installments: number;
+  /**
+   * Se as ocorrências entre a data de início e o dia do cadastro aparecem (lançamento retroativo);
+   * `false` quando o planejado conta só a partir do cadastro.
+   */
+  includePast: boolean;
 }
 
 export interface SavePlannedItemInput {
@@ -34,6 +39,7 @@ export interface SavePlannedItemInput {
   startsOn: string;
   endsOn: string | null;
   installments: number;
+  includePast: boolean;
 }
 
 /** O que se fez com uma ocorrência: nada ainda, lançada ou pulada. */

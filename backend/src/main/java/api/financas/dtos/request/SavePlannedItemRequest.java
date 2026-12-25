@@ -24,5 +24,10 @@ public record SavePlannedItemRequest(
     /** Última data possível de uma que se repete; nula quando não tem fim. Proibida em ONCE. */
     LocalDate endsOn,
     /** Parcelas de uma despesa de uma vez no cartão, de 1 a 48; nulo vale 1. */
-    Integer installments
+    Integer installments,
+    /**
+     * Se as ocorrências entre a data de início e o dia do cadastro aparecem, para lançar
+     * retroativamente; falso conta só a partir do cadastro. Nulo vale verdadeiro.
+     */
+    Boolean includePast
 ) { }

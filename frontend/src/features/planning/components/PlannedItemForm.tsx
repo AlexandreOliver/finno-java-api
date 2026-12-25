@@ -45,6 +45,7 @@ export default function PlannedItemForm({ accounts, categories, editing, onSubmi
   const [startsOn, setStartsOn] = useState(editing?.startsOn ?? today);
   const [endsOn, setEndsOn] = useState(editing?.endsOn ?? '');
   const [installments, setInstallments] = useState(editing?.installments ?? 1);
+  const [includePast, setIncludePast] = useState(editing?.includePast ?? true);
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -101,6 +102,7 @@ export default function PlannedItemForm({ accounts, categories, editing, onSubmi
       startsOn,
       endsOn: frequency === 'ONCE' || !endsOn ? null : endsOn,
       installments: effectiveInstallments,
+      includePast,
     });
     setSubmitting(false);
     if (error) {
@@ -232,6 +234,25 @@ export default function PlannedItemForm({ accounts, categories, editing, onSubmi
         {frequency === 'ONCE' && 'Acontece só nesta data.'}
         {' '}Um planejado não muda saldo nenhum até ser lançado.
       </p>
+
+      {startsOn && startsOn < today && (
+        <div>
+          <span className="block text-xs text-finno-muted" id="include-past-label">Datas que já passaram</span>
+          <div aria-labelledby="include-past-label" className={`${toggle} mt-1 grid-cols-2`} role="group">
+            <button aria-pressed={includePast} className={option(includePast)} onClick={() => setIncludePast(true)} type="button">
+              Desde o início
+            </button>
+            <button aria-pressed={!includePast} className={option(!includePast)} onClick={() => setIncludePast(false)} type="button">
+              A partir do cadastro
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] text-finno-muted">
+            {includePast
+              ? 'As ocorrências desde a data de início aparecem como atrasadas, para lançar o que já foi pago.'
+              : 'Só aparecem as ocorrências a partir do dia em que o planejado foi cadastrado.'}
+          </p>
+        </div>
+      )}
 
       {canSplit && (
         <label className="block text-xs text-finno-muted">

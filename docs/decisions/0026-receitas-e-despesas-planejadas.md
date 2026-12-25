@@ -28,7 +28,7 @@ Um planejado é uma expectativa e não muda saldo nenhum. Fica em tabelas própr
 - **Mensal:** todo mês no dia da data de início; em meses mais curtos, no último dia.
 - **Anual:** todo ano no dia e no mês da data de início; 29/02 vira 28/02 nos anos comuns.
 - A data de fim, quando há, é a última data possível.
-- As ocorrências começam na data de início, mesmo que seja antes do dia do cadastro: assim se registram lançamentos retroativos, como uma assinatura que começou semana passada. Uma pendente com data anterior a hoje está **atrasada**. (Revisto em 25/12/2026; veja abaixo.)
+- Cada planejado diz o que fazer com as datas entre o início e o dia do cadastro (`includePast`): **desde o início** (padrão) mostra essas ocorrências, para lançar retroativamente o que já aconteceu, como uma assinatura que começou semana passada ou uma conta paga com atraso; **a partir do cadastro** as esconde. Uma pendente com data anterior a hoje está **atrasada**. (Revisto em 25/12/2026; veja abaixo.)
 
 ### Lançar, pular e desfazer
 
@@ -57,11 +57,11 @@ Uma despesa de uma vez num cartão pode ter parcelas, com as regras da [ADR 0025
 - **Lançar sozinho na data.** Criaria lançamentos com valores que podem estar errados ou de coisas que não aconteceram, e o livro-razão deixaria de registrar só fatos.
 - **Gravar cada ocorrência futura.** Uma regra mensal sem fim exigiria gerar linhas indefinidamente e reescrevê-las a cada edição. Calcular a partir da regra segue o caminho das faturas e dos resumos ([ADR 0013](0013-resumos-calculados-sob-demanda.md)).
 - **Planejados como lançamentos futuros no livro-razão.** Misturaria expectativa com fato: saldos, totais e a lista de Transações teriam de filtrar o que ainda não aconteceu.
-- **Esconder as ocorrências anteriores ao cadastro.** Foi a primeira versão, para que quem cadastra o salário hoje com início em janeiro não visse onze meses atrasados. Foi revista porque impedia o lançamento retroativo: uma mensalidade cadastrada em 25/12 com início em 20/12 só aparecia a partir de 20/01. Quem não quer o passado escolhe como início a próxima data, ou pula as atrasadas.
+- **Uma regra fixa para as datas antes do cadastro.** Escondê-las sempre (a primeira versão) impedia o lançamento retroativo: uma mensalidade cadastrada em 25/12 com início em 20/12 só aparecia a partir de 20/01. Mostrá-las sempre obrigaria quem cadastra o salário hoje com início em janeiro a pular onze meses. Por isso virou uma escolha de cada planejado.
 
 ## Revisão de 25/12/2026
 
-No uso, o usuário cadastrou uma assinatura mensal com início em 20/12/2026 depois desse dia, e a ocorrência de 20/12 não apareceu. A regra passou a mostrar as ocorrências desde a data de início. As telas mostram as atrasadas dos últimos doze meses (antes, três).
+No uso, o usuário cadastrou uma assinatura mensal com início em 20/12/2026 depois desse dia, e a ocorrência de 20/12 não apareceu. Como há despesas que não se pagam no dia, o usuário pediu para escolher, em cada planejado, se ele conta desde a data de início ou a partir do cadastro. A migração V11 acrescenta `include_past` (padrão verdadeiro, também para os já cadastrados). O formulário mostra a escolha quando a data de início já passou. As telas mostram as atrasadas dos últimos doze meses (antes, três).
 
 ## Consequências
 
