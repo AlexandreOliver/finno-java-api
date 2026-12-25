@@ -83,11 +83,11 @@ describe('planejamento', () => {
     const onSubmit = vi.fn().mockResolvedValue('');
     render(<PlannedItemForm accounts={[bank]} categories={categories} onCancel={vi.fn()} onSubmit={onSubmit} today="2026-12-25" />);
 
-    expect(screen.queryByRole('checkbox', { name: /contar da data de início/i })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /já houve pagamentos desde 20\/12\?/i })).toBeNull();
     fireEvent.change(screen.getByLabelText(/valor previsto/i), { target: { value: '110,00' } });
     fireEvent.change(screen.getByLabelText(/descrição/i), { target: { value: 'Claude' } });
     fireEvent.change(screen.getByLabelText(/a partir de/i), { target: { value: '2026-12-20' } });
-    const checkbox = screen.getByRole('checkbox', { name: /contar da data de início/i }) as HTMLInputElement;
+    const checkbox = screen.getByRole('checkbox', { name: /já houve pagamentos desde 20\/12\?/i }) as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /criar planejado/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ startsOn: '2026-12-20', includePast: false })));

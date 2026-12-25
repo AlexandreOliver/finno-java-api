@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
+import { formatBRL, formatDayMonth, parseAmountToCents } from '../../../shared/lib/format';
 import { MAX_INSTALLMENTS, splitInstallments } from '../../../shared/lib/installments';
 import type { Account, Category, TransactionType } from '../../finance/model';
 import type { PlannedFrequency, PlannedItem, SavePlannedItemInput } from '../model/planned';
@@ -245,9 +245,9 @@ export default function PlannedItemForm({ accounts, categories, editing, onSubmi
             type="checkbox"
           />
           <span>
-            Contar da data de início?
+            {type === 'ENTRADA' ? 'Já houve recebimentos' : 'Já houve pagamentos'} desde {formatDayMonth(startsOn)}?
             <span className="block text-[11px] text-finno-muted">
-              Marcado, as datas desde o início aparecem como atrasadas, para lançar o que já foi pago. Desmarcado, conta a partir do cadastro.
+              Marque para lançar as datas que já passaram. Sem marcar, o planejado conta a partir do cadastro.
             </span>
           </span>
         </label>
