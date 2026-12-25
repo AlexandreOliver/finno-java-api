@@ -62,12 +62,12 @@ class MovementServiceTest {
     LocalDate from = LocalDate.of(2026, 12, 1);
     LocalDate to = LocalDate.of(2026, 12, 31);
     MovementFilter filter = new MovementFilter(
-        owner.getId(), from.atStartOfDay(), to.plusDays(1).atStartOfDay(), null, wallet.getId(), null, "a b"
+        owner.getId(), from.atStartOfDay(), to.plusDays(1).atStartOfDay(), null, List.of(wallet.getId()), null, "a b"
     );
     when(movementRepository.summarize(filter)).thenReturn(new MovementTotals(2, 0, 4_200, 15_000));
     when(movementRepository.findPage(filter, 0, 50)).thenReturn(List.of(expense.firstEntry(), transfer.firstEntry()));
 
-    var result = movementService.findPage(owner, new MovementSearchRequest(from, to, null, wallet.getId(), null, "  a   b ", null, null));
+    var result = movementService.findPage(owner, new MovementSearchRequest(from, to, null, List.of(wallet.getId()), null, "  a   b ", null, null));
 
     assertEquals(2, result.totalElements());
     assertEquals(1, result.totalPages());

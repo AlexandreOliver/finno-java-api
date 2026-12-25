@@ -66,13 +66,15 @@ function isMovementPage(value: unknown): value is MovementPage {
 }
 
 /** Receitas, despesas e transferências numa só paginação (ADR 0021). */
-export async function fetchMovements(query: MovementQuery = {}): Promise<MovementPage> {
+export async function fetchMovements({ accountIds = [], ...query }: MovementQuery = {}): Promise<MovementPage> {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== '') {
       search.set(key, String(value));
     }
   }
+  // A API recebe o parâmetro repetido, um por conta (ADR 0032).
+  accountIds.forEach(id => search.append('accountId', id));
   const suffix = search.size > 0 ? `?${search.toString()}` : '';
   const response = await authorizedFetch(`/api/v1/movements${suffix}`);
   if (!response.ok) {

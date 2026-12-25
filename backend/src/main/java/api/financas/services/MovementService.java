@@ -48,7 +48,7 @@ public class MovementService {
         OccurrenceTime.startOf(request.from()),
         requestedEnd.isBefore(firstFutureMonth) ? requestedEnd : firstFutureMonth,
         request.type(),
-        request.accountId(),
+        request.accountIds(),
         request.categoryId(),
         SearchParams.searchOf(request.q())
     );

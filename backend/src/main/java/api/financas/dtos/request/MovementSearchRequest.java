@@ -3,6 +3,7 @@ package api.financas.dtos.request;
 import api.financas.enums.MovementKind;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -10,14 +11,14 @@ import java.util.UUID;
  * o tamanho vai de 1 a {@link #MAX_SIZE}, com {@link #DEFAULT_SIZE} quando não informado; a busca tem
  * no máximo {@link #MAX_QUERY_LENGTH} caracteres (ADR 0012).
  *
- * @param accountId movimentações com alguma linha nessa conta; numa transferência, origem ou destino
- * @param q         trecho da descrição; em transferências, também do nome das contas
+ * @param accountIds movimentações com alguma linha numa dessas contas; numa transferência, origem ou destino
+ * @param q          trecho da descrição; em transferências, também do nome das contas
  */
 public record MovementSearchRequest(
     LocalDate from,
     LocalDate to,
     MovementKind type,
-    UUID accountId,
+    List<UUID> accountIds,
     UUID categoryId,
     String q,
     Integer page,
