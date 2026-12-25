@@ -6,8 +6,8 @@ import { formatBRL, formatChange, formatMonthLabel, formatPercent } from '../../
 import { useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { monthRange, previousMonthOf, savingsRate } from '../../finance/summary';
-import { fetchTransactions } from '../../transactions/api/transactionsApi';
-import TransactionsTable from '../../transactions/components/TransactionsTable';
+import { fetchMovements } from '../../movements/api/movementsApi';
+import MovementsTable from '../../movements/components/MovementsTable';
 import { fetchBalanceHistory, fetchMonthlySummary } from '../api/summaryApi';
 import AccountsPanel from '../components/AccountsPanel';
 import BalanceChart from '../components/BalanceChart';
@@ -47,9 +47,9 @@ export default function OverviewPage({ month: currentMonth, timeZone, onNewTrans
     [previousYear, year, timeZone, version],
   );
   const recent = useAsync(
-    () => fetchTransactions({ ...monthRange(month), size: 5 }),
+    () => fetchMovements({ ...monthRange(month), size: 5 }),
     [month, version],
-    'Não foi possível carregar as últimas transações.',
+    'Não foi possível carregar os últimos lançamentos.',
   );
 
   const balanceAt = (target: string) =>
@@ -162,19 +162,19 @@ export default function OverviewPage({ month: currentMonth, timeZone, onNewTrans
         )}
         <section className="panel min-w-0 flex-[2_1_520px]">
           <div className="mb-3 flex justify-between gap-2">
-            <h2 className="text-sm font-semibold">{isCurrent ? 'Últimas transações' : `Últimas transações de ${monthName}`}</h2>
+            <h2 className="text-sm font-semibold">{isCurrent ? 'Últimos lançamentos' : `Últimos lançamentos de ${monthName}`}</h2>
             <button className="font-medium text-finno-green hover:underline" onClick={() => onSeeAllTransactions(month)} type="button">
               Ver todas
             </button>
           </div>
           {recent.error && <ErrorNote message={recent.error} onRetry={recent.reload} />}
-          {!recent.data && recent.loading && <LoadingNote>Carregando transações...</LoadingNote>}
+          {!recent.data && recent.loading && <LoadingNote>Carregando lançamentos...</LoadingNote>}
           {recent.data && (
-            <TransactionsTable
-              caption="Últimas cinco transações"
+            <MovementsTable
+              caption="Últimos cinco lançamentos"
               categories={categories}
-              emptyMessage={`Nenhuma transação em ${monthName}.`}
-              transactions={recent.data.items}
+              emptyMessage={`Nenhum lançamento em ${monthName}.`}
+              movements={recent.data.items}
             />
           )}
         </section>

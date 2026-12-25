@@ -7,13 +7,7 @@ import type { ApiCategory } from '../categories/model/category';
 export type { CreateCategoryInput } from '../categories/model/category';
 
 export type { Account, AccountType, CreateAccountInput, UpdateAccountInput } from '../accounts/model/account';
-export type {
-  SaveTransactionInput,
-  Transaction,
-  TransactionPage,
-  TransactionQuery,
-  TransactionType,
-} from '../transactions/model/transaction';
+export type { SaveTransactionInput, Transaction, TransactionType } from '../transactions/model/transaction';
 export type { SaveTransferInput, Transfer } from '../transfers/model/transfer';
 
 export const accountTypeLabel = {

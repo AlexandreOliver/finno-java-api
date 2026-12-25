@@ -33,31 +33,3 @@ export interface SaveTransactionInput {
   /** Categoria do sistema ou do usuário, do mesmo tipo da movimentação (ADR 0008). */
   categoryId: string;
 }
-
-/** Filtros de `GET /api/v1/transactions`; todos opcionais. */
-export interface TransactionQuery {
-  /** Primeiro dia, inclusivo, como "2026-12-01". */
-  from?: string;
-  /** Último dia, inclusivo. */
-  to?: string;
-  type?: Transaction['type'];
-  accountId?: string;
-  categoryId?: string;
-  /** Trecho da descrição; maiúsculas e minúsculas são iguais. */
-  q?: string;
-  /** Página, a partir de 0. */
-  page?: number;
-  /** Itens por página, de 1 a 100; a API usa 50 quando não informado. */
-  size?: number;
-}
-
-/** Uma página de movimentações; os totais valem para o filtro inteiro, não só para a página. */
-export interface TransactionPage {
-  items: Transaction[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-  revenueCents: number;
-  expenseCents: number;
-}

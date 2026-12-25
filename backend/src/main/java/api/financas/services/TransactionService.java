@@ -1,8 +1,6 @@
 package api.financas.services;
 
 import api.financas.dtos.request.SaveTransactionRequest;
-import api.financas.dtos.request.TransactionSearchRequest;
-import api.financas.dtos.response.TransactionPageResponse;
 import api.financas.dtos.response.TransactionResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
@@ -13,10 +11,7 @@ import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
-import api.financas.persistence.LedgerEntryRepository;
 import api.financas.persistence.MovementRepository;
-import api.financas.persistence.TransactionFilter;
-import api.financas.persistence.TransactionTotals;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,49 +37,8 @@ public class TransactionService {
   private static final List<MovementKind> TRANSACTION_KINDS = List.of(MovementKind.ENTRADA, MovementKind.SAIDA);
 
   private final MovementRepository movementRepository;
-  private final LedgerEntryRepository ledgerEntryRepository;
   private final AccountRepository accountRepository;
   private final CategoryRepository categoryRepository;
-
-  /**
-   * Uma página das movimentações do usuário, mais recentes primeiro. Os filtros são combinados com "e";
-   * os totais e as somas de entradas e saídas valem para o filtro inteiro, não só para a página.
-   * Conta ou categoria de outro usuário não geram erro: apenas não encontram nada.
-   */
-  @Transactional(readOnly = true)
-  public TransactionPageResponse findPage(UserEntity owner, TransactionSearchRequest request) {
-    OccurrenceTime.requireOrderedPeriod(request.from(), request.to());
-    int page = SearchParams.pageOf(request.page());
-    int size = SearchParams.sizeOf(request.size());
-    TransactionFilter filter = new TransactionFilter(
-        owner.getId(),
-        OccurrenceTime.startOf(request.from()),
-        OccurrenceTime.endExclusiveOf(request.to()),
-        request.type(),
-        request.accountId(),
-        request.categoryId(),
-        SearchParams.searchOf(request.q())
-    );
-
-    TransactionTotals totals = ledgerEntryRepository.summarize(filter);
-    long offset = (long) page * size;
-    List<TransactionResponse> items = offset >= totals.count()
-        ? List.of()
-        : ledgerEntryRepository.findPage(filter, (int) offset, size)
-            .stream()
-            .map(TransactionService::toResponse)
-            .toList();
-
-    return new TransactionPageResponse(
-        items,
-        page,
-        size,
-        totals.count(),
-        (int) ((totals.count() + size - 1) / size),
-        totals.revenueCents(),
-        totals.expenseCents()
-    );
-  }
 
   @Transactional
   public TransactionResponse create(UserEntity owner, SaveTransactionRequest request) {

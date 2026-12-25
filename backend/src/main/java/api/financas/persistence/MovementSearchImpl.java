@@ -141,8 +141,12 @@ public class MovementSearchImpl implements MovementSearch {
         .otherwise(0);
   }
 
+  /** Faz {@code %} e {@code _} digitados pelo usuário valerem como texto, não como curinga. */
   private static String escapeLike(String text) {
-    return TransactionSearchImpl.escapeLike(text);
+    return text
+        .replace(String.valueOf(LIKE_ESCAPE), "" + LIKE_ESCAPE + LIKE_ESCAPE)
+        .replace("%", LIKE_ESCAPE + "%")
+        .replace("_", LIKE_ESCAPE + "_");
   }
 
   private static long orZero(Long value) {

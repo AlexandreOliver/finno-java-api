@@ -1,10 +1,10 @@
 package api.financas.services;
 
-import api.financas.dtos.request.TransactionSearchRequest;
+import api.financas.dtos.request.MovementSearchRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Validação dos parâmetros comuns às listagens paginadas (ADR 0012 e 0021). */
+/** Validação da página, do tamanho e da busca da lista unificada (ADRs 0012 e 0021). */
 final class SearchParams {
   private SearchParams() {
   }
@@ -21,12 +21,12 @@ final class SearchParams {
 
   static int sizeOf(Integer size) {
     if (size == null) {
-      return TransactionSearchRequest.DEFAULT_SIZE;
+      return MovementSearchRequest.DEFAULT_SIZE;
     }
-    if (size < 1 || size > TransactionSearchRequest.MAX_SIZE) {
+    if (size < 1 || size > MovementSearchRequest.MAX_SIZE) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          "O tamanho da página deve ficar entre 1 e " + TransactionSearchRequest.MAX_SIZE + "."
+          "O tamanho da página deve ficar entre 1 e " + MovementSearchRequest.MAX_SIZE + "."
       );
     }
     return size;
@@ -35,10 +35,10 @@ final class SearchParams {
   /** Busca vazia não filtra; espaços repetidos contam como um só. */
   static String searchOf(String q) {
     String search = TextNormalizer.normalizeOptional(q);
-    if (search != null && search.length() > TransactionSearchRequest.MAX_QUERY_LENGTH) {
+    if (search != null && search.length() > MovementSearchRequest.MAX_QUERY_LENGTH) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          "A busca deve ter no máximo " + TransactionSearchRequest.MAX_QUERY_LENGTH + " caracteres."
+          "A busca deve ter no máximo " + MovementSearchRequest.MAX_QUERY_LENGTH + " caracteres."
       );
     }
     return search;

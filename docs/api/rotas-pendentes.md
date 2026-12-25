@@ -17,7 +17,7 @@ Tudo foi resolvido. Os dados de exemplo saíram, e `frontend/src/features/financ
 | `GET /api/v1/categories` | Categorias do sistema e do usuário: `id`, `label`, `description`, `appliesTo`, `custom` ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)) |
 | `POST /api/v1/categories` | Cria uma categoria do usuário com `label`, `description` e `appliesTo`; nome repetido responde `409` |
 | `DELETE /api/v1/categories/{id}` | Exclui uma categoria do usuário sem uso |
-| `GET /api/v1/transactions` | Transações em páginas, mais recentes primeiro, com filtros `from`, `to`, `type`, `accountId`, `categoryId` e `q`, `page` e `size`; a resposta traz os totais e as somas de entradas e saídas do filtro ([entidade Transaction](../Entities/Transaction.md#consulta-pela-api), [ADR 0012](../decisions/0012-listagem-paginada-de-movimentacoes.md)) |
+| `GET /api/v1/movements` | Receitas, despesas e transferências em páginas, mais recentes primeiro, com filtros `from`, `to`, `type`, `accountId`, `categoryId` e `q`, `page` e `size`; a resposta traz os totais de entradas, saídas e transferências do filtro ([lista unificada](../Entities/Ledger.md#lista-unificada)). Substituiu `GET /api/v1/transactions` ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)) |
 | `POST /api/v1/transactions` | Cria uma transação; a categoria é informada por `categoryId` |
 | `PUT /api/v1/transactions/{id}` | Edita uma transação e reajusta os saldos |
 | `DELETE /api/v1/transactions/{id}` | Exclui permanentemente uma transação e reverte o saldo ([ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md)) |
@@ -74,7 +74,7 @@ Nenhuma. As rotas que faltavam existem.
 
 1. ~~Decidir o modelo de categorias, criar as rotas e trocar `categoryLabel` por `categoryId`.~~ Feito ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 2. ~~Ajustar o tipo de conta e passar o JSON para centavos inteiros.~~ Feito ([ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md) e [ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Data e hora local com fuso também feito ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)).
-3. ~~Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.~~ Feito.
+3. ~~Ampliar o `GET /api/v1/transactions` com filtros, paginação e totais.~~ Feito; depois a rota deu lugar a `GET /api/v1/movements` ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)).
 4. ~~Criar as rotas de resumo.~~ Feito ([ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md)).
 5. ~~No frontend, substituir os dados de exemplo pelas rotas.~~ Feito ([ADR 0016](../decisions/0016-frontend-ligado-a-api.md)). Em vez de um adaptador, o contrato das telas passou a ser o da API.
 6. ~~Mostrar as transferências e o resumo por tipo de local na tela de contas.~~ Feito.

@@ -16,7 +16,7 @@ import java.util.UUID;
  * Linhas do livro-razão (ADR 0020). Tudo que é por conta sai daqui: o saldo de uma conta muda
  * exatamente pela soma das suas linhas, sejam de receitas, despesas ou transferências.
  */
-public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID>, TransactionSearch {
+public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID> {
 
   boolean existsByAccount_Id(UUID accountId);
 

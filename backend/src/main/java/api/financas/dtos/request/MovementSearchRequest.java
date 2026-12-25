@@ -6,8 +6,9 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Parâmetros de {@code GET /api/v1/movements} (ADR 0021). Todos são opcionais; limites de página,
- * tamanho e busca são os de {@link TransactionSearchRequest}.
+ * Parâmetros de {@code GET /api/v1/movements} (ADR 0021). Todos são opcionais. A página começa em 0;
+ * o tamanho vai de 1 a {@link #MAX_SIZE}, com {@link #DEFAULT_SIZE} quando não informado; a busca tem
+ * no máximo {@link #MAX_QUERY_LENGTH} caracteres (ADR 0012).
  *
  * @param accountId movimentações com alguma linha nessa conta; numa transferência, origem ou destino
  * @param q         trecho da descrição; em transferências, também do nome das contas
@@ -21,4 +22,8 @@ public record MovementSearchRequest(
     String q,
     Integer page,
     Integer size
-) { }
+) {
+  public static final int DEFAULT_SIZE = 50;
+  public static final int MAX_SIZE = 100;
+  public static final int MAX_QUERY_LENGTH = 200;
+}

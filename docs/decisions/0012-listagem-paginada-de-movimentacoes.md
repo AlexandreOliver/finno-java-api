@@ -1,6 +1,6 @@
 # ADR 0012: Listagem paginada e filtrada de movimentações
 
-- Status: Adotada
+- Status: Substituida em parte pela [ADR 0023](0023-remocao-da-listagem-de-transacoes.md): a rota `GET /api/v1/transactions` foi removida, e estas regras de filtros, totais e paginação valem agora para `GET /api/v1/movements`.
 
 ## Contexto
 

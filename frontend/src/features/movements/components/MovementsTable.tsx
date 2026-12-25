@@ -11,9 +11,12 @@ type MovementsTableProps = {
   categories: Category[];
   caption: string;
   emptyMessage: string;
-  /** Só receitas e despesas são editadas; transferências são excluídas e lançadas de novo. */
-  onEdit: (movement: Movement) => void;
-  onDelete: (movement: Movement) => void;
+  /**
+   * Com `onEdit` e `onDelete`, a tabela ganha a coluna de ações. Só receitas e despesas são
+   * editadas; transferências são excluídas e lançadas de novo.
+   */
+  onEdit?: (movement: Movement) => void;
+  onDelete?: (movement: Movement) => void;
   editingId?: string | null;
   busyId?: string | null;
 };
@@ -34,6 +37,7 @@ export function movementName(movement: Movement): string {
  */
 export default function MovementsTable({ movements, categories, caption, emptyMessage, onEdit, onDelete, editingId, busyId }: MovementsTableProps) {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const actions = onEdit && onDelete ? { onEdit, onDelete } : null;
   const categoryById = new Map(categories.map(category => [category.id, category]));
   const baseCell = 'border-t border-finno-line-soft px-2 py-2 sm:px-2.5';
   const cell = `${baseCell} whitespace-nowrap`;
@@ -50,13 +54,15 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
             <th className="hidden px-2.5 pb-2 font-medium sm:table-cell" scope="col">Categoria</th>
             <th className="hidden px-2.5 pb-2 font-medium md:table-cell" scope="col">Conta</th>
             <th className="px-2.5 pb-2 text-right font-medium" scope="col">Valor</th>
-            <th className="w-px px-2.5 pb-2 text-right font-medium" scope="col"><span className="sr-only">Ações</span></th>
+            {actions && (
+              <th className="w-px px-2.5 pb-2 text-right font-medium" scope="col"><span className="sr-only">Ações</span></th>
+            )}
           </tr>
         </thead>
         <tbody>
           {movements.length === 0 && (
             <tr>
-              <td className={`${cell} py-8 text-center text-finno-muted`} colSpan={6}>{emptyMessage}</td>
+              <td className={`${cell} py-8 text-center text-finno-muted`} colSpan={actions ? 6 : 5}>{emptyMessage}</td>
             </tr>
           )}
           {movements.map((movement, index) => {
@@ -101,45 +107,47 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                 }`}>
                   {isTransfer ? formatBRL(movement.amountCents) : formatBRL(signed, { signed: true })}
                 </td>
-                <td className={`${cell} w-px py-1 text-right`}>
-                  {confirmingId === movement.id ? (
-                    <span className="inline-flex items-center gap-1">
-                      <button
-                        aria-label={`Confirmar exclusão de ${name}`}
-                        className="h-9 rounded-md bg-finno-red/15 px-2.5 text-xs font-semibold text-finno-red hover:bg-finno-red/25"
-                        onClick={() => {
-                          setConfirmingId(null);
-                          onDelete(movement);
-                        }}
-                        type="button"
-                      >
-                        Excluir
-                      </button>
-                      <button className="h-9 rounded-md px-2 text-xs text-finno-muted hover:text-finno-ink" onClick={() => setConfirmingId(null)} type="button">
-                        Cancelar
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="inline-flex gap-0.5">
-                      {isTransfer ? (
-                        <span aria-hidden="true" className="size-9" />
-                      ) : (
-                        <button aria-label={`Editar ${name}`} className={iconButton} onClick={() => onEdit(movement)} type="button">
-                          <Pencil aria-hidden="true" size={15} />
+                {actions && (
+                  <td className={`${cell} w-px py-1 text-right`}>
+                    {confirmingId === movement.id ? (
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          aria-label={`Confirmar exclusão de ${name}`}
+                          className="h-9 rounded-md bg-finno-red/15 px-2.5 text-xs font-semibold text-finno-red hover:bg-finno-red/25"
+                          onClick={() => {
+                            setConfirmingId(null);
+                            actions.onDelete(movement);
+                          }}
+                          type="button"
+                        >
+                          Excluir
                         </button>
-                      )}
-                      <button
-                        aria-label={`Excluir ${name}`}
-                        className={iconButton}
-                        disabled={busyId === movement.id}
-                        onClick={() => setConfirmingId(movement.id)}
-                        type="button"
-                      >
-                        <Trash2 aria-hidden="true" size={15} />
-                      </button>
-                    </span>
-                  )}
-                </td>
+                        <button className="h-9 rounded-md px-2 text-xs text-finno-muted hover:text-finno-ink" onClick={() => setConfirmingId(null)} type="button">
+                          Cancelar
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="inline-flex gap-0.5">
+                        {isTransfer ? (
+                          <span aria-hidden="true" className="size-9" />
+                        ) : (
+                          <button aria-label={`Editar ${name}`} className={iconButton} onClick={() => actions.onEdit(movement)} type="button">
+                            <Pencil aria-hidden="true" size={15} />
+                          </button>
+                        )}
+                        <button
+                          aria-label={`Excluir ${name}`}
+                          className={iconButton}
+                          disabled={busyId === movement.id}
+                          onClick={() => setConfirmingId(movement.id)}
+                          type="button"
+                        >
+                          <Trash2 aria-hidden="true" size={15} />
+                        </button>
+                      </span>
+                    )}
+                  </td>
+                )}
               </tr>
             );
           })}

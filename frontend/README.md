@@ -37,8 +37,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
 - **Visão geral:** abre no mês atual, e as setas trocam o mês de todos os
   blocos: indicadores (receitas, despesas, resultado e taxa de poupança, com
   variação contra o mês anterior; nos meses passados, o saldo no fim do mês),
-  despesas por categoria, variação de cada conta e as cinco últimas transações
-  do mês, com "Ver todas" abrindo a tela de transações no mesmo mês. O gráfico
+  despesas por categoria, variação de cada conta e os cinco últimos lançamentos
+  do mês (transferências incluídas, vindos de `/api/v1/movements`), com "Ver todas" abrindo a tela de transações no mesmo mês. O gráfico
   de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
   o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do
   mês e a variação sobre o anterior. Os números vêm de `/api/v1/summary/*`.
@@ -95,8 +95,8 @@ npm run build
 - `src/features/auth/`: cliente da API de autenticação e de `/users/me`, contexto JWT, formulário e página de login.
 - `src/features/finance/`: tipos usados pelas telas (reexportados dos clientes HTTP), cores das categorias, cálculos de apoio e `FinanceDataContext`, que guarda contas e categorias e executa as gravações.
 - `src/features/overview/`: cliente dos resumos (`api/summaryApi.ts`), visão geral e seus painéis.
-- `src/features/transactions/`: cliente de `/api/v1/transactions` (gravação e as últimas transações da visão geral), tela de transações, tabela da visão geral e formulário de transações.
-- `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências.
+- `src/features/transactions/`: cliente de `/api/v1/transactions` (só gravação), tela de transações e formulário de transações.
+- `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências, usada na tela de Transações e, sem a coluna de ações, na visão geral.
 - `src/features/accounts/`: cliente de `/api/v1/accounts`, tela de contas, gráfico de barras do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
 - `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.

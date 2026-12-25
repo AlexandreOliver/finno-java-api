@@ -27,45 +27,7 @@ Representa uma movimentação financeira executada.
 
 ## Consulta pela API
 
-Para receitas, despesas e transferências na mesma lista, use `GET /api/v1/movements` ([livro-razão](./Ledger.md#lista-unificada)).
-
-`GET /api/v1/transactions` lista, em páginas, as movimentações das contas pertencentes ao
-usuário autenticado, das mais recentes para as mais antigas. Todos os parâmetros são opcionais e se combinam com "e":
-
-| Parâmetro | Efeito |
-|---|---|
-| `from`, `to` | Datas `YYYY-MM-DD`, inclusivas, comparadas com a data local de cada movimentação. Data inicial posterior à final responde `400`. |
-| `type` | `ENTRADA` ou `SAIDA`. |
-| `accountId` | Só movimentações dessa conta. |
-| `categoryId` | Só movimentações dessa categoria. |
-| `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas; espaços nas pontas e repetidos são ignorados, e `%` e `_` valem como texto. Acentos contam (`cafe` não encontra `Café`). Até 200 caracteres. |
-| `page` | Página, a partir de `0` (padrão `0`). |
-| `size` | Itens por página, de `1` a `100` (padrão `50`). |
-
-Valores fora desses limites, `type` desconhecido ou id que não é UUID respondem `400`. Conta ou
-categoria de outro usuário não geram erro: o resultado só vem vazio.
-
-A resposta é um objeto:
-
-```json
-{
-  "items": [ { "id": "…", "description": "Mercado", "type": "SAIDA", "amountCents": 42350,
-               "paidAt": "2026-12-20T14:35", "timeZone": "America/Sao_Paulo",
-               "accountId": "…", "accountLabel": "Conta principal", "accountType": "BANK",
-               "categoryId": "…", "categoryLabel": "Alimentação" } ],
-  "page": 0,
-  "size": 50,
-  "totalElements": 18,
-  "totalPages": 1,
-  "revenueCents": 1533000,
-  "expenseCents": 677900
-}
-```
-
-`totalElements`, `totalPages`, `revenueCents` e `expenseCents` valem para o filtro inteiro, não
-só para a página. Uma página além da última vem com `items` vazio e os mesmos totais. Empates de
-data e hora são desempatados pelo `id`, para que a ordem seja estável entre páginas. O motivo e as
-alternativas estão na [ADR 0012](../decisions/0012-listagem-paginada-de-movimentacoes.md).
+Receitas e despesas são listadas, junto com as transferências, em `GET /api/v1/movements`, com filtro `type=ENTRADA` ou `type=SAIDA` para ver só um tipo ([lista unificada](./Ledger.md#lista-unificada)). A antiga `GET /api/v1/transactions` foi removida ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)); as regras de filtros, totais e paginação que ela seguia ([ADR 0012](../decisions/0012-listagem-paginada-de-movimentacoes.md)) valem para a lista unificada.
 
 ### Cadastro, edição e exclusão
 

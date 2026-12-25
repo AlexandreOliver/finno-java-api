@@ -121,29 +121,6 @@ function createFakeApi() {
     }
 
     if (resource === 'transactions') {
-      if (method === 'GET') {
-        const param = name => searchParams.get(name);
-        const q = param('q')?.toLowerCase();
-        const filtered = state.transactions
-          .filter(tx => !param('from') || tx.paidAt.slice(0, 10) >= param('from'))
-          .filter(tx => !param('to') || tx.paidAt.slice(0, 10) <= param('to'))
-          .filter(tx => !param('type') || tx.type === param('type'))
-          .filter(tx => !param('accountId') || tx.accountId === param('accountId'))
-          .filter(tx => !param('categoryId') || tx.categoryId === param('categoryId'))
-          .filter(tx => !q || tx.description.toLowerCase().includes(q))
-          .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
-        const page = Number(param('page') ?? 0);
-        const size = Number(param('size') ?? 50);
-        return json({
-          items: filtered.slice(page * size, (page + 1) * size).map(transactionJson),
-          page,
-          size,
-          totalElements: filtered.length,
-          totalPages: Math.ceil(filtered.length / size),
-          revenueCents: sum(filtered.filter(tx => tx.type === 'ENTRADA'), tx => tx.amountCents),
-          expenseCents: sum(filtered.filter(tx => tx.type === 'SAIDA'), tx => tx.amountCents),
-        });
-      }
       if (method === 'POST') {
         const tx = { id: newId('tx'), ...body };
         state.transactions.push(tx);
@@ -451,10 +428,10 @@ describe('workspace', () => {
     expect(history.get('year')).toBe('2026');
     expect(history.get('timeZone')).toBe(TIME_ZONE);
 
-    const recent = await screen.findByRole('table', { name: /últimas cinco transações/i });
+    const recent = await screen.findByRole('table', { name: /últimos cinco lançamentos/i });
     // Só as de dezembro: a feira de novembro fica de fora.
     expect(within(recent).getAllByRole('row').slice(1)).toHaveLength(3);
-    const recentQuery = requests('GET', '/api/v1/transactions')[0].params;
+    const recentQuery = requests('GET', '/api/v1/movements')[0].params;
     expect(recentQuery.get('size')).toBe('5');
     expect(recentQuery.get('from')).toBe('2026-12-01');
     expect(recentQuery.get('to')).toBe('2026-12-31');
@@ -476,8 +453,8 @@ describe('workspace', () => {
     // Despesa de novembro (a feira) e resultado negativo de mesmo valor.
     expect(await within(indicators).findAllByText(/R\$\s100,00/)).toHaveLength(2);
 
-    expect(await screen.findByRole('heading', { name: 'Últimas transações de novembro' })).toBeInTheDocument();
-    const recent = screen.getByRole('table', { name: /últimas cinco transações/i });
+    expect(await screen.findByRole('heading', { name: 'Últimos lançamentos de novembro' })).toBeInTheDocument();
+    const recent = screen.getByRole('table', { name: /últimos cinco lançamentos/i });
     await waitFor(() => expect(within(recent).getAllByRole('row').slice(1)).toHaveLength(1));
     expect(within(recent).getByText('Feira')).toBeInTheDocument();
     expect(screen.getByText('Saldos de hoje; variação em novembro.')).toBeInTheDocument();

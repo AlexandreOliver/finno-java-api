@@ -43,7 +43,7 @@ Com o livro-razão ([ADR 0020](0020-livro-razao.md)), as duas coisas viram consu
 
 - A tela de Contas carrega o histórico de todas as contas com uma chamada por ano escolhido. A de Transações passa a usar `/movements`.
 - A soma das contas em cada mês igual ao saldo total é coberta por teste e serve para conferir as duas rotas.
-- Há duas listagens paginadas com regras parecidas. A validação de página, tamanho e busca é compartilhada (`SearchParams`), e a remoção de `GET /transactions` fica registrada no roadmap.
+- Há duas listagens paginadas com regras parecidas. A validação de página, tamanho e busca é compartilhada (`SearchParams`), e a remoção de `GET /transactions` fica registrada no roadmap. Feita na [ADR 0023](0023-remocao-da-listagem-de-transacoes.md).
 
 ## Referências
 

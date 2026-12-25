@@ -52,7 +52,7 @@ O desenho escolhido, a proposta B revisada, foi discutido em várias rodadas. As
 ## Consequências
 
 - `TransferList` e `fetchTransfers` saíram do frontend. `GET /api/v1/transfers` continua na API, mas a tela não o usa mais.
-- A visão geral ainda usa `GET /api/v1/transactions` para as cinco últimas transações do mês. A remoção dessa rota, registrada no roadmap, depende de trocar esse bloco também.
+- A visão geral ainda usa `GET /api/v1/transactions` para as cinco últimas transações do mês. A remoção dessa rota, registrada no roadmap, depende de trocar esse bloco também. Feita na [ADR 0023](0023-remocao-da-listagem-de-transacoes.md).
 - O padrão de dados da [ADR 0016](0016-frontend-ligado-a-api.md) continua: as telas usam `useAsync` e recarregam quando `version` muda depois de uma gravação.
 
 ## Referências

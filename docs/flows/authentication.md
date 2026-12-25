@@ -52,7 +52,7 @@ O frontend mantém o access token em memória e chama `POST /api/v1/auth/refresh
 
 ## Movimentações e dashboard
 
-- `GET /api/v1/transactions` lista, em páginas, as transações das contas do usuário autenticado, com filtros por tipo, conta, categoria e descrição e com os totais do filtro ([ADR 0012](../decisions/0012-listagem-paginada-de-movimentacoes.md), [entidade Transaction](../Entities/Transaction.md#consulta-pela-api)).
+- `GET /api/v1/movements` lista, em páginas, as receitas, despesas e transferências do usuário autenticado, com filtros por tipo, conta, categoria e descrição e com os totais do filtro ([ADR 0021](../decisions/0021-saldo-por-conta-e-lista-unificada.md), [lista unificada](../Entities/Ledger.md#lista-unificada)). `GET /api/v1/transactions` foi removida ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)).
 - `from` e `to` são parâmetros opcionais no formato `YYYY-MM-DD`; quando usados, incluem o dia inteiro e são comparados com a data local de cada movimentação ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)). Intervalo invertido retorna `400`.
 - Cada item inclui conta, categoria, tipo, valor em centavos (`amountCents`) e data da movimentação. O proprietário é sempre inferido do JWT.
 - Os totais do painel vêm de `GET /api/v1/summary/monthly` e `GET /api/v1/summary/balance-history` ([resumos do painel](dashboard-summary.md)).

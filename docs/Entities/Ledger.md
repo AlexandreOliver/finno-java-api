@@ -2,7 +2,7 @@
 
 Desde a V7, receitas, despesas e transferências são gravadas num livro-razão: cada movimentação é um **cabeçalho** (`movements`) e o efeito dela no dinheiro são **linhas por conta** (`ledger_entries`), com sinal. A decisão, as alternativas e as consequências estão na [ADR 0020](../decisions/0020-livro-razao.md).
 
-As rotas não mudaram: a API continua expondo receitas e despesas como [Transaction](./Transaction.md) e transferências como [Transfer](./Transfer.md).
+Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transaction.md) e transferências, [Transfer](./Transfer.md). A listagem das duas fica em `GET /api/v1/movements` ([lista unificada](#lista-unificada)).
 
 ## `Movement` (tabela `movements`)
 
@@ -47,16 +47,18 @@ As rotas não mudaram: a API continua expondo receitas e despesas como [Transact
 
 ## Lista unificada
 
-`GET /api/v1/movements` lista receitas, despesas e transferências numa só paginação, com os filtros de `/transactions` e o tipo `TRANSFERENCIA`. Cada item traz `type`, `description`, `amountCents`, `occurredAt` e `timeZone`; receitas e despesas preenchem `accountId`, `accountLabel`, `accountType`, `categoryId` e `categoryLabel`, e transferências preenchem `sourceAccount*` e `targetAccount*`, com `null` nos campos do outro tipo.
+`GET /api/v1/movements` lista receitas, despesas e transferências numa só paginação, das mais recentes para as mais antigas, com empates desempatados pelo `id`. É a única listagem de movimentações da API ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)). Todos os parâmetros são opcionais e se combinam com "e". Cada item traz `type`, `description`, `amountCents`, `occurredAt` e `timeZone`; receitas e despesas preenchem `accountId`, `accountLabel`, `accountType`, `categoryId` e `categoryLabel`, e transferências preenchem `sourceAccount*` e `targetAccount*`, com `null` nos campos do outro tipo.
 
 | Parâmetro | Efeito |
 |---|---|
-| `from`, `to` | Datas `YYYY-MM-DD`, inclusivas, comparadas com a data local. |
+| `from`, `to` | Datas `YYYY-MM-DD`, inclusivas, comparadas com a data local. Data inicial posterior à final responde `400`. |
 | `type` | `ENTRADA`, `SAIDA` ou `TRANSFERENCIA`. |
 | `accountId` | Movimentações com linha nessa conta; numa transferência, origem ou destino. |
 | `categoryId` | Só receitas e despesas dessa categoria; nunca transferências. |
-| `q` | Trecho da descrição; em transferências, também do nome da conta de origem ou de destino. |
-| `page`, `size` | Como em `/transactions`: página a partir de `0`, de `1` a `100` itens (padrão `50`). |
+| `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas, com `%` e `_` valendo como texto, até 200 caracteres; em transferências, também do nome da conta de origem ou de destino. |
+| `page`, `size` | Página a partir de `0`; de `1` a `100` itens (padrão `50`). |
+
+Valores fora desses limites, `type` desconhecido ou id que não é UUID respondem `400`. Conta ou categoria de outro usuário não geram erro: o resultado só vem vazio.
 
 A resposta traz `items`, `page`, `size`, `totalElements`, `totalPages`, `revenueCents`, `expenseCents` e `transfersCents`, todos do filtro inteiro. Transferências não entram em receitas nem em despesas. O motivo e as alternativas estão na [ADR 0021](../decisions/0021-saldo-por-conta-e-lista-unificada.md).
 
