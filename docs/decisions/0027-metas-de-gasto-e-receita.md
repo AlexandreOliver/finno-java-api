@@ -39,7 +39,7 @@ Pedido do usuário: as metas mensais devem valer para um mês específico, e no 
 
 ### Telas
 
-- **Planejamento:** o bloco **Metas**, abaixo da janela dos próximos meses, com setas de mês. Mostra as metas que valem no mês escolhido, com a vigência de cada uma ("desde dez/2026", "só em jan/2027"). Criar e mudar o valor abrem o painel lateral; tirar oferece "só deste mês", "encerrar a partir deste mês" e "excluir de vez".
+- **Planejamento:** o bloco **Metas**, abaixo da janela dos próximos meses, com cada meta num card com a barra de progresso, com setas de mês. Mostra as metas que valem no mês escolhido, com a vigência de cada uma ("desde dez/2026", "só em jan/2027"). Criar e mudar o valor abrem o painel lateral; tirar oferece "só deste mês", "encerrar a partir deste mês" e "excluir de vez".
 - **Visão geral:** o bloco **Metas** do mês escolhido (as anuais no ano dele), com uma barra por meta: o lançado em cor cheia, o planejado em cor clara e um traço no valor da meta. Some quando não há metas.
 - Uma categoria com meta não pode ser excluída (`409`): exclui-se a meta antes, como acontece com os planejados.
 

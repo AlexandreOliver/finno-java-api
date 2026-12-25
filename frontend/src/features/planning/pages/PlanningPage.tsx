@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
@@ -8,6 +8,7 @@ import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { createPlannedItem, deletePlannedItem, fetchOccurrences, fetchPlannedItems, updatePlannedItem } from '../api/plannedApi';
 import GoalsPanel from '../../goals/components/GoalsPanel';
+import MonthGroup from '../components/MonthGroup';
 import OccurrenceList from '../components/OccurrenceList';
 import PlannedItemForm from '../components/PlannedItemForm';
 import { useOccurrenceActions } from '../components/useOccurrenceActions';
@@ -23,8 +24,6 @@ type Panel = { kind: 'create' } | { kind: 'edit'; item: PlannedItem };
 
 /** Quantos meses, a partir do atual, a tela mostra. */
 const MONTHS_AHEAD = 12;
-/** Quantos meses inteiros cabem na janela de "Próximos meses"; os seguintes rolam dentro dela. */
-const VISIBLE_MONTHS = 3;
 /** Até quantos meses para trás as atrasadas aparecem. */
 const MONTHS_BACK = 12;
 
@@ -41,6 +40,11 @@ function expectedCents(occurrence: PlannedOccurrence): number {
     return 0;
   }
   return occurrence.realizedAmountCents ?? occurrence.amountCents;
+}
+
+/** Soma prevista de um tipo: o lançado, quando houver; nada, nas puladas. */
+function sumOf(occurrences: PlannedOccurrence[], type: PlannedOccurrence['type']): number {
+  return occurrences.filter(occurrence => occurrence.type === type).reduce((sum, occurrence) => sum + expectedCents(occurrence), 0);
 }
 
 /**
@@ -64,21 +68,16 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
     'Não foi possível carregar as ocorrências dos planejados.',
   );
   const actions = useOccurrenceActions({ now, timeZone });
-  const windowRef = useRef<HTMLDivElement>(null);
-  const [windowHeight, setWindowHeight] = useState<number | undefined>(undefined);
-
-  // A janela termina onde começa o quarto mês, para mostrar sempre três meses inteiros (e os
-  // atrasados, quando houver), seja qual for o número de lançamentos de cada um.
-  useLayoutEffect(() => {
-    function measure() {
-      const blocks = windowRef.current?.querySelectorAll<HTMLElement>('[data-month-block]');
-      const next = blocks?.[VISIBLE_MONTHS];
-      setWindowHeight(next ? next.offsetTop - 8 : undefined);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = (key: string) => setExpanded(current => {
+    const next = new Set(current);
+    if (next.has(key)) {
+      next.delete(key);
+    } else {
+      next.add(key);
     }
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [occurrences.data]);
+    return next;
+  });
 
   async function save(input: SavePlannedItemInput): Promise<string> {
     const editing = panel?.kind === 'edit' ? panel.item : null;
@@ -147,51 +146,57 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
         <section aria-labelledby="planning-upcoming-title" className="panel flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-baseline gap-x-2.5">
             <h2 className="text-sm font-semibold" id="planning-upcoming-title">Próximos meses</h2>
-            <span className="text-xs text-finno-muted">os próximos {MONTHS_AHEAD} meses; role para ver mais</span>
+            <span className="text-xs text-finno-muted">os próximos {MONTHS_AHEAD} meses; clique num mês para ver os planejados</span>
           </div>
           {occurrences.error && <ErrorNote message={occurrences.error} onRetry={occurrences.reload} />}
           {!occurrences.data && occurrences.loading && <LoadingNote>Carregando as ocorrências...</LoadingNote>}
 
-          {/* Janela fixa: três meses inteiros; o resto rola dentro dela. */}
+          {/* Janela fixa: os meses vêm recolhidos, com o resumo; o resto rola dentro dela. */}
           <div
             aria-label="Ocorrências dos próximos meses"
-            className="relative -mr-2 flex flex-col gap-4 overflow-y-auto pr-2 [scrollbar-color:var(--color-finno-line)_transparent]"
-            ref={windowRef}
+            className="-mr-2 flex max-h-[480px] flex-col overflow-y-auto pr-2 [scrollbar-color:var(--color-finno-line)_transparent]"
             role="region"
-            style={{ maxHeight: windowHeight }}
             tabIndex={0}
           >
-
           {overdue.length > 0 && (
-            <div>
-              <h3 className="text-[13px] font-semibold text-finno-red">Atrasados</h3>
+            <MonthGroup
+              alert
+              count={overdue.length}
+              expanded={expanded.has('overdue')}
+              expenseCents={sumOf(overdue, 'SAIDA')}
+              onToggle={() => toggle('overdue')}
+              pendingCount={overdue.length}
+              revenueCents={sumOf(overdue, 'ENTRADA')}
+              title="Atrasados"
+            >
               <OccurrenceList label="Planejados atrasados" occurrences={overdue} {...listProps} />
-            </div>
+            </MonthGroup>
           )}
 
           {occurrences.data && months.map(target => {
             const inMonth = list.filter(occurrence => occurrence.dueOn.slice(0, 7) === target);
-            const revenue = inMonth.filter(occurrence => occurrence.type === 'ENTRADA').reduce((sum, occurrence) => sum + expectedCents(occurrence), 0);
-            const expense = inMonth.filter(occurrence => occurrence.type === 'SAIDA').reduce((sum, occurrence) => sum + expectedCents(occurrence), 0);
             return (
-              <div data-month-block="" key={target}>
-                <div className="sticky top-0 z-10 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-finno-line-soft bg-finno-panel pb-1.5 pt-0.5">
-                  <h3 className="text-[13px] font-semibold">{formatMonthLabel(target)}</h3>
-                  <span className="num ml-auto text-xs text-finno-green">{formatBRL(revenue, { signed: revenue !== 0 })}</span>
-                  <span className="num text-xs text-finno-red">{formatBRL(-expense, { signed: expense !== 0 })}</span>
-                  <span className="num text-xs text-finno-muted">= {formatBRL(revenue - expense, { signed: revenue !== expense })}</span>
-                </div>
+              <MonthGroup
+                count={inMonth.length}
+                expanded={expanded.has(target)}
+                expenseCents={sumOf(inMonth, 'SAIDA')}
+                key={target}
+                onToggle={() => toggle(target)}
+                pendingCount={inMonth.filter(occurrence => occurrence.status === 'PENDING').length}
+                revenueCents={sumOf(inMonth, 'ENTRADA')}
+                title={formatMonthLabel(target)}
+              >
                 {inMonth.length === 0 ? (
                   <p className="py-2 text-xs text-finno-muted">Nada planejado.</p>
                 ) : (
                   <OccurrenceList label={`Planejados de ${formatMonthLabel(target).toLowerCase()}`} occurrences={inMonth} {...listProps} />
                 )}
-              </div>
+              </MonthGroup>
             );
           })}
           </div>
         </section>
-          <GoalsPanel initialMonth={month} />
+          <GoalsPanel initialMonth={month} timeZone={timeZone} />
         </div>
 
         <section aria-labelledby="planning-items-title" className="panel flex min-w-0 flex-[1_1_300px] flex-col gap-3 lg:max-w-[400px]">

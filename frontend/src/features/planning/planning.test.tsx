@@ -120,7 +120,13 @@ describe('planejamento', () => {
 
     render(<FinanceDataProvider><PlanningPage now={NOW} timeZone={TIME_ZONE} /></FinanceDataProvider>);
 
-    const december = await screen.findByRole('list', { name: 'Planejados de dezembro de 2026' });
+    const decemberGroup = await screen.findByRole('button', { name: /Dezembro de 2026/ });
+    expect(decemberGroup.getAttribute('aria-expanded')).toBe('false');
+    expect(decemberGroup.textContent).toMatch(/1 planejado.*Entradas.*R\$\s4\.800,00.*Saídas.*R\$\s0,00.*Saldo.*\+ R\$\s4\.800,00/);
+    expect(screen.queryByRole('list', { name: 'Planejados de dezembro de 2026' })).toBeNull();
+    fireEvent.click(decemberGroup);
+    fireEvent.click(screen.getByRole('button', { name: /Janeiro de 2027/ }));
+    const december = screen.getByRole('list', { name: 'Planejados de dezembro de 2026' });
     expect(within(december).getByText('Atrasado')).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Receitas planejadas' }).textContent).toMatch(/Todo dia 5/);
 

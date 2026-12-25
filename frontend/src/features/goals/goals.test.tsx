@@ -113,6 +113,9 @@ describe('metas', () => {
       if (url === '/api/v1/accounts') return jsonResponse([]);
       if (url === '/api/v1/categories') return jsonResponse(categories.map(({ color: _color, ...rest }) => rest));
       if (method === 'GET' && url.startsWith('/api/v1/goals?')) return jsonResponse(url.includes('2026-12') ? goals : []);
+      if (method === 'GET' && url.startsWith('/api/v1/goals/progress?')) {
+        return jsonResponse(url.includes('2026-12') ? goals.map(goal => progress({ goalId: goal.id })) : []);
+      }
       if (method === 'DELETE') {
         goals = [];
         return { ok: true, status: 204, json: async () => null } as Response;
@@ -120,9 +123,9 @@ describe('metas', () => {
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
 
-    render(<FinanceDataProvider><GoalsPanel initialMonth="2026-12" /></FinanceDataProvider>);
+    render(<FinanceDataProvider><GoalsPanel initialMonth="2026-12" timeZone="America/Sao_Paulo" /></FinanceDataProvider>);
     const list = await screen.findByRole('list', { name: 'Metas' });
-    expect(list.textContent).toMatch(/Gasto com Alimentação.*no máximo por mês · desde out\/2026/);
+    expect(list.textContent).toMatch(/Gasto com Alimentação.*Dentro da meta.*R\$\s300,00 de R\$\s1\.000,00.*No máximo por mês, desde out\/2026/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Tirar a meta Gasto com Alimentação' }));
     fireEvent.click(screen.getByRole('button', { name: 'Tirar só de dez/2026' }));

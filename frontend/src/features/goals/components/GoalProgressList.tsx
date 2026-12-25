@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatBRL } from '../../../shared/lib/format';
 import { describeGoal, statusLabel, type GoalProgress, type GoalStatus } from '../model/goal';
 
@@ -23,16 +24,28 @@ function remainder(goal: GoalProgress): string {
  * Progresso das metas (ADR 0027): o lançado em cor cheia e os planejados pendentes em cor clara,
  * sobre uma régua que marca o valor da meta.
  */
-export default function GoalProgressList({ goals, label }: { goals: GoalProgress[]; label: string }) {
+type GoalProgressListProps = {
+  goals: GoalProgress[];
+  label: string;
+  /** Mostra cada meta num card, como no Planejamento. */
+  cards?: boolean;
+  /** Conteúdo ao pé de cada meta, como a vigência. */
+  footer?: (goal: GoalProgress) => ReactNode;
+};
+
+export default function GoalProgressList({ goals, label, cards = false, footer }: GoalProgressListProps) {
   return (
-    <ul aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-8 gap-y-4">
+    <ul
+      aria-label={label}
+      className={`grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] ${cards ? 'gap-3' : 'gap-x-8 gap-y-4'}`}
+    >
       {goals.map(goal => {
         const scale = Math.max(goal.amountCents, goal.realizedCents + goal.pendingCents);
         const realized = (Math.min(goal.realizedCents, scale) / scale) * 100;
         const pending = (goal.pendingCents / scale) * 100;
         const target = (goal.amountCents / scale) * 100;
         return (
-          <li key={goal.goalId}>
+          <li className={cards ? 'flex flex-col rounded-lg border border-finno-line bg-finno-field p-3' : undefined} key={goal.goalId}>
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="font-medium">{describeGoal(goal)}</span>
               <span className="text-xs text-finno-muted">{goal.period === 'MONTHLY' ? 'no mês' : 'no ano'}</span>
@@ -51,6 +64,7 @@ export default function GoalProgressList({ goals, label }: { goals: GoalProgress
               <span>{remainder(goal)}</span>
               {goal.pendingCents > 0 && <span>+ {formatBRL(goal.pendingCents)} planejado</span>}
             </div>
+            {footer?.(goal)}
           </li>
         );
       })}
