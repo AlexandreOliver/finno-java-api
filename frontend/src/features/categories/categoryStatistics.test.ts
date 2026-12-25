@@ -55,7 +55,9 @@ describe('números das categorias', () => {
   });
 
   test('descreve a variação e se ela é boa ou ruim', () => {
-    expect(changeText(90000, 25000)).toBe('+260%');
+    expect(changeText(90000, 25000)).toBe('+3.5x');
+    expect(changeText(50000, 25000)).toBe('+100%');
+    expect(changeText(100000, 25000)).toBe('4x');
     expect(changeText(5000, 50000)).toBe('−90%');
     expect(changeText(100, null)).toBeNull();
     expect(changeTone('SAIDA', 90000, 25000)).toBe('bad');

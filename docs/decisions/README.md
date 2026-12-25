@@ -36,6 +36,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0030: Reserva de emergência, metas de poupança e indicadores](0030-reserva-de-emergencia-e-metas-de-poupanca.md)
 - [ADR 0031: Tela de Categorias com análise por categoria](0031-tela-de-categorias-com-analise.md)
 - [ADR 0032: Seleção em lote e filtro de várias contas em Transações](0032-selecao-em-lote-e-filtro-de-varias-contas.md)
+- [ADR 0033: Variações acima de 100% mostradas em vezes](0033-variacoes-altas-em-vezes.md)
 
 ## Modelo para novas decisões
 
