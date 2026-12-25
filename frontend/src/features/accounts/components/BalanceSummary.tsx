@@ -10,31 +10,42 @@ function sumCents(accounts: Account[]): number {
 }
 
 /**
- * Mostra o total e como ele está dividido. Transferências mudam a divisão, nunca o total
- * (ADR 0007).
+ * Faixa com o total e como ele está dividido entre bancos e espécie, com uma barra de
+ * proporção. Transferências mudam a divisão, nunca o total (ADR 0007).
  */
 export default function BalanceSummary({ accounts }: BalanceSummaryProps) {
   const cash = sumCents(accounts.filter(account => account.type === 'CASH'));
   const bank = sumCents(accounts.filter(account => account.type === 'BANK'));
-  const items = [
-    { label: 'Total', value: cash + bank, emphasis: true },
-    { label: 'Em espécie', value: cash, emphasis: false },
-    { label: 'Em bancos', value: bank, emphasis: false },
-  ];
+  // Saldos negativos não ocupam espaço na barra.
+  const positive = Math.max(bank, 0) + Math.max(cash, 0);
+  const bankShare = positive === 0 ? 0 : (Math.max(bank, 0) / positive) * 100;
 
   return (
-    <dl aria-label="Resumo dos saldos" className="grid gap-3 sm:grid-cols-3">
-      {items.map(item => (
-        <div
-          className={`panel ${item.emphasis ? 'border-finno-green' : ''}`}
-          key={item.label}
-        >
-          <dt className="text-xs text-finno-muted">{item.label}</dt>
-          <dd className={`num mt-1 text-xl font-semibold ${item.emphasis ? 'text-finno-green' : 'text-finno-ink'}`}>
-            {formatBRL(item.value)}
+    <section aria-label="Resumo dos saldos" className="panel flex flex-col gap-2.5">
+      <dl className="flex flex-wrap items-end gap-x-7 gap-y-2">
+        <div>
+          <dt className="text-xs text-finno-muted">Em bancos</dt>
+          <dd className="num text-lg font-semibold">
+            <span aria-hidden="true" className="text-finno-green">● </span>{formatBRL(bank)}
           </dd>
         </div>
-      ))}
-    </dl>
+        <div>
+          <dt className="text-xs text-finno-muted">Em espécie</dt>
+          <dd className="num text-lg font-semibold">
+            <span aria-hidden="true" className="text-finno-yellow">● </span>{formatBRL(cash)}
+          </dd>
+        </div>
+        <div className="ml-auto text-right">
+          <dt className="text-xs text-finno-muted">Total</dt>
+          <dd className="num text-lg font-semibold">{formatBRL(cash + bank)}</dd>
+        </div>
+      </dl>
+      {positive > 0 && (
+        <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full">
+          <div className="bg-finno-green" style={{ width: `${bankShare}%` }} />
+          <div className="flex-1 bg-finno-yellow" />
+        </div>
+      )}
+    </section>
   );
 }

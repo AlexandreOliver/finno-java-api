@@ -1,0 +1,61 @@
+import type { AccountType } from '../../accounts/model/account';
+
+/** Espelha o enum `MovementKind` do backend (ADR 0020). */
+export type MovementType = 'ENTRADA' | 'SAIDA' | 'TRANSFERENCIA';
+
+/**
+ * Item de `GET /api/v1/movements` (ADR 0021). Receitas e despesas preenchem `account*` e
+ * `category*`; transferências preenchem `sourceAccount*` e `targetAccount*`. Os campos do outro
+ * tipo vêm `null`.
+ */
+export interface Movement {
+  id: string;
+  type: MovementType;
+  /** Obrigatória em receitas e despesas; opcional em transferências. */
+  description: string | null;
+  /** Valor positivo em centavos (ADR 0010). */
+  amountCents: number;
+  /** Data e hora local, como "2026-12-20T14:35" (ADR 0011). */
+  occurredAt: string;
+  timeZone: string;
+  accountId: string | null;
+  accountLabel: string | null;
+  accountType: AccountType | null;
+  categoryId: string | null;
+  categoryLabel: string | null;
+  sourceAccountId: string | null;
+  sourceAccountLabel: string | null;
+  sourceAccountType: AccountType | null;
+  targetAccountId: string | null;
+  targetAccountLabel: string | null;
+  targetAccountType: AccountType | null;
+}
+
+/** Filtros de `GET /api/v1/movements`; todos opcionais. */
+export interface MovementQuery {
+  /** Primeiro dia, inclusivo, como "2026-12-01". */
+  from?: string;
+  /** Último dia, inclusivo. */
+  to?: string;
+  type?: MovementType;
+  /** Numa transferência, vale a conta de origem ou a de destino. */
+  accountId?: string;
+  /** Nunca encontra transferências. */
+  categoryId?: string;
+  /** Trecho da descrição; em transferências, também do nome das contas. */
+  q?: string;
+  page?: number;
+  size?: number;
+}
+
+/** Uma página da lista unificada; os totais valem para o filtro inteiro. */
+export interface MovementPage {
+  items: Movement[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  revenueCents: number;
+  expenseCents: number;
+  transfersCents: number;
+}

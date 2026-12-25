@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeftRight } from 'lucide-react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import type { Account } from '../../accounts/model/account';
@@ -11,6 +10,10 @@ interface TransferFormProps {
   feedback: string;
   feedbackType: 'error' | 'success';
   onSubmit: (input: SaveTransferInput) => Promise<boolean>;
+  /** Fecha o painel sem gravar. */
+  onCancel: () => void;
+  /** Conta de origem sugerida, como a conta em foco na tela de Contas. */
+  initialSourceId?: string;
   /** Data e hora local de agora ("YYYY-MM-DDTHH:mm"); injetável para testes. */
   now?: string;
   /** Fuso IANA enviado com a transferência; por padrão, o do navegador. */
@@ -26,8 +29,8 @@ function accountOptionLabel(account: Account): string {
 }
 
 /**
- * Formulário para mover dinheiro entre locais do usuário. Não cria receita nem despesa
- * e não muda o total; só redistribui os saldos (ADR 0007).
+ * Formulário para mover dinheiro entre locais do usuário, dentro do painel lateral (ADR 0022).
+ * Não cria receita nem despesa e não muda o total; só redistribui os saldos (ADR 0007).
  */
 export default function TransferForm({
   accounts,
@@ -35,11 +38,14 @@ export default function TransferForm({
   feedback,
   feedbackType,
   onSubmit,
+  onCancel,
+  initialSourceId,
   now = nowLocalDateTime(),
   timeZone = browserTimeZone(),
 }: TransferFormProps) {
-  const [sourceAccountId, setSourceAccountId] = useState(accounts[0]?.id ?? '');
-  const [targetAccountId, setTargetAccountId] = useState(accounts[1]?.id ?? '');
+  const source = accounts.find(account => account.id === initialSourceId) ?? accounts[0];
+  const [sourceAccountId, setSourceAccountId] = useState(source?.id ?? '');
+  const [targetAccountId, setTargetAccountId] = useState(accounts.find(account => account !== source)?.id ?? '');
   const [amount, setAmount] = useState('');
   const [executedAt, setExecutedAt] = useState(now);
   const [description, setDescription] = useState('');
@@ -86,18 +92,7 @@ export default function TransferForm({
   const isError = Boolean(localError) || feedbackType === 'error';
 
   return (
-    <section aria-labelledby="transfer-form-title" className="panel self-start">
-      <div className="flex items-center gap-3">
-        <span className="grid size-9 place-items-center rounded-lg bg-finno-raised text-finno-green">
-          <ArrowLeftRight aria-hidden="true" size={18} />
-        </span>
-        <div>
-          <h2 className="text-sm font-semibold" id="transfer-form-title">Transferir entre locais</h2>
-          <p className="mt-0.5 text-xs text-finno-muted">Saques, depósitos e trocas entre contas não mudam o seu total.</p>
-        </div>
-      </div>
-
-      <form aria-busy={isSubmitting} className="mt-3 flex flex-col gap-3" noValidate onSubmit={handleSubmit}>
+      <form aria-busy={isSubmitting} className="flex flex-1 flex-col gap-3" noValidate onSubmit={handleSubmit}>
         <label className="block text-xs text-finno-muted">
           Origem
           <select className="field mt-1" onChange={event => setSourceAccountId(event.target.value)} value={sourceAccountId}>
@@ -154,22 +149,26 @@ export default function TransferForm({
           />
         </label>
 
-        <button
-          className="mt-1 h-11 rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={isSubmitting}
-          type="submit"
+        <p
+          aria-live="polite"
+          className={`min-h-4 text-xs ${isError ? 'text-finno-red' : 'text-finno-green'}`}
+          role={message ? (isError ? 'alert' : 'status') : undefined}
         >
-          {isSubmitting ? 'Transferindo...' : 'Transferir'}
-        </button>
-      </form>
+          {message}
+        </p>
 
-      <p
-        aria-live="polite"
-        className={`mt-2 min-h-4 text-xs ${isError ? 'text-finno-red' : 'text-finno-green'}`}
-        role={message ? (isError ? 'alert' : 'status') : undefined}
-      >
-        {message}
-      </p>
-    </section>
+        <div className="mt-auto flex gap-2 pt-2">
+          <button className="h-11 flex-1 rounded-lg border border-finno-line text-finno-ink hover:bg-finno-raised" onClick={onCancel} type="button">
+            Cancelar
+          </button>
+          <button
+            className="h-11 flex-[2] rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={isSubmitting}
+            type="submit"
+          >
+            {isSubmitting ? 'Transferindo...' : 'Transferir'}
+          </button>
+        </div>
+      </form>
   );
 }

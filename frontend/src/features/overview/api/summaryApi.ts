@@ -1,6 +1,6 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
-import type { BalanceHistory, MonthlySummary, MonthTotals } from '../model/summary';
+import type { AccountBalanceHistory, BalanceHistory, MonthlySummary, MonthTotals } from '../model/summary';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -41,6 +41,26 @@ function isBalanceHistory(value: unknown): value is BalanceHistory {
       && Number.isInteger(point.balanceCents));
 }
 
+function isAccountBalanceHistory(value: unknown): value is AccountBalanceHistory {
+  return isRecord(value)
+    && Number.isInteger(value.year)
+    && Array.isArray(value.accounts)
+    && value.accounts.every(account => isRecord(account)
+      && typeof account.accountId === 'string'
+      && typeof account.label === 'string'
+      && (account.type === 'CASH' || account.type === 'BANK')
+      && (account.institutionName === null || typeof account.institutionName === 'string')
+      && typeof account.openedOn === 'string'
+      && Array.isArray(account.points)
+      && account.points.every(point => isRecord(point)
+        && typeof point.month === 'string'
+        && Number.isInteger(point.balanceCents)
+        && Number.isInteger(point.revenueCents)
+        && Number.isInteger(point.expenseCents)
+        && Number.isInteger(point.transfersInCents)
+        && Number.isInteger(point.transfersOutCents)));
+}
+
 /** @param month mês como "2026-12" */
 export async function fetchMonthlySummary(month: string): Promise<MonthlySummary> {
   const response = await authorizedFetch(`/api/v1/summary/monthly?month=${encodeURIComponent(month)}`);
@@ -64,6 +84,20 @@ export async function fetchBalanceHistory(year: number, timeZone: string): Promi
   const result: unknown = await response.json();
   if (!isBalanceHistory(result)) {
     throw new ApiError('A API retornou um histórico de saldo inválido.');
+  }
+  return result;
+}
+
+/** Saldo de cada conta no fim de cada mês do ano (ADR 0021). */
+export async function fetchAccountBalanceHistory(year: number, timeZone: string): Promise<AccountBalanceHistory> {
+  const search = new URLSearchParams({ year: String(year), timeZone });
+  const response = await authorizedFetch(`/api/v1/summary/account-balance-history?${search.toString()}`);
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível carregar o histórico das contas.');
+  }
+  const result: unknown = await response.json();
+  if (!isAccountBalanceHistory(result)) {
+    throw new ApiError('A API retornou um histórico das contas inválido.');
   }
   return result;
 }

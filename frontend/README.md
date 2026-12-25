@@ -42,24 +42,36 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
   o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do
   mês e a variação sobre o anterior. Os números vêm de `/api/v1/summary/*`.
-- **Transações:** abre no mês atual, com setas para os meses anteriores e a
-  opção "Todo o período"; busca na descrição e filtros por tipo, conta e
-  categoria, aplicados pela API, com páginas de 20 itens e totais do filtro inteiro.
-  Cadastro e edição com data e hora (valor positivo, momento não futuro; a
-  edição mantém o fuso original) e exclusão com confirmação.
-- **Contas:** total e subtotais em espécie e em bancos; para cada conta, saldo,
-  tipo, instituição, data e saldo de abertura e variação no mês. Cadastro
-  (`Banco` ou `Espécie`, saldo inicial e data de abertura), edição de nome,
-  instituição, saldo inicial e data, e exclusão com confirmação, que a API só
-  aceita com saldo zero e sem lançamentos. Na mesma tela ficam as
-  **transferências** entre contas: lista, registro e exclusão. Uma transferência
-  não é receita nem despesa e não muda o total
-  ([ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md)).
+- **Transações:** receitas, despesas e **transferências** na mesma lista
+  (`/api/v1/movements`). Abre no mês atual, com setas para os meses anteriores e a
+  opção "Todo o período"; busca na descrição (e, nas transferências, no nome das
+  contas) e filtros por tipo (inclusive "Transferências"), conta e categoria,
+  aplicados pela API, com páginas de 20 itens. O cabeçalho mostra entradas,
+  saídas e o total de transferências do filtro inteiro. Transferências aparecem
+  com a marca "⇄ Transferência", o caminho entre as contas e o valor sem sinal,
+  porque não mudam o total ([ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md)).
+  "Nova transação" e "Transferir" abrem o painel lateral; a edição de uma
+  transação também (data e hora, valor positivo, momento não futuro; a edição
+  mantém o fuso original). Exclusão com confirmação; transferências são
+  excluídas e lançadas de novo.
+- **Contas:** faixa com os saldos em bancos e em espécie, o total e a proporção
+  entre eles. As contas ficam à esquerda; a escolhida aparece à direita com um
+  seletor de ano, o menu "⋮" (data e saldo de abertura, editar e excluir), os
+  números do mês (saldo no fim do mês, entradas, saídas e transferências) e um
+  gráfico de barras com o saldo no fim de cada mês, em que cada barra escolhe o
+  mês; meses antes da abertura aparecem como "—". Atalhos abrem Transações
+  filtrada pela conta e pelo mês. "Nova conta" (`Banco` ou `Espécie`, saldo
+  inicial e data de abertura), "Editar" e "Transferir" abrem o painel lateral; a
+  exclusão pede confirmação, e a API só a aceita com saldo zero e sem lançamentos
+  ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
 - **Categorias:** as padrão e as criadas pelo usuário, separadas em despesas e
   receitas. Cadastro com tipo, nome e descrição, e exclusão com confirmação, que
   a API só aceita para categorias do usuário sem transações. O formulário de
   transações tem um atalho para esta seção
   ([entidade Category](../docs/Entities/Category.md)).
+
+Os formulários abrem num painel lateral, que fecha com Esc, com o "×" ou
+clicando fora, e devolve o foco a quem o abriu.
 
 O topo do espaço mostra o nome de quem entrou (`/api/v1/users/me`) e o saldo
 total. Cada bloco tem o próprio estado de carregamento e de erro, com o botão
@@ -78,12 +90,13 @@ npm run build
 - `src/features/auth/`: cliente da API de autenticação e de `/users/me`, contexto JWT, formulário e página de login.
 - `src/features/finance/`: tipos usados pelas telas (reexportados dos clientes HTTP), cores das categorias, cálculos de apoio e `FinanceDataContext`, que guarda contas e categorias e executa as gravações.
 - `src/features/overview/`: cliente dos resumos (`api/summaryApi.ts`), visão geral e seus painéis.
-- `src/features/transactions/`: cliente de `/api/v1/transactions`, tabela, filtros e formulário de transações.
-- `src/features/accounts/`: cliente de `/api/v1/accounts`, tela de contas, formulário de cadastro e edição e resumo por tipo de local.
+- `src/features/transactions/`: cliente de `/api/v1/transactions` (gravação e as últimas transações da visão geral), tela de transações, tabela da visão geral e formulário de transações.
+- `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências.
+- `src/features/accounts/`: cliente de `/api/v1/accounts`, tela de contas, gráfico de barras do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
 - `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
-- `src/features/transfers/`: cliente de `/api/v1/transfers`, formulário e lista de transferências, usados na tela de contas.
+- `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.
-- `src/shared/`: formatação, datas, `useAsync`, avisos de carregamento e erro e tratamento de erros da API.
+- `src/shared/`: formatação, datas, `useAsync`, painel lateral (`SidePanel`), avisos de carregamento e erro e tratamento de erros da API.
 - `src/pages/`: escolha entre login e espaço autenticado.
 - `src/index.css`: tema escuro do Tailwind e estilos globais.
 

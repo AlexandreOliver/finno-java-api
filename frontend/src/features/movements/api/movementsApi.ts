@@ -1,0 +1,77 @@
+import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
+import { authorizedFetch } from '../../auth/api/authApi';
+import type { Movement, MovementPage, MovementQuery } from '../model/movement';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+const isAccountType = (value: unknown) => value === 'CASH' || value === 'BANK';
+
+/** Lado preenchido: id, nome e tipo da conta; lado vazio: os três `null`. */
+function side(value: Record<string, unknown>, prefix: string, filled: boolean): boolean {
+  const id = value[`${prefix}Id`];
+  const label = value[`${prefix}Label`];
+  const type = value[`${prefix}Type`];
+  return filled
+    ? typeof id === 'string' && typeof label === 'string' && isAccountType(type)
+    : id === null && label === null && type === null;
+}
+
+function isMovement(value: unknown): value is Movement {
+  if (!isRecord(value)
+    || typeof value.id !== 'string'
+    || !Number.isInteger(value.amountCents)
+    || typeof value.occurredAt !== 'string'
+    || typeof value.timeZone !== 'string') {
+    return false;
+  }
+  if (value.type === 'TRANSFERENCIA') {
+    return (value.description === null || typeof value.description === 'string')
+      && side(value, 'sourceAccount', true)
+      && side(value, 'targetAccount', true)
+      && side(value, 'account', false)
+      && value.categoryId === null
+      && value.categoryLabel === null;
+  }
+  return (value.type === 'ENTRADA' || value.type === 'SAIDA')
+    && typeof value.description === 'string'
+    && side(value, 'account', true)
+    && typeof value.categoryId === 'string'
+    && typeof value.categoryLabel === 'string'
+    && side(value, 'sourceAccount', false)
+    && side(value, 'targetAccount', false);
+}
+
+function isMovementPage(value: unknown): value is MovementPage {
+  return isRecord(value)
+    && Array.isArray(value.items)
+    && value.items.every(isMovement)
+    && Number.isInteger(value.page)
+    && Number.isInteger(value.size)
+    && Number.isInteger(value.totalElements)
+    && Number.isInteger(value.totalPages)
+    && Number.isInteger(value.revenueCents)
+    && Number.isInteger(value.expenseCents)
+    && Number.isInteger(value.transfersCents);
+}
+
+/** Receitas, despesas e transferências numa só paginação (ADR 0021). */
+export async function fetchMovements(query: MovementQuery = {}): Promise<MovementPage> {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') {
+      search.set(key, String(value));
+    }
+  }
+  const suffix = search.size > 0 ? `?${search.toString()}` : '';
+  const response = await authorizedFetch(`/api/v1/movements${suffix}`);
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível carregar as movimentações.');
+  }
+  const result: unknown = await response.json();
+  if (!isMovementPage(result)) {
+    throw new ApiError('A API retornou uma lista de movimentações inválida.');
+  }
+  return result;
+}

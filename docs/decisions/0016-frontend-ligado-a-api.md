@@ -1,6 +1,6 @@
 # ADR 0016: Telas do frontend ligadas à API
 
-- Status: Adotada
+- Status: Adotada. As telas de Contas e Transações foram refeitas na [ADR 0022](0022-tela-de-contas-e-painel-lateral.md), que mantém o padrão de dados desta ADR.
 
 ## Contexto
 

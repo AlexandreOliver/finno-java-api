@@ -25,19 +25,6 @@ function isTransfer(value: unknown): value is Transfer {
     && typeof value.timeZone === 'string';
 }
 
-export async function fetchTransfers(): Promise<Transfer[]> {
-  const response = await authorizedFetch('/api/v1/transfers');
-  if (!response.ok) {
-    return throwResponseError(response, 'Não foi possível carregar as transferências.');
-  }
-
-  const result: unknown = await response.json();
-  if (!Array.isArray(result) || !result.every(isTransfer)) {
-    throw new ApiError('A API retornou uma lista de transferências inválida.');
-  }
-  return result;
-}
-
 export async function createTransfer(input: SaveTransferInput): Promise<Transfer> {
   const response = await authorizedFetch('/api/v1/transfers', {
     method: 'POST',

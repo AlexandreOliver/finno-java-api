@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { parseAmountToCents, todayISO } from '../../../shared/lib/format';
 import { accountTypeLabel, type Account, type AccountType, type CreateAccountInput, type UpdateAccountInput } from '../../finance/model';
 
@@ -8,7 +8,8 @@ type AccountFormProps = {
   /** Grava na API. Resolve com uma mensagem de erro, ou vazio quando deu certo. */
   onCreate: (input: CreateAccountInput) => Promise<string>;
   onUpdate: (id: string, input: UpdateAccountInput) => Promise<string>;
-  onCancelEdit?: () => void;
+  /** Fecha o painel sem gravar. */
+  onCancel: () => void;
   /** Data local de hoje (YYYY-MM-DD); injetável para testes. */
   today?: string;
 };
@@ -39,28 +40,19 @@ function centsToInput(cents: number): string {
 }
 
 /**
- * Cria ou edita uma conta (ADRs 0014 e 0015). Na edição o tipo não muda, e o saldo atual
- * acompanha a diferença do saldo inicial.
+ * Cria ou edita uma conta (ADRs 0014 e 0015), dentro do painel lateral (ADR 0022). Na edição o
+ * tipo não muda, e o saldo atual acompanha a diferença do saldo inicial. Quem abre o painel
+ * fecha-o quando a gravação dá certo.
  */
-export default function AccountForm({ editing, onCreate, onUpdate, onCancelEdit, today = todayISO() }: AccountFormProps) {
+export default function AccountForm({ editing, onCreate, onUpdate, onCancel, today = todayISO() }: AccountFormProps) {
   const [label, setLabel] = useState(editing?.label ?? '');
   const [type, setType] = useState<AccountType>(editing?.type ?? 'BANK');
   const [institutionName, setInstitutionName] = useState(editing?.institutionName ?? '');
   const [openingBalance, setOpeningBalance] = useState(editing ? centsToInput(editing.openingBalanceCents) : '');
   const [openedOn, setOpenedOn] = useState(editing?.openedOn ?? today);
   const [errors, setErrors] = useState<Errors>({});
-  const [status, setStatus] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const sectionRef = useRef<HTMLElement>(null);
-  const labelRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (editing) {
-      sectionRef.current?.scrollIntoView?.({ block: 'start' });
-      labelRef.current?.focus({ preventScroll: true });
-    }
-  }, [editing]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,7 +74,6 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancelEdit,
     setErrors(nextErrors);
     setSubmitError('');
     if (Object.keys(nextErrors).length > 0 || openingBalanceCents === null) {
-      setStatus('');
       return;
     }
 
@@ -93,19 +84,10 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancelEdit,
       openedOn,
     };
     setSubmitting(true);
-    setStatus('');
     const error = editing ? await onUpdate(editing.id, fields) : await onCreate({ ...fields, type });
     setSubmitting(false);
     if (error) {
       setSubmitError(error);
-      return;
-    }
-    if (!editing) {
-      setLabel('');
-      setInstitutionName('');
-      setOpeningBalance('');
-      setOpenedOn(today);
-      setStatus('Conta criada.');
     }
   }
 
@@ -113,9 +95,7 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancelEdit,
     errors[field] && <span className="-mt-2 text-xs text-finno-red" id={`${field}-error`}>{errors[field]}</span>;
 
   return (
-    <section aria-labelledby="account-form-title" className="panel flex-[1_1_300px] scroll-mt-4 self-start" ref={sectionRef}>
-      <h2 className="text-sm font-semibold" id="account-form-title">{editing ? 'Editar conta' : 'Nova conta'}</h2>
-      <form aria-busy={submitting} className="mt-3 flex flex-col gap-3" noValidate onSubmit={handleSubmit}>
+    <form aria-busy={submitting} className="flex flex-1 flex-col gap-3" noValidate onSubmit={handleSubmit}>
         <label className="block text-xs text-finno-muted">
           Nome
           <input
@@ -126,7 +106,6 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancelEdit,
             name="label"
             onChange={event => setLabel(event.target.value)}
             placeholder="Ex.: Conta salário"
-            ref={labelRef}
             value={label}
           />
         </label>
@@ -201,26 +180,19 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancelEdit,
           O saldo inicial é quanto havia na conta na data de abertura. Ele só entra no histórico a partir dessa data.
         </p>
 
-        <div className="mt-1 flex gap-2">
+        {submitError && <p className="text-xs text-finno-red" role="alert">{submitError}</p>}
+        <div className="mt-auto flex gap-2 pt-2">
+          <button className="h-11 flex-1 rounded-lg border border-finno-line text-finno-ink hover:bg-finno-raised" onClick={onCancel} type="button">
+            Cancelar
+          </button>
           <button
-            className="h-11 flex-1 rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-11 flex-[2] rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
             disabled={submitting}
             type="submit"
           >
             {submitting ? 'Salvando...' : editing ? 'Salvar alterações' : 'Criar conta'}
           </button>
-          {editing && (
-            <button className="h-11 rounded-lg border border-finno-line px-4 text-finno-muted hover:text-finno-ink" onClick={onCancelEdit} type="button">
-              Cancelar
-            </button>
-          )}
         </div>
-        {submitError ? (
-          <p className="min-h-4 text-xs text-finno-red" role="alert">{submitError}</p>
-        ) : (
-          <p aria-live="polite" className="min-h-4 text-xs text-finno-green">{status}</p>
-        )}
-      </form>
-    </section>
+    </form>
   );
 }

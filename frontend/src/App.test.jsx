@@ -162,7 +162,6 @@ function createFakeApi() {
     }
 
     if (resource === 'transfers') {
-      if (method === 'GET') return json(state.transfers.map(transferJson));
       if (method === 'POST') {
         const transfer = { id: newId('trf'), ...body };
         state.transfers.push(transfer);
@@ -172,6 +171,80 @@ function createFakeApi() {
         state.transfers = state.transfers.filter(item => item.id !== id);
         return empty();
       }
+    }
+
+    if (resource === 'movements' && method === 'GET') {
+      const param = name => searchParams.get(name);
+      const q = param('q')?.toLowerCase();
+      const empty = { accountId: null, accountLabel: null, accountType: null, categoryId: null, categoryLabel: null };
+      const items = [
+        ...state.transactions.map(tx => {
+          const { paidAt, ...rest } = transactionJson(tx);
+          return { ...rest, occurredAt: paidAt, sourceAccountId: null, sourceAccountLabel: null, sourceAccountType: null, targetAccountId: null, targetAccountLabel: null, targetAccountType: null };
+        }),
+        ...state.transfers.map(t => {
+          const { executedAt, ...rest } = transferJson(t);
+          return { ...rest, ...empty, type: 'TRANSFERENCIA', occurredAt: executedAt };
+        }),
+      ];
+      const filtered = items
+        .filter(m => !param('from') || m.occurredAt.slice(0, 10) >= param('from'))
+        .filter(m => !param('to') || m.occurredAt.slice(0, 10) <= param('to'))
+        .filter(m => !param('type') || m.type === param('type'))
+        .filter(m => !param('accountId') || [m.accountId, m.sourceAccountId, m.targetAccountId].includes(param('accountId')))
+        .filter(m => !param('categoryId') || m.categoryId === param('categoryId'))
+        .filter(m => !q || (m.description ?? '').toLowerCase().includes(q)
+          || (m.type === 'TRANSFERENCIA' && `${m.sourceAccountLabel} ${m.targetAccountLabel}`.toLowerCase().includes(q)))
+        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.id.localeCompare(a.id));
+      const page = Number(param('page') ?? 0);
+      const size = Number(param('size') ?? 50);
+      const total = type => sum(filtered.filter(m => m.type === type), m => m.amountCents);
+      return json({
+        items: filtered.slice(page * size, (page + 1) * size),
+        page,
+        size,
+        totalElements: filtered.length,
+        totalPages: Math.ceil(filtered.length / size),
+        revenueCents: total('ENTRADA'),
+        expenseCents: total('SAIDA'),
+        transfersCents: total('TRANSFERENCIA'),
+      });
+    }
+
+    if (pathname === '/api/v1/summary/account-balance-history') {
+      // Mesma regra da API: saldo no fim de cada mês até o atual (dezembro de 2026), sem o saldo
+      // inicial nos meses que terminam antes da abertura.
+      const year = Number(searchParams.get('year'));
+      const lastMonth = year === 2026 ? 12 : year < 2026 ? 12 : 0;
+      const months = Array.from({ length: lastMonth }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`);
+      const inMonth = (date, month) => date.startsWith(month);
+      const upTo = (date, month) => date.slice(0, 7) <= month;
+      return json({
+        year,
+        accounts: months.length === 0 ? [] : state.accounts.map(account => {
+          const txs = state.transactions.filter(tx => tx.accountId === account.id);
+          const ins = state.transfers.filter(t => t.targetAccountId === account.id);
+          const outs = state.transfers.filter(t => t.sourceAccountId === account.id);
+          return {
+            accountId: account.id,
+            label: account.label,
+            type: account.type,
+            institutionName: account.institutionName,
+            openedOn: account.openedOn,
+            points: months.map(month => ({
+              month,
+              balanceCents: (account.openedOn.slice(0, 7) <= month ? account.openingBalanceCents : 0)
+                + sum(txs.filter(tx => upTo(tx.paidAt, month)), signed)
+                + sum(ins.filter(t => upTo(t.executedAt, month)), t => t.amountCents)
+                - sum(outs.filter(t => upTo(t.executedAt, month)), t => t.amountCents),
+              revenueCents: sum(txs.filter(tx => tx.type === 'ENTRADA' && inMonth(tx.paidAt, month)), tx => tx.amountCents),
+              expenseCents: sum(txs.filter(tx => tx.type === 'SAIDA' && inMonth(tx.paidAt, month)), tx => tx.amountCents),
+              transfersInCents: sum(ins.filter(t => inMonth(t.executedAt, month)), t => t.amountCents),
+              transfersOutCents: sum(outs.filter(t => inMonth(t.executedAt, month)), t => t.amountCents),
+            })),
+          };
+        }),
+      });
     }
 
     if (pathname === '/api/v1/summary/monthly') {
@@ -252,7 +325,7 @@ function requests(method, path) {
     }));
 }
 
-const lastTransactionQuery = () => requests('GET', '/api/v1/transactions').at(-1).params;
+const lastTransactionQuery = () => requests('GET', '/api/v1/movements').at(-1).params;
 
 async function renderLogin() {
   render(<App now={NOW} timeZone={TIME_ZONE} />);
@@ -288,7 +361,18 @@ async function openTransactions() {
 async function openAccounts() {
   await signIn();
   navigate('Contas');
+  await screen.findByRole('group', { name: 'Saldo no fim de cada mês' });
   return screen.getByRole('list', { name: /suas contas/i });
+}
+
+/** Abre o painel lateral pelo botão e devolve o diálogo. */
+function openPanel(buttonName, title) {
+  fireEvent.click(screen.getByRole('button', { name: buttonName }));
+  return screen.getByRole('dialog', { name: title });
+}
+
+function addTransfer(transfer) {
+  api.state.transfers.push({ id: `trf-${api.state.transfers.length + 1}`, timeZone: TIME_ZONE, description: null, ...transfer });
 }
 
 function tableRows() {
@@ -481,7 +565,7 @@ describe('transactions', () => {
     expect(lastTransactionQuery().get('to')).toBe('2026-11-30');
 
     fireEvent.click(within(period).getByRole('button', { name: 'Mês anterior' }));
-    expect(await screen.findByText('Nenhuma transação em outubro de 2026.')).toBeInTheDocument();
+    expect(await screen.findByText('Nenhum lançamento em outubro de 2026.')).toBeInTheDocument();
 
     fireEvent.click(within(period).getByRole('button', { name: 'Todo o período' }));
     await waitFor(() => expect(tableRows()).toHaveLength(4));
@@ -497,7 +581,7 @@ describe('transactions', () => {
     await openTransactions();
     fireEvent.click(screen.getByRole('button', { name: 'Todo o período' }));
     await waitFor(() => expect(tableRows()).toHaveLength(4));
-    expect(screen.getByText(/4 transações/)).toBeInTheDocument();
+    expect(screen.getByText(/4 lançamentos/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^receitas$/i }));
     await waitFor(() => expect(tableRows()).toHaveLength(1));
@@ -511,10 +595,60 @@ describe('transactions', () => {
 
     fireEvent.change(screen.getByLabelText('Filtrar por conta'), { target: { value: '' } });
     fireEvent.change(screen.getByRole('searchbox', { name: /buscar/i }), { target: { value: 'xyz' } });
-    expect(await screen.findByText(/nenhuma transação com esses filtros/i)).toBeInTheDocument();
+    expect(await screen.findByText(/nenhum lançamento com esses filtros/i)).toBeInTheDocument();
     expect(lastTransactionQuery().get('q')).toBe('xyz');
 
     fireEvent.click(screen.getByRole('button', { name: /limpar filtros/i }));
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+  });
+
+  test('lists transfers mixed with transactions, with their own total', async () => {
+    addTransfer({ sourceAccountId: 'acc-bank', targetAccountId: 'acc-cash', amountCents: 15000, executedAt: '2026-12-12T10:00', description: 'Saque' });
+    await openTransactions();
+
+    expect(tableRows()).toHaveLength(4);
+    // Uber (15/12), a transferência (12/12), mercado (10/12) e salário (05/12).
+    const transferRow = tableRows()[1];
+    expect(within(transferRow).getByText('Conta corrente → Carteira')).toBeInTheDocument();
+    expect(within(transferRow).getByText('Saque')).toBeInTheDocument();
+    expect(within(transferRow).getAllByText(/Transferência/).length).toBeGreaterThan(0);
+    // Sem sinal: transferências não mudam o total.
+    expect(within(transferRow).getByText(/^R\$\s150,00$/)).toBeInTheDocument();
+    expect(within(transferRow).queryByRole('button', { name: /editar/i })).toBeNull();
+    expect(screen.getByText(/transferências/, { selector: 'p' })).toHaveTextContent(/transferências\sR\$\s150,00/);
+
+    fireEvent.click(screen.getByRole('button', { name: /^transferências$/i }));
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    expect(lastTransactionQuery().get('type')).toBe('TRANSFERENCIA');
+
+    // Escolher uma categoria tira a opção "Transferências" do filtro de tipo.
+    fireEvent.change(screen.getByLabelText('Filtrar por categoria'), { target: { value: 'cat-food' } });
+    await waitFor(() => expect(lastTransactionQuery().has('type')).toBe(false));
+    expect(screen.queryByRole('button', { name: /^transferências$/i })).toBeNull();
+  });
+
+  test('finds a transfer by the name of its accounts and deletes it', async () => {
+    addTransfer({ sourceAccountId: 'acc-bank', targetAccountId: 'acc-cash', amountCents: 15000, executedAt: '2026-12-12T10:00' });
+    await openTransactions();
+    fireEvent.change(screen.getByRole('searchbox', { name: /buscar/i }), { target: { value: 'carteira' } });
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir transferência Conta corrente → Carteira' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de transferência Conta corrente → Carteira' }));
+    expect(await screen.findByText('Transferência excluída.')).toBeInTheDocument();
+    expect(requests('DELETE', '/api/v1/transfers/trf-1')).toHaveLength(1);
+    expect(await screen.findByText(/nenhum lançamento com esses filtros/i)).toBeInTheDocument();
+  });
+
+  test('registers a transfer from the side panel', async () => {
+    await openTransactions();
+    const panel = openPanel('Transferir', 'Nova transferência');
+    fireEvent.change(within(panel).getByLabelText('Valor transferido'), { target: { value: '80,00' } });
+    fireEvent.submit(within(panel).getByRole('button', { name: 'Transferir' }).closest('form'));
+
+    expect(await screen.findByText('Transferência registrada.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(requests('POST', '/api/v1/transfers')[0].body).toMatchObject({ sourceAccountId: 'acc-bank', targetAccountId: 'acc-cash', amountCents: 8000 });
     await waitFor(() => expect(tableRows()).toHaveLength(4));
   });
 
@@ -538,24 +672,27 @@ describe('transactions', () => {
     expect(lastTransactionQuery().get('size')).toBe('20');
   });
 
-  test('validates and registers a new transaction', async () => {
+  test('validates and registers a new transaction in the side panel', async () => {
     await openTransactions();
+    const panel = openPanel('Nova transação', 'Nova transação');
+    expect(document.activeElement).toBe(within(panel).getByRole('textbox', { name: /^valor$/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /^registrar$/i }));
-    expect(screen.getByText(/informe um valor maior que zero/i)).toBeInTheDocument();
-    expect(screen.getByText(/descreva a transação/i)).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: /^registrar$/i }));
+    expect(within(panel).getByText(/informe um valor maior que zero/i)).toBeInTheDocument();
+    expect(within(panel).getByText(/descreva a transação/i)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/data e hora/i), { target: { value: '2026-12-22T09:00' } });
-    fireEvent.click(screen.getByRole('button', { name: /^registrar$/i }));
-    expect(screen.getByText(/não pode estar no futuro/i)).toBeInTheDocument();
+    fireEvent.change(within(panel).getByLabelText(/data e hora/i), { target: { value: '2026-12-22T09:00' } });
+    fireEvent.click(within(panel).getByRole('button', { name: /^registrar$/i }));
+    expect(within(panel).getByText(/não pode estar no futuro/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^receita$/i }));
-    fireEvent.change(screen.getByRole('textbox', { name: /^valor$/i }), { target: { value: '1.200,50' } });
-    fireEvent.change(screen.getByLabelText(/^descrição$/i), { target: { value: 'Bônus de fim de ano' } });
-    fireEvent.change(screen.getByLabelText(/data e hora/i), { target: { value: NOW } });
-    fireEvent.click(screen.getByRole('button', { name: /^registrar$/i }));
+    fireEvent.click(within(panel).getByRole('button', { name: /^receita$/i }));
+    fireEvent.change(within(panel).getByRole('textbox', { name: /^valor$/i }), { target: { value: '1.200,50' } });
+    fireEvent.change(within(panel).getByLabelText(/^descrição$/i), { target: { value: 'Bônus de fim de ano' } });
+    fireEvent.change(within(panel).getByLabelText(/data e hora/i), { target: { value: NOW } });
+    fireEvent.click(within(panel).getByRole('button', { name: /^registrar$/i }));
 
-    expect(await screen.findByText('Transação registrada.')).toBeInTheDocument();
+    // O painel continua aberto para lançar a próxima.
+    expect(await within(panel).findByText('Transação registrada.')).toBeInTheDocument();
     expect(requests('POST', '/api/v1/transactions')[0].body).toEqual({
       type: 'ENTRADA',
       amountCents: 120050,
@@ -567,32 +704,36 @@ describe('transactions', () => {
     });
     await waitFor(() => expect(within(tableRows()[0]).getByText('Bônus de fim de ano')).toBeInTheDocument());
     expect(within(tableRows()[0]).getByText(/\+\sR\$\s1\.200,50/)).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   test('shows the API error when saving fails', async () => {
     override('POST /api/v1/transactions', () => json({ message: 'Categoria inválida para o tipo.' }, 400));
     await openTransactions();
+    const panel = openPanel('Nova transação', 'Nova transação');
 
-    fireEvent.change(screen.getByRole('textbox', { name: /^valor$/i }), { target: { value: '10,00' } });
-    fireEvent.change(screen.getByLabelText(/^descrição$/i), { target: { value: 'Teste' } });
-    fireEvent.click(screen.getByRole('button', { name: /^registrar$/i }));
-    expect(await screen.findByText('Categoria inválida para o tipo.')).toHaveAttribute('role', 'alert');
-    expect(screen.getByLabelText(/^descrição$/i)).toHaveValue('Teste');
+    fireEvent.change(within(panel).getByRole('textbox', { name: /^valor$/i }), { target: { value: '10,00' } });
+    fireEvent.change(within(panel).getByLabelText(/^descrição$/i), { target: { value: 'Teste' } });
+    fireEvent.click(within(panel).getByRole('button', { name: /^registrar$/i }));
+    expect(await within(panel).findByText('Categoria inválida para o tipo.')).toHaveAttribute('role', 'alert');
+    expect(within(panel).getByLabelText(/^descrição$/i)).toHaveValue('Teste');
   });
 
   test('edits a transaction keeping its time zone', async () => {
     await openTransactions();
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar Uber' }));
-    expect(screen.getByRole('heading', { name: 'Editar transação' })).toBeInTheDocument();
-    const amount = screen.getByRole('textbox', { name: /^valor$/i });
+    const panel = screen.getByRole('dialog', { name: 'Editar transação' });
+    const amount = within(panel).getByRole('textbox', { name: /^valor$/i });
     expect(amount).toHaveValue('38,90');
 
     fireEvent.change(amount, { target: { value: '42,10' } });
-    fireEvent.click(screen.getByRole('button', { name: /salvar alterações/i }));
+    fireEvent.click(within(panel).getByRole('button', { name: /salvar alterações/i }));
 
     expect(await screen.findByText('Transação atualizada.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Nova transação' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(requests('PUT', '/api/v1/transactions/tx-uber')[0].body)
       .toMatchObject({ amountCents: 4210, paidAt: '2026-12-15T22:10', timeZone: TIME_ZONE });
     await waitFor(() => {
@@ -617,20 +758,89 @@ describe('transactions', () => {
 });
 
 describe('accounts', () => {
-  test('creates an account with an opening balance and date', async () => {
+  test('shows the strip and the account in focus with the numbers of the month', async () => {
+    addTransfer({ sourceAccountId: 'acc-bank', targetAccountId: 'acc-cash', amountCents: 15000, executedAt: '2026-12-12T10:00' });
     const list = await openAccounts();
+    const strip = screen.getByRole('region', { name: 'Resumo dos saldos' });
+    // Banco: 5.000 + 8.000 − 450 − 38,90 − 150; carteira: −100 + 150.
+    expect(strip).toHaveTextContent(/Em bancos\s*●\sR\$\s12\.361,10/);
+    expect(strip).toHaveTextContent(/Em espécie\s*●\sR\$\s50,00/);
+    expect(strip).toHaveTextContent(/Total\s*R\$\s12\.411,10/);
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('button', { name: /^criar conta$/i }));
-    expect(screen.getByText(/dê um nome para a conta/i)).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Conta corrente' });
+    const numbers = region.querySelector('dl');
+    expect(numbers).toHaveTextContent(/Saldo no fim de dez\s*R\$\s12\.361,10/);
+    expect(numbers).toHaveTextContent(/Entradas em dez\s*\+\sR\$\s8\.000,00/);
+    expect(numbers).toHaveTextContent(/Saídas em dez\s*−\sR\$\s488,90/);
+    expect(numbers).toHaveTextContent(/Transferências em dez\s*−\sR\$\s150,00/);
+    expect(within(region).getByRole('button', { name: /^Dezembro de 2026: R\$\s12\.361,10$/ })).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.change(screen.getByLabelText(/^nome$/i), { target: { value: 'Conta salário' } });
-    fireEvent.change(screen.getByLabelText(/instituição/i), { target: { value: 'Banco Teste' } });
-    fireEvent.change(screen.getByLabelText(/saldo inicial/i), { target: { value: '-80,00' } });
-    fireEvent.change(screen.getByLabelText(/data de abertura/i), { target: { value: '2026-06-15' } });
-    fireEvent.click(screen.getByRole('button', { name: /^criar conta$/i }));
+    // Escolher novembro troca os números; a carteira foi aberta em janeiro, então não há "—".
+    fireEvent.click(within(region).getByRole('button', { name: /^Novembro de 2026/ }));
+    expect(numbers).toHaveTextContent(/Saldo no fim de nov\s*R\$\s5\.000,00/);
 
-    expect(await screen.findByText('Conta criada.')).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole('button', { name: /Carteira/ }));
+    const cash = screen.getByRole('region', { name: 'Carteira' });
+    expect(within(cash).getByRole('button', { name: /^Novembro de 2026: −R\$\s100,00$/ })).toBeInTheDocument();
+    expect(requests('GET', '/api/v1/summary/account-balance-history').at(-1).params.get('timeZone')).toBe(TIME_ZONE);
+  });
+
+  test('marks the months before the opening and moves between years', async () => {
+    api.state.accounts[0].openedOn = '2025-03-01';
+    api.state.accounts[1].openedOn = '2026-10-05';
+    const list = await openAccounts();
+    fireEvent.click(within(list).getByRole('button', { name: /Carteira/ }));
+    const region = screen.getByRole('region', { name: 'Carteira' });
+    expect(within(region).getByRole('button', { name: 'Setembro de 2026: a conta ainda não existia' })).toBeInTheDocument();
+    expect(within(region).getByText(/a conta ainda não existia \(aberta em 05\/10\/2026\)/)).toBeInTheDocument();
+    // Não há anos antes da abertura nem depois do atual.
+    expect(within(region).getByRole('button', { name: 'Ano anterior' })).toBeDisabled();
+    expect(within(region).getByRole('button', { name: 'Próximo ano' })).toBeDisabled();
+
+    fireEvent.click(within(list).getByRole('button', { name: /Conta corrente/ }));
+    const bank = screen.getByRole('region', { name: 'Conta corrente' });
+    fireEvent.click(within(bank).getByRole('button', { name: 'Ano anterior' }));
+    await waitFor(() => expect(requests('GET', '/api/v1/summary/account-balance-history').at(-1).params.get('year')).toBe('2025'));
+    // Antes de 2026 só há o saldo inicial, e de março em diante.
+    expect(await within(bank).findByRole('button', { name: 'Fevereiro de 2025: a conta ainda não existia' })).toBeInTheDocument();
+    expect(within(bank).getByRole('button', { name: /^Dezembro de 2025: R\$\s5\.000,00$/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(bank).getByRole('button', { name: 'Ano anterior' })).toBeDisabled();
+  });
+
+  test('opens Transações filtered by the account and month', async () => {
+    const list = await openAccounts();
+    fireEvent.click(within(list).getByRole('button', { name: /Carteira/ }));
+    const region = screen.getByRole('region', { name: 'Carteira' });
+    fireEvent.click(within(region).getByRole('button', { name: /^Novembro de 2026/ }));
+    fireEvent.click(within(region).getByRole('button', { name: 'ver em Transações' }));
+
+    await screen.findByRole('table', { name: /transações filtradas/i });
+    expect(lastTransactionQuery().get('accountId')).toBe('acc-cash');
+    expect(lastTransactionQuery().get('type')).toBe('TRANSFERENCIA');
+    expect(lastTransactionQuery().get('from')).toBe('2026-11-01');
+    expect(screen.getByLabelText('Filtrar por conta')).toHaveValue('acc-cash');
+  });
+
+  test('creates an account in the side panel', async () => {
+    const list = await openAccounts();
+    let panel = openPanel('Nova conta', 'Nova conta');
+    expect(document.activeElement).toBe(within(panel).getByLabelText(/^nome$/i));
+
+    fireEvent.click(within(panel).getByRole('button', { name: /^criar conta$/i }));
+    expect(within(panel).getByText(/dê um nome para a conta/i)).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    panel = openPanel('Nova conta', 'Nova conta');
+    fireEvent.change(within(panel).getByLabelText(/^nome$/i), { target: { value: 'Conta salário' } });
+    fireEvent.change(within(panel).getByLabelText(/instituição/i), { target: { value: 'Banco Teste' } });
+    fireEvent.change(within(panel).getByLabelText(/saldo inicial/i), { target: { value: '-80,00' } });
+    fireEvent.change(within(panel).getByLabelText(/data de abertura/i), { target: { value: '2026-06-15' } });
+    fireEvent.click(within(panel).getByRole('button', { name: /^criar conta$/i }));
+
+    expect(await screen.findByText('"Conta salário" foi criada.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(requests('POST', '/api/v1/accounts')[0].body).toEqual({
       label: 'Conta salário',
       type: 'BANK',
@@ -639,18 +849,21 @@ describe('accounts', () => {
       openedOn: '2026-06-15',
     });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
-    const created = within(list).getAllByRole('listitem')[2];
-    expect(within(created).getByText('Banco · Banco Teste')).toBeInTheDocument();
-    expect(within(created).getByText(/Aberta em 15\/06\/2026/)).toBeInTheDocument();
+    expect(within(within(list).getAllByRole('listitem')[2]).getByText('Banco · Banco Teste')).toBeInTheDocument();
   });
 
-  test('edits the opening balance of an account', async () => {
+  test('shows the opening data in the menu and edits the account', async () => {
     const list = await openAccounts();
-    fireEvent.click(screen.getByRole('button', { name: 'Editar Carteira' }));
-    expect(screen.getByRole('heading', { name: 'Editar conta' })).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole('button', { name: /Carteira/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções de Carteira' }));
+    const menu = document.getElementById('account-menu');
+    expect(menu).toHaveTextContent(/Aberta em\s*01\/01\/2026/);
+    expect(menu).toHaveTextContent(/Saldo inicial\s*R\$\s0,00/);
 
-    fireEvent.change(screen.getByLabelText(/saldo inicial/i), { target: { value: '250,00' } });
-    fireEvent.click(screen.getByRole('button', { name: /salvar alterações/i }));
+    fireEvent.click(within(menu).getByRole('button', { name: 'Editar conta' }));
+    const panel = screen.getByRole('dialog', { name: 'Editar conta' });
+    fireEvent.change(within(panel).getByLabelText(/saldo inicial/i), { target: { value: '250,00' } });
+    fireEvent.click(within(panel).getByRole('button', { name: /salvar alterações/i }));
 
     expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
     expect(requests('PUT', '/api/v1/accounts/acc-cash')[0].body).toEqual({
@@ -665,7 +878,8 @@ describe('accounts', () => {
 
   test('explains why an account in use cannot be deleted', async () => {
     await openAccounts();
-    fireEvent.click(screen.getByRole('button', { name: 'Excluir Conta corrente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções de Conta corrente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir conta' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de Conta corrente' }));
     expect(await screen.findByText(/precisa estar com saldo zero e sem lançamentos/i)).toBeInTheDocument();
     expect(api.state.accounts).toHaveLength(2);
@@ -674,19 +888,28 @@ describe('accounts', () => {
   test('deletes an empty account', async () => {
     api.state.accounts.push({ id: 'acc-empty', label: 'Reserva', type: 'BANK', institutionName: null, openingBalanceCents: 0, openedOn: '2026-12-01' });
     const list = await openAccounts();
-    fireEvent.click(screen.getByRole('button', { name: 'Excluir Reserva' }));
+    fireEvent.click(within(list).getByRole('button', { name: /Reserva/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções de Reserva' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir conta' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de Reserva' }));
     expect(await screen.findByText('"Reserva" foi excluída.')).toBeInTheDocument();
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2));
+    expect(screen.getByRole('region', { name: 'Conta corrente' })).toBeInTheDocument();
   });
 
-  test('registers a transfer between accounts', async () => {
-    await openAccounts();
-    fireEvent.change(await screen.findByLabelText('Valor transferido'), { target: { value: '150,00' } });
-    fireEvent.submit(screen.getByRole('button', { name: 'Transferir' }).closest('form'));
+  test('registers a transfer from the account in focus', async () => {
+    const list = await openAccounts();
+    fireEvent.click(within(list).getByRole('button', { name: /Carteira/ }));
+    const panel = openPanel('Transferir', 'Nova transferência');
+    expect(within(panel).getByLabelText('Origem')).toHaveValue('acc-cash');
+    fireEvent.change(within(panel).getByLabelText('Valor transferido'), { target: { value: '150,00' } });
+    fireEvent.submit(within(panel).getByRole('button', { name: 'Transferir' }).closest('form'));
 
     expect(await screen.findByText('Transferência registrada.')).toBeInTheDocument();
-    expect(requests('POST', '/api/v1/transfers')[0].body).toMatchObject({ amountCents: 15000, executedAt: NOW, timeZone: TIME_ZONE });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(requests('POST', '/api/v1/transfers')[0].body).toMatchObject({
+      sourceAccountId: 'acc-cash', targetAccountId: 'acc-bank', amountCents: 15000, executedAt: NOW, timeZone: TIME_ZONE,
+    });
     expect(api.state.transfers).toHaveLength(1);
   });
 });
@@ -731,7 +954,7 @@ describe('categories', () => {
 
     navigate('Transações');
     await screen.findByRole('table', { name: /transações filtradas/i });
-    const form = screen.getByRole('region', { name: /nova transação/i });
+    const form = openPanel('Nova transação', 'Nova transação');
     fireEvent.click(within(form).getByRole('button', { name: /receita/i }));
     expect(within(form).getByRole('option', { name: 'Freelance extra' })).toBeInTheDocument();
   });
@@ -776,6 +999,7 @@ describe('categories', () => {
 
   test('the transaction form links to the categories screen', async () => {
     await openTransactions();
+    openPanel('Nova transação', 'Nova transação');
     fireEvent.click(screen.getByRole('button', { name: /não achou a categoria/i }));
     expect(await screen.findByRole('heading', { name: 'Categorias', level: 1 })).toBeInTheDocument();
   });

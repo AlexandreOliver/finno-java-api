@@ -46,3 +46,30 @@ export interface BalanceHistory {
   year: number;
   points: BalancePoint[];
 }
+
+/** Um mês de uma conta: saldo no fim do mês e o que entrou e saiu dela no mês, em centavos. */
+export interface AccountMonthPoint {
+  month: string;
+  /** Antes da abertura, não conta o saldo inicial (ADR 0021). */
+  balanceCents: number;
+  revenueCents: number;
+  expenseCents: number;
+  transfersInCents: number;
+  transfersOutCents: number;
+}
+
+export interface AccountHistory {
+  accountId: string;
+  label: string;
+  type: AccountType;
+  institutionName: string | null;
+  /** Data de abertura, como "2026-06-15". */
+  openedOn: string;
+  points: AccountMonthPoint[];
+}
+
+/** Resposta de `GET /api/v1/summary/account-balance-history`. */
+export interface AccountBalanceHistory {
+  year: number;
+  accounts: AccountHistory[];
+}

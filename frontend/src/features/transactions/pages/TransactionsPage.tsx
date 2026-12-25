@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
+import { ArrowLeftRight, Plus } from 'lucide-react';
 import MonthNavigator from '../../../shared/components/MonthNavigator';
+import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
-import { nowLocalDateTime } from '../../../shared/lib/dateTime';
+import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
-import type { SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
+import type { SaveTransactionInput, SaveTransferInput, Transaction } from '../../finance/model';
 import { monthRange } from '../../finance/summary';
-import { fetchTransactions } from '../api/transactionsApi';
+import { fetchMovements } from '../../movements/api/movementsApi';
+import MovementsTable from '../../movements/components/MovementsTable';
+import type { Movement, MovementType } from '../../movements/model/movement';
+import TransferForm from '../../transfers/components/TransferForm';
 import TransactionForm from '../components/TransactionForm';
-import TransactionsTable from '../components/TransactionsTable';
 
 type TransactionsPageProps = {
   /** Data e hora local de agora; injetável para testes. */
@@ -17,11 +21,12 @@ type TransactionsPageProps = {
   timeZone?: string;
   /** Leva à tela de categorias. */
   onManageCategories?: () => void;
-  /** Mês em que a tela abre; por padrão, o atual. */
-  initialMonth?: string;
+  /** Filtros com que a tela abre; sem mês, abre no atual. */
+  initialFilters?: { month?: string; accountId?: string; type?: MovementType };
 };
 
-type TypeFilter = 'all' | TransactionType;
+type TypeFilter = 'all' | MovementType;
+type Panel = { kind: 'transaction'; editing: Transaction | null } | { kind: 'transfer' };
 
 export const PAGE_SIZE = 20;
 const SEARCH_DELAY_MS = 300;
@@ -30,7 +35,25 @@ const typeOptions: { value: TypeFilter; label: string }[] = [
   { value: 'all', label: 'Todas' },
   { value: 'ENTRADA', label: 'Receitas' },
   { value: 'SAIDA', label: 'Despesas' },
+  { value: 'TRANSFERENCIA', label: 'Transferências' },
 ];
+
+/** O formulário de transação edita no formato de `/transactions`. */
+function toTransaction(movement: Movement): Transaction {
+  return {
+    id: movement.id,
+    description: movement.description ?? '',
+    type: movement.type === 'ENTRADA' ? 'ENTRADA' : 'SAIDA',
+    amountCents: movement.amountCents,
+    paidAt: movement.occurredAt,
+    timeZone: movement.timeZone,
+    accountId: movement.accountId ?? '',
+    accountLabel: movement.accountLabel ?? '',
+    accountType: movement.accountType ?? 'BANK',
+    categoryId: movement.categoryId ?? '',
+    categoryLabel: movement.categoryLabel ?? '',
+  };
+}
 
 /** Espera o usuário parar de digitar antes de buscar. */
 function useDebounced(value: string, delay: number): string {
@@ -43,27 +66,32 @@ function useDebounced(value: string, delay: number): string {
 }
 
 /**
- * Filtros, paginação e totais são feitos pela API (ADR 0012): a tela só mostra a página
- * pedida e os totais do filtro inteiro. Abre no mês atual; o mês vira `from` e `to`.
+ * Receitas, despesas e transferências na mesma lista, de `GET /api/v1/movements` (ADRs 0021 e
+ * 0022). Filtros, paginação e totais são feitos pela API (ADR 0012): a tela só mostra a página
+ * pedida e os totais do filtro inteiro. Abre no mês atual; o mês vira `from` e `to`. Os
+ * formulários abrem no painel lateral.
  */
-export default function TransactionsPage({ now, onManageCategories, timeZone, initialMonth }: TransactionsPageProps) {
-  const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction } = useFinanceData();
+export default function TransactionsPage({ now, onManageCategories, timeZone = browserTimeZone(), initialFilters }: TransactionsPageProps) {
+  const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction, createTransfer, deleteTransfer } = useFinanceData();
   const [query, setQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const [accountId, setAccountId] = useState('');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(initialFilters?.type ?? 'all');
+  const [accountId, setAccountId] = useState(initialFilters?.accountId ?? '');
   const [categoryId, setCategoryId] = useState('');
   const currentMonth = (now ?? nowLocalDateTime()).slice(0, 7);
   /** Mês filtrado, como "2026-12"; `null` mostra todo o período. */
-  const [month, setMonth] = useState<string | null>(initialMonth ?? currentMonth);
+  const [month, setMonth] = useState<string | null>(initialFilters?.month ?? currentMonth);
   const [page, setPage] = useState(0);
-  const [editing, setEditing] = useState<Transaction | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [transferSubmitting, setTransferSubmitting] = useState(false);
+  const [transferError, setTransferError] = useState('');
   const search = useDebounced(query.trim(), SEARCH_DELAY_MS);
+  const editing = panel?.kind === 'transaction' ? panel.editing : null;
 
   const result = useAsync(
-    () => fetchTransactions({
+    () => fetchMovements({
       ...(month ? monthRange(month) : {}),
       type: typeFilter === 'all' ? undefined : typeFilter,
       accountId: accountId || undefined,
@@ -78,6 +106,8 @@ export default function TransactionsPage({ now, onManageCategories, timeZone, in
   const data = result.data;
   const hasFilters = Boolean(search || typeFilter !== 'all' || accountId || categoryId);
   const total = data?.totalElements ?? 0;
+  // Transferências não têm categoria: com uma categoria escolhida, o filtro de tipo não as oferece.
+  const visibleTypeOptions = categoryId ? typeOptions.filter(option => option.value !== 'TRANSFERENCIA') : typeOptions;
 
   // Uma exclusão pode esvaziar a última página: volta para a anterior.
   useEffect(() => {
@@ -104,7 +134,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone, in
     try {
       if (editing) {
         await updateTransaction(editing.id, input);
-        setEditing(null);
+        setPanel(null);
         setNotice('Transação atualizada.');
       } else {
         await createTransaction(input);
@@ -117,186 +147,260 @@ export default function TransactionsPage({ now, onManageCategories, timeZone, in
     }
   }
 
-  async function handleDelete(transaction: Transaction) {
-    setDeletingId(transaction.id);
+  async function handleTransfer(input: SaveTransferInput): Promise<boolean> {
+    setTransferSubmitting(true);
+    try {
+      await createTransfer(input);
+      setTransferError('');
+      setActionError('');
+      setNotice('Transferência registrada.');
+      setPanel(null);
+      return true;
+    } catch (reason) {
+      setTransferError(errorMessage(reason, 'Não foi possível registrar a transferência.'));
+      return false;
+    } finally {
+      setTransferSubmitting(false);
+    }
+  }
+
+  async function handleDelete(movement: Movement) {
+    const isTransfer = movement.type === 'TRANSFERENCIA';
+    setDeletingId(movement.id);
     setActionError('');
     try {
-      await deleteTransaction(transaction.id);
-      if (editing?.id === transaction.id) {
-        setEditing(null);
+      await (isTransfer ? deleteTransfer(movement.id) : deleteTransaction(movement.id));
+      if (editing?.id === movement.id) {
+        setPanel(null);
       }
-      setNotice(`"${transaction.description}" foi excluída.`);
+      setNotice(isTransfer ? 'Transferência excluída.' : `"${movement.description}" foi excluída.`);
     } catch (reason) {
       setNotice('');
-      setActionError(errorMessage(reason, 'Não foi possível excluir a transação.'));
+      setActionError(errorMessage(reason, isTransfer ? 'Não foi possível excluir a transferência.' : 'Não foi possível excluir a transação.'));
     } finally {
       setDeletingId(null);
     }
   }
 
+  function openPanel(next: Panel) {
+    setNotice('');
+    setTransferError('');
+    setPanel(next);
+  }
+
+  const outlineButton = 'inline-flex h-10 items-center gap-2 rounded-lg border border-finno-line bg-finno-panel px-3.5 font-semibold hover:bg-finno-raised disabled:cursor-not-allowed disabled:opacity-50';
+  const greenButton = 'inline-flex h-10 items-center gap-2 rounded-lg bg-finno-green px-3.5 font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50';
+
   return (
     <>
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="text-[22px] font-semibold">Transações</h1>
         {data && (
           <p aria-live="polite" className="num text-[13px] text-finno-muted">
-            {total} {total === 1 ? 'transação' : 'transações'} · entradas{' '}
+            {total} {total === 1 ? 'lançamento' : 'lançamentos'} · entradas{' '}
             <span className="text-finno-green">{formatBRL(data.revenueCents)}</span> · saídas{' '}
-            <span className="text-finno-red">{formatBRL(data.expenseCents)}</span>
+            <span className="text-finno-red">{formatBRL(data.expenseCents)}</span> · transferências{' '}
+            <span className="text-finno-ink">{formatBRL(data.transfersCents)}</span>
           </p>
         )}
+        <div className="ml-auto flex gap-2">
+          <button
+            className={outlineButton}
+            disabled={accounts.length < 2}
+            onClick={() => openPanel({ kind: 'transfer' })}
+            title={accounts.length < 2 ? 'Cadastre pelo menos duas contas para transferir entre elas' : undefined}
+            type="button"
+          >
+            <ArrowLeftRight aria-hidden="true" size={16} />
+            Transferir
+          </button>
+          <button
+            className={greenButton}
+            disabled={accounts.length === 0}
+            onClick={() => openPanel({ kind: 'transaction', editing: null })}
+            title={accounts.length === 0 ? 'Cadastre uma conta em Contas para registrar transações' : undefined}
+            type="button"
+          >
+            <Plus aria-hidden="true" size={16} />
+            Nova transação
+          </button>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-start gap-3.5">
-        <section aria-label="Lista de transações" className="panel min-w-0 flex-[999_1_560px] p-3">
-          <div className="flex flex-wrap gap-2 pb-3">
-            <div aria-label="Período" className="flex items-center rounded-lg border border-finno-line bg-finno-field p-0.5" role="group">
-              {month ? (
-                <>
-                  <MonthNavigator max={currentMonth} month={month} onChange={next => changeFilter(() => setMonth(next))} />
-                  <button
-                    className="h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
-                    onClick={() => changeFilter(() => setMonth(null))}
-                    type="button"
-                  >
-                    Todo o período
-                  </button>
-                </>
-              ) : (
-                <>
-                  <span className="whitespace-nowrap px-2.5 text-[13px] font-semibold">Todo o período</span>
-                  <button
-                    className="h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
-                    onClick={() => changeFilter(() => setMonth(currentMonth))}
-                    type="button"
-                  >
-                    Filtrar por mês
-                  </button>
-                </>
-              )}
-            </div>
-            <label className="min-w-0 flex-[1_1_220px]">
-              <span className="sr-only">Buscar</span>
-              <input
-                className="field h-10"
-                maxLength={200}
-                onChange={event => changeFilter(() => setQuery(event.target.value))}
-                placeholder="Buscar na descrição"
-                type="search"
-                value={query}
-              />
-            </label>
-            <div aria-label="Tipo" className="flex rounded-lg border border-finno-line bg-finno-field p-0.5" role="group">
-              {typeOptions.map(option => (
+      {accounts.length === 0 && (
+        <p className="text-sm text-finno-muted">
+          Cadastre uma conta em <strong className="text-finno-ink">Contas</strong> para registrar transações.
+        </p>
+      )}
+
+      <section aria-label="Lista de transações" className="panel min-w-0 p-3">
+        <div className="flex flex-wrap gap-2 pb-3">
+          <div aria-label="Período" className="flex items-center rounded-lg border border-finno-line bg-finno-field p-0.5" role="group">
+            {month ? (
+              <>
+                <MonthNavigator max={currentMonth} month={month} onChange={next => changeFilter(() => setMonth(next))} />
                 <button
-                  aria-pressed={typeFilter === option.value}
-                  className={`h-9 rounded-md px-3 text-[13px] ${
-                    typeFilter === option.value ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'
-                  }`}
-                  key={option.value}
-                  onClick={() => changeFilter(() => setTypeFilter(option.value))}
+                  className="h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
+                  onClick={() => changeFilter(() => setMonth(null))}
                   type="button"
                 >
-                  {option.label}
+                  Todo o período
                 </button>
-              ))}
-            </div>
-            <label>
-              <span className="sr-only">Filtrar por conta</span>
-              <select
-                className="field h-10 w-auto text-[13px]"
-                onChange={event => changeFilter(() => setAccountId(event.target.value))}
-                value={accountId}
-              >
-                <option value="">Todas as contas</option>
-                {accounts.map(account => (
-                  <option key={account.id} value={account.id}>{account.label}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Filtrar por categoria</span>
-              <select
-                className="field h-10 w-auto text-[13px]"
-                onChange={event => changeFilter(() => setCategoryId(event.target.value))}
-                value={categoryId}
-              >
-                <option value="">Todas as categorias</option>
-                {categories.map(category => (
-                  <option key={category.id} value={category.id}>{category.label}</option>
-                ))}
-              </select>
-            </label>
-            {hasFilters && (
-              <button className="h-10 rounded-lg px-3 text-[13px] text-finno-muted hover:text-finno-ink" onClick={clearFilters} type="button">
-                Limpar filtros
-              </button>
+              </>
+            ) : (
+              <>
+                <span className="whitespace-nowrap px-2.5 text-[13px] font-semibold">Todo o período</span>
+                <button
+                  className="h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
+                  onClick={() => changeFilter(() => setMonth(currentMonth))}
+                  type="button"
+                >
+                  Filtrar por mês
+                </button>
+              </>
             )}
           </div>
-
-          {actionError && <div className="pb-2"><ErrorNote message={actionError} /></div>}
-          <p aria-live="polite" className={notice ? 'pb-2 text-xs text-finno-green' : 'sr-only'}>{notice}</p>
-          {result.error && <div className="pb-2"><ErrorNote message={result.error} onRetry={result.reload} /></div>}
-          {!data && result.loading && <LoadingNote>Carregando transações...</LoadingNote>}
-
-          {data && (
-            <>
-              <TransactionsTable
-                busyId={deletingId}
-                caption="Transações filtradas"
-                categories={categories}
-                editingId={editing?.id}
-                emptyMessage={hasFilters ? 'Nenhuma transação com esses filtros.' : month ? `Nenhuma transação em ${formatMonthLabel(month).toLowerCase()}.` : 'Nenhuma transação registrada.'}
-                onDelete={transaction => void handleDelete(transaction)}
-                onEdit={transaction => {
-                  setEditing(transaction);
-                  setNotice('');
-                }}
-                transactions={data.items}
-              />
-              {data.totalPages > 1 && (
-                <nav aria-label="Páginas" className="flex items-center justify-end gap-2 pt-3 text-[13px]">
-                  <button
-                    className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
-                    disabled={page === 0}
-                    onClick={() => setPage(current => current - 1)}
-                    type="button"
-                  >
-                    Anterior
-                  </button>
-                  <span className="num text-finno-muted">Página {page + 1} de {data.totalPages}</span>
-                  <button
-                    className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
-                    disabled={page + 1 >= data.totalPages}
-                    onClick={() => setPage(current => current + 1)}
-                    type="button"
-                  >
-                    Próxima
-                  </button>
-                </nav>
-              )}
-            </>
+          <label className="min-w-0 flex-[1_1_220px]">
+            <span className="sr-only">Buscar</span>
+            <input
+              className="field h-10"
+              maxLength={200}
+              onChange={event => changeFilter(() => setQuery(event.target.value))}
+              placeholder="Buscar"
+                  title="Busca na descrição e, nas transferências, também no nome das contas"
+              type="search"
+              value={query}
+            />
+          </label>
+          <div aria-label="Tipo" className="flex rounded-lg border border-finno-line bg-finno-field p-0.5" role="group">
+            {visibleTypeOptions.map(option => (
+              <button
+                aria-pressed={typeFilter === option.value}
+                className={`h-9 rounded-md px-3 text-[13px] ${
+                  typeFilter === option.value ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'
+                }`}
+                key={option.value}
+                onClick={() => changeFilter(() => setTypeFilter(option.value))}
+                type="button"
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <label>
+            <span className="sr-only">Filtrar por conta</span>
+            <select
+              className="field h-10 w-auto text-[13px]"
+              onChange={event => changeFilter(() => setAccountId(event.target.value))}
+              value={accountId}
+            >
+              <option value="">Todas as contas</option>
+              {accounts.map(account => (
+                <option key={account.id} value={account.id}>{account.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Filtrar por categoria</span>
+            <select
+              className="field h-10 w-auto text-[13px]"
+              onChange={event => changeFilter(() => {
+                setCategoryId(event.target.value);
+                if (event.target.value && typeFilter === 'TRANSFERENCIA') {
+                  setTypeFilter('all');
+                }
+              })}
+              value={categoryId}
+            >
+              <option value="">Todas as categorias</option>
+              {categories.map(category => (
+                <option key={category.id} value={category.id}>{category.label}</option>
+              ))}
+            </select>
+          </label>
+          {hasFilters && (
+            <button className="h-10 rounded-lg px-3 text-[13px] text-finno-muted hover:text-finno-ink" onClick={clearFilters} type="button">
+              Limpar filtros
+            </button>
           )}
-        </section>
+        </div>
 
-        {accounts.length === 0 ? (
-          <section className="panel flex-[1_1_300px] self-start text-sm text-finno-muted">
-            Cadastre uma conta em <strong className="text-finno-ink">Contas</strong> para registrar transações.
-          </section>
-        ) : (
+        {actionError && <div className="pb-2"><ErrorNote message={actionError} /></div>}
+        <p aria-live="polite" className={notice ? 'pb-2 text-xs text-finno-green' : 'sr-only'}>{notice}</p>
+        {result.error && <div className="pb-2"><ErrorNote message={result.error} onRetry={result.reload} /></div>}
+        {!data && result.loading && <LoadingNote>Carregando transações...</LoadingNote>}
+
+        {data && (
+          <>
+            <MovementsTable
+              busyId={deletingId}
+              caption="Transações filtradas"
+              categories={categories}
+              editingId={editing?.id}
+              emptyMessage={hasFilters ? 'Nenhum lançamento com esses filtros.' : month ? `Nenhum lançamento em ${formatMonthLabel(month).toLowerCase()}.` : 'Nenhum lançamento registrado.'}
+              movements={data.items}
+              onDelete={movement => void handleDelete(movement)}
+              onEdit={movement => openPanel({ kind: 'transaction', editing: toTransaction(movement) })}
+            />
+            {data.totalPages > 1 && (
+              <nav aria-label="Páginas" className="flex items-center justify-end gap-2 pt-3 text-[13px]">
+                <button
+                  className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
+                  disabled={page === 0}
+                  onClick={() => setPage(current => current - 1)}
+                  type="button"
+                >
+                  Anterior
+                </button>
+                <span className="num text-finno-muted">Página {page + 1} de {data.totalPages}</span>
+                <button
+                  className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
+                  disabled={page + 1 >= data.totalPages}
+                  onClick={() => setPage(current => current + 1)}
+                  type="button"
+                >
+                  Próxima
+                </button>
+              </nav>
+            )}
+          </>
+        )}
+      </section>
+
+      {panel?.kind === 'transaction' && (
+        <SidePanel onClose={() => setPanel(null)} title={panel.editing ? 'Editar transação' : 'Nova transação'}>
           <TransactionForm
             accounts={accounts}
             categories={categories}
-            editing={editing}
-            key={editing?.id ?? 'new'}
+            editing={panel.editing}
+            key={panel.editing?.id ?? 'new'}
             now={now}
-            onCancelEdit={() => setEditing(null)}
+            onCancel={() => setPanel(null)}
             onManageCategories={onManageCategories}
             onSubmit={handleSubmit}
             timeZone={timeZone}
           />
-        )}
-      </div>
+        </SidePanel>
+      )}
+      {panel?.kind === 'transfer' && (
+        <SidePanel
+          description="Move dinheiro entre suas contas. Não conta como receita nem despesa e não muda o seu total."
+          onClose={() => setPanel(null)}
+          title="Nova transferência"
+        >
+          <TransferForm
+            accounts={accounts}
+            feedback={transferError}
+            feedbackType="error"
+            initialSourceId={accountId || undefined}
+            isSubmitting={transferSubmitting}
+            now={now}
+            onCancel={() => setPanel(null)}
+            onSubmit={handleTransfer}
+            timeZone={timeZone}
+          />
+        </SidePanel>
+      )}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { parseAmountToCents } from '../../../shared/lib/format';
 import type { Account, Category, SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
@@ -10,7 +10,8 @@ type TransactionFormProps = {
   onSubmit: (input: SaveTransactionInput) => Promise<string>;
   /** Transação em edição; sem ela, o formulário cria uma nova. */
   editing?: Transaction | null;
-  onCancelEdit?: () => void;
+  /** Fecha o painel sem gravar. */
+  onCancel: () => void;
   /** Leva à tela de categorias, para criar uma que falte. */
   onManageCategories?: () => void;
   /** Data e hora local de agora ("YYYY-MM-DDTHH:mm"); injetável para testes. */
@@ -31,7 +32,7 @@ export default function TransactionForm({
   categories,
   onSubmit,
   editing,
-  onCancelEdit,
+  onCancel,
   onManageCategories,
   now = nowLocalDateTime(),
   timeZone = browserTimeZone(),
@@ -48,16 +49,6 @@ export default function TransactionForm({
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const visibleCategories = categories.filter(category => category.appliesTo === type);
-  const sectionRef = useRef<HTMLElement>(null);
-  const amountRef = useRef<HTMLInputElement>(null);
-
-  // Ao abrir uma edição, leva o formulário à vista (no celular ele fica abaixo da tabela).
-  useEffect(() => {
-    if (editing) {
-      sectionRef.current?.scrollIntoView?.({ block: 'start' });
-      amountRef.current?.focus({ preventScroll: true });
-    }
-  }, [editing]);
 
   function changeType(next: TransactionType) {
     setType(next);
@@ -138,12 +129,8 @@ export default function TransactionForm({
       <span className="-mt-2 block text-xs text-finno-red" id={`${field}-error`}>{errors[field]}</span>
     );
 
-  const title = editing ? 'Editar transação' : 'Nova transação';
-
   return (
-    <section aria-labelledby="transaction-form-title" className="panel flex-[1_1_300px] scroll-mt-4 self-start" ref={sectionRef}>
-      <h2 className="text-sm font-semibold" id="transaction-form-title">{title}</h2>
-      <form aria-busy={submitting} className="mt-3 flex flex-col gap-3" noValidate onSubmit={handleSubmit}>
+      <form aria-busy={submitting} className="flex flex-1 flex-col gap-3" noValidate onSubmit={handleSubmit}>
         <div aria-label="Tipo da transação" className="grid grid-cols-2 gap-1 rounded-lg border border-finno-line bg-finno-field p-1" role="group">
           {typeButton('SAIDA', 'Despesa')}
           {typeButton('ENTRADA', 'Receita')}
@@ -159,7 +146,6 @@ export default function TransactionForm({
               className="field num h-14 pl-12 text-2xl font-semibold"
               inputMode="decimal"
               name="amount"
-              ref={amountRef}
               onChange={event => setAmount(event.target.value)}
               placeholder="0,00"
               value={amount}
@@ -225,26 +211,23 @@ export default function TransactionForm({
         </label>
         {errorText('paidAt')}
 
-        <div className="mt-1 flex gap-2">
-          <button
-            className="h-11 flex-1 rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={submitting}
-            type="submit"
-          >
-            {submitting ? 'Salvando...' : editing ? 'Salvar alterações' : 'Registrar'}
-          </button>
-          {editing && (
-            <button className="h-11 rounded-lg border border-finno-line px-4 text-finno-muted hover:text-finno-ink" onClick={onCancelEdit} type="button">
-              Cancelar
-            </button>
-          )}
-        </div>
         {submitError ? (
           <p className="min-h-4 text-xs text-finno-red" role="alert">{submitError}</p>
         ) : (
           <p aria-live="polite" className="min-h-4 text-xs text-finno-green">{status}</p>
         )}
+        <div className="mt-auto flex gap-2 pt-2">
+          <button className="h-11 flex-1 rounded-lg border border-finno-line text-finno-ink hover:bg-finno-raised" onClick={onCancel} type="button">
+            {editing ? 'Cancelar' : 'Fechar'}
+          </button>
+          <button
+            className="h-11 flex-[2] rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={submitting}
+            type="submit"
+          >
+            {submitting ? 'Salvando...' : editing ? 'Salvar alterações' : 'Registrar'}
+          </button>
+        </div>
       </form>
-    </section>
   );
 }

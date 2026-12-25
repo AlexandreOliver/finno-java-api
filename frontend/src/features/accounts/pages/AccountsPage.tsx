@@ -1,24 +1,31 @@
-import { useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, EllipsisVertical, Plus } from 'lucide-react';
+import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
-import { formatBRL } from '../../../shared/lib/format';
+import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
+import { formatBRL, formatMonthLabel, formatShortMonth } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
-import { accountTypeLabel, type Account, type CreateAccountInput, type SaveTransferInput, type Transfer, type UpdateAccountInput } from '../../finance/model';
-import { fetchMonthlySummary } from '../../overview/api/summaryApi';
-import { fetchTransfers } from '../../transfers/api/transfersApi';
+import { accountTypeLabel, type Account, type CreateAccountInput, type SaveTransferInput, type UpdateAccountInput } from '../../finance/model';
+import type { MovementType } from '../../movements/model/movement';
+import { fetchAccountBalanceHistory } from '../../overview/api/summaryApi';
 import TransferForm from '../../transfers/components/TransferForm';
-import TransferList from '../../transfers/components/TransferList';
+import AccountBalanceBars from '../components/AccountBalanceBars';
 import AccountForm from '../components/AccountForm';
 import BalanceSummary from '../components/BalanceSummary';
 
+/** Filtros com que a tela de Transações abre a partir daqui. */
+export type TransactionsFilters = { month?: string; accountId?: string; type?: MovementType };
+
 type AccountsPageProps = {
-  /** Mês usado para a variação de cada conta, como "2026-12". */
-  month: string;
   /** Data e hora local de agora; injetável para testes. */
   now?: string;
   timeZone?: string;
+  /** Abre a tela de Transações já filtrada. */
+  onSeeTransactions?: (filters: TransactionsFilters) => void;
 };
+
+type Panel = { kind: 'create' } | { kind: 'edit'; account: Account } | { kind: 'transfer' };
 
 /** "2026-06-15" → "15/06/2026". */
 function formatDate(isoDate: string): string {
@@ -26,22 +33,47 @@ function formatDate(isoDate: string): string {
   return `${day}/${month}/${year}`;
 }
 
-export default function AccountsPage({ month, now, timeZone }: AccountsPageProps) {
-  const { accounts, version, createAccount, updateAccount, deleteAccount, createTransfer, deleteTransfer } = useFinanceData();
-  const summary = useAsync(() => fetchMonthlySummary(month), [month, version], 'Não foi possível carregar a variação do mês.');
-  const transfers = useAsync(fetchTransfers, [version], 'Não foi possível carregar as transferências.');
-  const [editing, setEditing] = useState<Account | null>(null);
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+/** Valor com sinal; zero fica sem sinal. */
+function signedOrZero(cents: number): string {
+  return cents === 0 ? formatBRL(0) : formatBRL(cents, { signed: true });
+}
+
+function describe(account: Pick<Account, 'type' | 'institutionName'>): string {
+  return [accountTypeLabel[account.type], account.institutionName].filter(Boolean).join(' · ');
+}
+
+/**
+ * Contas à esquerda e a conta em foco à direita, com o saldo no fim de cada mês do ano e os
+ * números do mês escolhido (ADR 0022). Formulários abrem no painel lateral. As transferências
+ * aparecem na tela de Transações, misturadas a receitas e despesas.
+ */
+export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeTransactions }: AccountsPageProps) {
+  const { accounts, version, createAccount, updateAccount, deleteAccount, createTransfer } = useFinanceData();
+  const today = (now ?? nowLocalDateTime()).slice(0, 10);
+  const currentYear = Number(today.slice(0, 4));
+  const [selectedId, setSelectedId] = useState<string | null>(accounts[0]?.id ?? null);
+  const [year, setYear] = useState(currentYear);
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [transferSubmitting, setTransferSubmitting] = useState(false);
-  const [transferFeedback, setTransferFeedback] = useState<{ text: string; type: 'error' | 'success' }>({ text: '', type: 'success' });
-  const [deletingTransferId, setDeletingTransferId] = useState<string | null>(null);
+  const [transferError, setTransferError] = useState('');
+  const history = useAsync(
+    () => fetchAccountBalanceHistory(year, timeZone),
+    [year, timeZone, version],
+    'Não foi possível carregar o histórico das contas.',
+  );
 
+  const selected = accounts.find(account => account.id === selectedId) ?? accounts[0] ?? null;
   const total = accounts.reduce((sum, account) => sum + account.balanceCents, 0);
-  const changeById = new Map(summary.data?.accounts.map(entry => [entry.accountId, entry.changeCents]));
-  const today = now?.slice(0, 10);
+  const accountHistory = selected && history.data?.year === year
+    ? history.data.accounts.find(entry => entry.accountId === selected.id)
+    : undefined;
+  const points = accountHistory?.points ?? [];
+  const point = points.find(entry => entry.month === pickedMonth) ?? points[points.length - 1];
+  const openedMonth = selected?.openedOn.slice(0, 7) ?? '';
+  const beforeOpening = point ? point.month < openedMonth : false;
 
   async function run(action: () => Promise<void>, success: string, fallback: string): Promise<string> {
     try {
@@ -54,31 +86,33 @@ export default function AccountsPage({ month, now, timeZone }: AccountsPageProps
     }
   }
 
-  const handleCreate = (input: CreateAccountInput) =>
-    run(() => createAccount(input), '', 'Não foi possível criar a conta.');
-
-  const handleUpdate = async (id: string, input: UpdateAccountInput) => {
-    const error = await run(() => updateAccount(id, input), 'Conta atualizada.', 'Não foi possível salvar a conta.');
+  async function handleCreate(input: CreateAccountInput): Promise<string> {
+    const error = await run(() => createAccount(input), `"${input.label}" foi criada.`, 'Não foi possível criar a conta.');
     if (!error) {
-      setEditing(null);
+      setPanel(null);
     }
     return error;
-  };
+  }
+
+  async function handleUpdate(id: string, input: UpdateAccountInput): Promise<string> {
+    const error = await run(() => updateAccount(id, input), 'Conta atualizada.', 'Não foi possível salvar a conta.');
+    if (!error) {
+      setPanel(null);
+    }
+    return error;
+  }
 
   async function handleDelete(account: Account) {
-    setConfirmingId(null);
-    setBusyId(account.id);
     const error = await run(
       () => deleteAccount(account.id),
       `"${account.label}" foi excluída.`,
       'Não foi possível excluir a conta. Ela precisa estar com saldo zero e sem lançamentos.',
     );
-    setBusyId(null);
     if (error) {
       setNotice('');
       setActionError(error);
-    } else if (editing?.id === account.id) {
-      setEditing(null);
+    } else {
+      setSelectedId(null);
     }
   }
 
@@ -86,166 +120,330 @@ export default function AccountsPage({ month, now, timeZone }: AccountsPageProps
     setTransferSubmitting(true);
     try {
       await createTransfer(input);
-      setTransferFeedback({ text: 'Transferência registrada.', type: 'success' });
+      setTransferError('');
+      setNotice('Transferência registrada.');
+      setActionError('');
+      setPanel(null);
       return true;
     } catch (reason) {
-      setTransferFeedback({ text: errorMessage(reason, 'Não foi possível registrar a transferência.'), type: 'error' });
+      setTransferError(errorMessage(reason, 'Não foi possível registrar a transferência.'));
       return false;
     } finally {
       setTransferSubmitting(false);
     }
   }
 
-  async function handleDeleteTransfer(transfer: Transfer) {
-    setDeletingTransferId(transfer.id);
-    try {
-      await deleteTransfer(transfer.id);
-      setTransferFeedback({ text: 'Transferência excluída.', type: 'success' });
-    } catch (reason) {
-      setTransferFeedback({ text: errorMessage(reason, 'Não foi possível excluir a transferência.'), type: 'error' });
-    } finally {
-      setDeletingTransferId(null);
-    }
+  function openPanel(next: Panel) {
+    setNotice('');
+    setTransferError('');
+    setPanel(next);
   }
 
-  const iconButton = 'grid size-9 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink disabled:opacity-50';
+  const outlineButton = 'inline-flex h-10 items-center gap-2 rounded-lg border border-finno-line bg-finno-panel px-3.5 font-semibold hover:bg-finno-raised';
+  const greenButton = 'inline-flex h-10 items-center gap-2 rounded-lg bg-finno-green px-3.5 font-bold text-finno-green-ink hover:brightness-110';
+  const shortMonth = point ? formatShortMonth(point.month) : '';
+  const transfersNet = point ? point.transfersInCents - point.transfersOutCents : 0;
 
   return (
     <>
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="text-[22px] font-semibold">Contas</h1>
         <p className="num text-[13px] text-finno-muted">
           {accounts.length} {accounts.length === 1 ? 'conta' : 'contas'} · saldo total{' '}
           <span className="text-finno-ink">{formatBRL(total)}</span>
         </p>
+        <div className="ml-auto flex gap-2">
+          {accounts.length >= 2 && (
+            <button className={outlineButton} onClick={() => openPanel({ kind: 'transfer' })} type="button">
+              <ArrowLeftRight aria-hidden="true" size={16} />
+              Transferir
+            </button>
+          )}
+          <button className={greenButton} onClick={() => openPanel({ kind: 'create' })} type="button">
+            <Plus aria-hidden="true" size={16} />
+            Nova conta
+          </button>
+        </div>
       </div>
 
       <BalanceSummary accounts={accounts} />
 
       {actionError && <ErrorNote message={actionError} />}
       <p aria-live="polite" className={notice ? 'text-xs text-finno-green' : 'sr-only'}>{notice}</p>
-      {summary.error && <ErrorNote message={summary.error} onRetry={summary.reload} />}
 
-      <div className="flex flex-wrap items-start gap-3.5">
-        <ul aria-label="Suas contas" className="grid flex-[999_1_560px] grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3">
-          {accounts.length === 0 && (
-            <li className="rounded-[10px] border border-dashed border-finno-line p-6 text-sm text-finno-muted">
-              Nenhuma conta cadastrada. Crie a primeira ao lado.
-            </li>
-          )}
-          {accounts.map(account => {
-            const changeCents = changeById.get(account.id) ?? 0;
-            return (
-              <li className={`panel flex flex-col gap-3 ${editing?.id === account.id ? 'border-finno-green' : ''}`} key={account.id}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{account.label}</p>
-                    <p className="text-xs text-finno-muted">
-                      {[accountTypeLabel[account.type], account.institutionName].filter(Boolean).join(' · ')}
-                    </p>
-                  </div>
-                  {confirmingId === account.id ? (
-                    <span className="inline-flex items-center gap-1">
-                      <button
-                        aria-label={`Confirmar exclusão de ${account.label}`}
-                        className="h-9 rounded-md bg-finno-red/15 px-2.5 text-xs font-semibold text-finno-red hover:bg-finno-red/25"
-                        onClick={() => void handleDelete(account)}
-                        type="button"
-                      >
-                        Excluir
-                      </button>
-                      <button className="h-9 rounded-md px-2 text-xs text-finno-muted hover:text-finno-ink" onClick={() => setConfirmingId(null)} type="button">
-                        Cancelar
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="inline-flex gap-0.5">
-                      <button
-                        aria-label={`Editar ${account.label}`}
-                        className={iconButton}
-                        onClick={() => {
-                          setEditing(account);
-                          setNotice('');
-                        }}
-                        type="button"
-                      >
-                        <Pencil aria-hidden="true" size={15} />
-                      </button>
-                      <button
-                        aria-label={`Excluir ${account.label}`}
-                        className={iconButton}
-                        disabled={busyId === account.id}
-                        onClick={() => {
-                          setConfirmingId(account.id);
-                          setActionError('');
-                        }}
-                        title={account.balanceCents === 0 ? undefined : 'Só contas com saldo zero e sem lançamentos podem ser excluídas'}
-                        type="button"
-                      >
-                        <Trash2 aria-hidden="true" size={15} />
-                      </button>
-                    </span>
-                  )}
-                </div>
-                <p className={`num text-2xl font-semibold ${account.balanceCents < 0 ? 'text-finno-red' : ''}`}>{formatBRL(account.balanceCents)}</p>
-                <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
-                  <span className="text-finno-muted">
-                    Aberta em {formatDate(account.openedOn)} com {formatBRL(account.openingBalanceCents)}
-                  </span>
-                  {summary.data && (
-                    <span className={`num ${changeCents > 0 ? 'text-finno-green' : changeCents < 0 ? 'text-finno-red' : 'text-finno-muted'}`}>
-                      {changeCents === 0 ? 'Sem variação no mês' : `${formatBRL(changeCents, { signed: true })} no mês`}
-                    </span>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-
-        <AccountForm
-          editing={editing}
-          key={editing?.id ?? 'new'}
-          onCancelEdit={() => setEditing(null)}
-          onCreate={handleCreate}
-          onUpdate={handleUpdate}
-          today={today}
-        />
-      </div>
-
-      <section aria-labelledby="transfers-title" className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold" id="transfers-title">Transferências</h2>
+      {accounts.length === 0 ? (
+        <p className="rounded-[10px] border border-dashed border-finno-line p-6 text-sm text-finno-muted">
+          Nenhuma conta cadastrada. Use <strong className="text-finno-ink">Nova conta</strong> para criar a primeira.
+        </p>
+      ) : (
         <div className="flex flex-wrap items-start gap-3.5">
-          <div className="flex-[999_1_560px]">
-            {transfers.error && <ErrorNote message={transfers.error} onRetry={transfers.reload} />}
-            {!transfers.data && transfers.loading ? (
-              <LoadingNote>Carregando transferências...</LoadingNote>
+          <ul aria-label="Suas contas" className="flex min-w-0 flex-[1_1_240px] flex-col gap-2 lg:max-w-[280px]">
+            {accounts.map(account => {
+              const active = account.id === selected?.id;
+              return (
+                <li key={account.id}>
+                  <button
+                    aria-current={active ? 'true' : undefined}
+                    className={`flex w-full flex-col gap-0.5 rounded-[10px] border p-3 text-left ${
+                      active ? 'border-finno-green bg-finno-raised' : 'border-finno-line bg-finno-panel hover:bg-finno-raised'
+                    }`}
+                    onClick={() => {
+                      setSelectedId(account.id);
+                      setActionError('');
+                    }}
+                    type="button"
+                  >
+                    <span className="flex gap-3">
+                      <span className="min-w-0 truncate font-semibold">{account.label}</span>
+                      <span className={`num ml-auto font-semibold ${account.balanceCents < 0 ? 'text-finno-red' : ''}`}>
+                        {formatBRL(account.balanceCents)}
+                      </span>
+                    </span>
+                    <span className="text-xs text-finno-muted">{describe(account)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          {selected && (
+            <section aria-labelledby="account-focus-title" className="panel flex min-w-0 flex-[999_1_520px] flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                <h2 className="text-lg font-semibold" id="account-focus-title">{selected.label}</h2>
+                <span className="text-xs text-finno-muted">{describe(selected)}</span>
+                <div className="ml-auto flex items-center gap-1.5">
+                  <YearSelector
+                    max={currentYear}
+                    min={Math.min(Number(selected.openedOn.slice(0, 4)), currentYear)}
+                    onChange={next => {
+                      setYear(next);
+                      setPickedMonth(null);
+                    }}
+                    year={year}
+                  />
+                  <AccountMenu
+                    account={selected}
+                    key={selected.id}
+                    onDelete={() => void handleDelete(selected)}
+                    onEdit={() => openPanel({ kind: 'edit', account: selected })}
+                  />
+                </div>
+              </div>
+
+              {history.error && <ErrorNote message={history.error} onRetry={history.reload} />}
+              {!accountHistory && history.loading && <LoadingNote>Carregando o histórico...</LoadingNote>}
+              {history.data && history.data.year === year && !accountHistory && !history.loading && (
+                <p className="text-sm text-finno-muted">Não há histórico desta conta em {year}.</p>
+              )}
+
+              {point && accountHistory && (
+                <>
+                  <dl aria-label={`Números de ${formatMonthLabel(point.month).toLowerCase()}`} className="flex flex-wrap gap-2">
+                    <Kpi label={`Saldo no fim de ${shortMonth}`}>
+                      {beforeOpening ? <span className="text-finno-muted">—</span> : formatBRL(point.balanceCents)}
+                    </Kpi>
+                    <Kpi label={`Entradas em ${shortMonth}`} tone="text-finno-green">{signedOrZero(point.revenueCents)}</Kpi>
+                    <Kpi label={`Saídas em ${shortMonth}`} tone="text-finno-red">{signedOrZero(-point.expenseCents)}</Kpi>
+                    <Kpi
+                      action={onSeeTransactions && (
+                        <button
+                          className="self-start text-[11px] text-finno-green hover:underline"
+                          onClick={() => onSeeTransactions({ month: point.month, accountId: selected.id, type: 'TRANSFERENCIA' })}
+                          type="button"
+                        >
+                          ver em Transações
+                        </button>
+                      )}
+                      label={`Transferências em ${shortMonth}`}
+                      tone="text-finno-muted"
+                    >
+                      {signedOrZero(transfersNet)}
+                    </Kpi>
+                  </dl>
+
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                    <h3 className="text-[13px] font-semibold">Saldo no fim de cada mês</h3>
+                    <span className="text-xs text-finno-muted">escolha um mês para ver os números dele acima</span>
+                    {onSeeTransactions && (
+                      <button
+                        className="ml-auto text-[13px] font-semibold text-finno-green hover:underline"
+                        onClick={() => onSeeTransactions({ month: point.month, accountId: selected.id })}
+                        type="button"
+                      >
+                        Ver transações desta conta
+                      </button>
+                    )}
+                  </div>
+                  <AccountBalanceBars
+                    onSelect={setPickedMonth}
+                    openedMonth={openedMonth}
+                    points={points}
+                    selectedMonth={point.month}
+                  />
+                  {points.some(entry => entry.month < openedMonth) && (
+                    <p className="text-xs text-finno-muted">— : a conta ainda não existia (aberta em {formatDate(selected.openedOn)}).</p>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      {panel?.kind === 'create' && (
+        <SidePanel onClose={() => setPanel(null)} title="Nova conta">
+          <AccountForm onCancel={() => setPanel(null)} onCreate={handleCreate} onUpdate={handleUpdate} today={today} />
+        </SidePanel>
+      )}
+      {panel?.kind === 'edit' && (
+        <SidePanel onClose={() => setPanel(null)} title="Editar conta">
+          <AccountForm editing={panel.account} onCancel={() => setPanel(null)} onCreate={handleCreate} onUpdate={handleUpdate} today={today} />
+        </SidePanel>
+      )}
+      {panel?.kind === 'transfer' && (
+        <SidePanel
+          description="Move dinheiro entre suas contas. Não conta como receita nem despesa e não muda o seu total."
+          onClose={() => setPanel(null)}
+          title="Nova transferência"
+        >
+          <TransferForm
+            accounts={accounts}
+            feedback={transferError}
+            feedbackType="error"
+            initialSourceId={selected?.id}
+            isSubmitting={transferSubmitting}
+            now={now}
+            onCancel={() => setPanel(null)}
+            onSubmit={handleTransfer}
+            timeZone={timeZone}
+          />
+        </SidePanel>
+      )}
+    </>
+  );
+}
+
+function Kpi({ label, tone = 'text-finno-ink', action, children }: { label: string; tone?: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-[1_1_130px] flex-col rounded-lg border border-finno-line p-2.5">
+      <dt className="text-xs text-finno-muted">{label}</dt>
+      <dd className={`num mt-0.5 font-semibold ${tone}`}>{children}</dd>
+      {action}
+    </div>
+  );
+}
+
+function YearSelector({ year, min, max, onChange }: { year: number; min: number; max: number; onChange: (year: number) => void }) {
+  const arrow = 'grid size-8 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink disabled:opacity-30 disabled:hover:bg-transparent';
+  return (
+    <div aria-label="Ano" className="flex items-center rounded-lg border border-finno-line bg-finno-field p-0.5" role="group">
+      <button aria-label="Ano anterior" className={arrow} disabled={year <= min} onClick={() => onChange(year - 1)} type="button">
+        <ChevronLeft aria-hidden="true" size={16} />
+      </button>
+      <span aria-live="polite" className="num px-2 font-semibold">{year}</span>
+      <button aria-label="Próximo ano" className={arrow} disabled={year >= max} onClick={() => onChange(year + 1)} type="button">
+        <ChevronRight aria-hidden="true" size={16} />
+      </button>
+    </div>
+  );
+}
+
+/** Botão "⋮" com os dados de abertura e as ações de editar e excluir a conta. */
+function AccountMenu({ account, onEdit, onDelete }: { account: Account; onEdit: () => void; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    function close(event: MouseEvent | KeyboardEvent) {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+        setConfirming(false);
+      }
+    }
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+
+  const item = 'h-9 w-full rounded-md px-2.5 text-left text-[13px] hover:bg-finno-raised';
+
+  return (
+    <div className="relative" ref={rootRef}>
+      <button
+        aria-controls="account-menu"
+        aria-expanded={open}
+        aria-label={`Mais opções de ${account.label}`}
+        className="grid size-[38px] place-items-center rounded-lg border border-finno-line hover:bg-finno-raised"
+        onClick={() => {
+          setOpen(value => !value);
+          setConfirming(false);
+        }}
+        type="button"
+      >
+        <EllipsisVertical aria-hidden="true" size={18} />
+      </button>
+      {open && (
+        <div
+          className="absolute right-0 top-11 z-30 flex w-64 flex-col gap-1 rounded-[10px] border border-finno-line bg-finno-panel p-2 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+          id="account-menu"
+        >
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2.5 pb-2 pt-1 text-xs">
+            <dt className="text-finno-muted">Aberta em</dt>
+            <dd className="num text-right">{formatDate(account.openedOn)}</dd>
+            <dt className="text-finno-muted">Saldo inicial</dt>
+            <dd className="num text-right">{formatBRL(account.openingBalanceCents)}</dd>
+          </dl>
+          <div className="border-t border-finno-line-soft pt-1">
+            {confirming ? (
+              <div className="flex flex-col gap-2 p-1.5">
+                <p className="text-xs text-finno-muted">
+                  Excluir "{account.label}"? Só contas com saldo zero e sem lançamentos podem ser excluídas.
+                </p>
+                <div className="flex gap-1.5">
+                  <button
+                    aria-label={`Confirmar exclusão de ${account.label}`}
+                    className="h-9 flex-1 rounded-md bg-finno-red/15 text-xs font-semibold text-finno-red hover:bg-finno-red/25"
+                    onClick={() => {
+                      setOpen(false);
+                      setConfirming(false);
+                      onDelete();
+                    }}
+                    type="button"
+                  >
+                    Excluir
+                  </button>
+                  <button className="h-9 flex-1 rounded-md text-xs text-finno-muted hover:text-finno-ink" onClick={() => setConfirming(false)} type="button">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
             ) : (
-              <TransferList
-                deletingId={deletingTransferId}
-                isLoading={false}
-                onDelete={transfer => void handleDeleteTransfer(transfer)}
-                transfers={transfers.data ?? []}
-              />
-            )}
-          </div>
-          <div className="flex-[1_1_300px]">
-            {accounts.length < 2 ? (
-              <p className="panel text-sm text-finno-muted">Cadastre pelo menos duas contas para transferir entre elas.</p>
-            ) : (
-              <TransferForm
-                accounts={accounts}
-                feedback={transferFeedback.text}
-                feedbackType={transferFeedback.type}
-                isSubmitting={transferSubmitting}
-                now={now}
-                onSubmit={handleTransfer}
-                timeZone={timeZone}
-              />
+              <>
+                <button
+                  className={item}
+                  onClick={() => {
+                    setOpen(false);
+                    onEdit();
+                  }}
+                  type="button"
+                >
+                  Editar conta
+                </button>
+                <button className={`${item} text-finno-red`} onClick={() => setConfirming(true)} type="button">
+                  Excluir conta
+                </button>
+              </>
             )}
           </div>
         </div>
-      </section>
-    </>
+      )}
+    </div>
   );
 }
