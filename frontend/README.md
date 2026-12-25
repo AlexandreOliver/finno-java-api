@@ -74,7 +74,8 @@ Os formulários abrem num painel lateral, que fecha com Esc, com o "×" ou
 clicando fora, e devolve o foco a quem o abriu.
 
 No celular, as quatro seções ficam numa linha só, com o ícone acima do nome, e
-o mês da visão geral usa uma fonte menor, com as setas sempre ao lado dele.
+o mês da visão geral fica centralizado, numa fonte menor, com as setas ao lado e,
+nos meses passados, um ícone para voltar ao mês atual na mesma linha.
 
 O topo do espaço mostra o nome de quem entrou (`/api/v1/users/me`) e o saldo
 total. Cada bloco tem o próprio estado de carregamento e de erro, com o botão

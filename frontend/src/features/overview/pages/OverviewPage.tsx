@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Undo2 } from 'lucide-react';
 import MonthNavigator from '../../../shared/components/MonthNavigator';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { formatBRL, formatChange, formatMonthLabel, formatPercent } from '../../../shared/lib/format';
@@ -68,19 +68,20 @@ export default function OverviewPage({ month: currentMonth, timeZone, onNewTrans
   return (
     <>
       <div className="flex flex-wrap items-center gap-2.5">
-        <div className="flex min-w-0 flex-[1_1_220px] flex-wrap items-center gap-1">
+        {/* No celular, o mês fica centralizado e "Voltar ao mês atual" vira um ícone na mesma linha, junto à borda direita. */}
+        <div className="relative flex min-w-0 flex-[1_1_220px] items-center justify-center gap-1 sm:justify-start">
           <h1 className="sr-only">Visão geral de {formatMonthLabel(month)}</h1>
-          {/* As setas ficam sempre ao lado do mês; só "Voltar ao mês atual" desce de linha. */}
-          <span className="flex min-w-0 items-center">
-            <MonthNavigator labelClassName="min-w-0 truncate text-lg font-semibold sm:text-[22px]" max={currentMonth} month={month} onChange={setMonth} />
-          </span>
+          <MonthNavigator labelClassName="min-w-0 truncate text-lg font-semibold sm:text-[22px]" max={currentMonth} month={month} onChange={setMonth} />
           {!isCurrent && (
             <button
-              className="ml-1 h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
+              aria-label="Voltar ao mês atual"
+              className="absolute right-0 grid h-9 shrink-0 place-items-center rounded-md px-2 text-[13px] text-finno-muted hover:bg-finno-raised hover:text-finno-ink sm:static sm:ml-1 sm:px-2.5"
               onClick={() => setMonth(currentMonth)}
+              title="Voltar ao mês atual"
               type="button"
             >
-              Voltar ao mês atual
+              <Undo2 aria-hidden="true" className="sm:hidden" size={17} />
+              <span aria-hidden="true" className="hidden whitespace-nowrap sm:inline">Voltar ao mês atual</span>
             </button>
           )}
         </div>
