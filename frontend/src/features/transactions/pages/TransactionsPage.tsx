@@ -38,6 +38,11 @@ const typeOptions: { value: TypeFilter; label: string }[] = [
   { value: 'TRANSFERENCIA', label: 'Transferências' },
 ];
 
+/** Valor com sinal; zero fica sem sinal. */
+function signedTotal(cents: number): string {
+  return cents === 0 ? formatBRL(0) : formatBRL(cents, { signed: true });
+}
+
 /** O formulário de transação edita no formato de `/transactions`. */
 function toTransaction(movement: Movement): Transaction {
   return {
@@ -195,14 +200,6 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     <>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="text-[22px] font-semibold">Transações</h1>
-        {data && (
-          <p className="num text-[13px] text-finno-muted">
-            entradas{' '}
-            <span className="text-finno-green">{formatBRL(data.revenueCents)}</span> · saídas{' '}
-            <span className="text-finno-red">{formatBRL(data.expenseCents)}</span> · transferências{' '}
-            <span className="text-finno-ink">{formatBRL(data.transfersCents)}</span>
-          </p>
-        )}
         <div className="ml-auto flex gap-2">
           <button
             className={outlineButton}
@@ -231,6 +228,25 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
         <p className="text-sm text-finno-muted">
           Cadastre uma conta em <strong className="text-finno-ink">Contas</strong> para registrar transações.
         </p>
+      )}
+
+      {/* Totais do filtro inteiro, não só da página; transferências ficam à parte (ADR 0007). */}
+      {data && (
+        <section aria-label="Totais do filtro" className="panel px-3 py-2.5 sm:px-4 sm:py-3">
+          {/* No celular, uma linha por total (nome à esquerda, valor à direita); a partir de sm, três colunas. */}
+          <dl className="grid gap-1 sm:grid-cols-3 sm:gap-2">
+            {[
+              { label: 'Entradas', value: signedTotal(data.revenueCents), tone: 'text-finno-green' },
+              { label: 'Saídas', value: signedTotal(-data.expenseCents), tone: 'text-finno-red' },
+              { label: 'Transferências', value: formatBRL(data.transfersCents), tone: 'text-finno-ink' },
+            ].map(item => (
+              <div className="flex items-baseline justify-between gap-3 sm:block" key={item.label}>
+                <dt className="text-xs text-finno-muted">{item.label}</dt>
+                <dd className={`num whitespace-nowrap text-sm font-semibold sm:text-lg ${item.tone}`}>{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       )}
 
       <section aria-label="Lista de transações" className="panel min-w-0 p-3">

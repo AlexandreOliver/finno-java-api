@@ -46,8 +46,9 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   (`/api/v1/movements`). Abre no mês atual, com setas para os meses anteriores e a
   opção "Todo o período"; busca na descrição (e, nas transferências, no nome das
   contas) e filtros por tipo (inclusive "Transferências"), conta e categoria,
-  aplicados pela API, com páginas de 20 itens. O cabeçalho mostra entradas,
-  saídas e o total de transferências do filtro inteiro. Transferências aparecem
+  aplicados pela API, com páginas de 20 itens. Uma faixa acima da tabela mostra
+  entradas, saídas e o total de transferências do filtro inteiro, e o rodapé da
+  tabela mostra quantos lançamentos ele tem. Transferências aparecem
   com a marca "⇄ Transferência", o caminho entre as contas e o valor sem sinal,
   porque não mudam o total ([ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md)).
   "Nova transação" e "Transferir" abrem o painel lateral; a edição de uma

@@ -34,7 +34,7 @@ O desenho escolhido, a proposta B revisada, foi discutido em várias rodadas. As
 
 - A tela de Transações passa a usar `GET /api/v1/movements`, que traz receitas, despesas e transferências na mesma paginação.
 - **Filtro de tipo:** ganha "Transferências". Ele some quando uma categoria está escolhida, porque transferências não têm categoria.
-- **Cabeçalho:** conta "lançamentos" e mostra entradas, saídas e o total de transferências, à parte.
+- **Totais:** uma faixa acima da tabela mostra entradas, saídas e o total de transferências do filtro inteiro, em três colunas; no celular, uma linha por total, com o nome à esquerda e o valor à direita, porque três valores lado a lado não cabem numa tela estreita. A quantidade de lançamentos fica no rodapé da tabela, ao lado das páginas. Antes, tudo ficava numa linha de texto abaixo do título, que quebrava mal no celular. Uma linha de totais no fim da tabela foi descartada: no celular ficaria longe, e na página 1 pareceria somar só o que está na tela.
 - **Linha de uma transferência:**
   - mostra o caminho ("Conta principal → Carteira"), com a observação embaixo;
   - leva a marca "⇄ Transferência" no lugar da categoria e "—" na coluna de conta;

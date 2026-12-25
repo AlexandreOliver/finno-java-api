@@ -615,7 +615,10 @@ describe('transactions', () => {
     // Sem sinal: transferências não mudam o total.
     expect(within(transferRow).getByText(/^R\$\s150,00$/)).toBeInTheDocument();
     expect(within(transferRow).queryByRole('button', { name: /editar/i })).toBeNull();
-    expect(screen.getByText(/transferências/, { selector: 'p' })).toHaveTextContent(/transferências\sR\$\s150,00/);
+    const totals = screen.getByRole('region', { name: 'Totais do filtro' });
+    expect(totals).toHaveTextContent(/Entradas\s*\+\sR\$\s8\.000,00/);
+    expect(totals).toHaveTextContent(/Saídas\s*−\sR\$\s488,90/);
+    expect(totals).toHaveTextContent(/Transferências\s*R\$\s150,00/);
 
     fireEvent.click(screen.getByRole('button', { name: /^transferências$/i }));
     await waitFor(() => expect(tableRows()).toHaveLength(1));
