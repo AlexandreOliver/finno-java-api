@@ -4,14 +4,16 @@ import api.financas.dtos.request.SaveTransactionRequest;
 import api.financas.dtos.request.TransactionSearchRequest;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
-import api.financas.entity.TransactionEntity;
+import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
+import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.TransactionFilter;
-import api.financas.persistence.TransactionRepository;
+import api.financas.persistence.LedgerEntryRepository;
+import api.financas.persistence.MovementRepository;
 import api.financas.persistence.TransactionTotals;
 import api.financas.services.TransactionService;
 import org.junit.jupiter.api.Test;
@@ -37,9 +39,13 @@ import static org.mockito.Mockito.*;
 class TransactionServiceTest {
   private static final String TIME_ZONE = "America/Sao_Paulo";
   private static final ZoneId ZONE = ZoneId.of(TIME_ZONE);
+  private static final List<MovementKind> TRANSACTION_KINDS = List.of(MovementKind.ENTRADA, MovementKind.SAIDA);
 
   @Mock
-  private TransactionRepository transactionRepository;
+  private MovementRepository movementRepository;
+
+  @Mock
+  private LedgerEntryRepository ledgerEntryRepository;
 
   @Mock
   private AccountRepository accountRepository;
@@ -58,9 +64,9 @@ class TransactionServiceTest {
     TransactionFilter filter = new TransactionFilter(
         owner.getId(), from.atStartOfDay(), to.plusDays(1).atStartOfDay(), null, null, null, null
     );
-    when(transactionRepository.summarize(filter)).thenReturn(new TransactionTotals(1, 0, 42_350));
-    when(transactionRepository.findPage(filter, 0, TransactionSearchRequest.DEFAULT_SIZE))
-        .thenReturn(List.of(transaction()));
+    when(ledgerEntryRepository.summarize(filter)).thenReturn(new TransactionTotals(1, 0, 42_350));
+    when(ledgerEntryRepository.findPage(filter, 0, TransactionSearchRequest.DEFAULT_SIZE))
+        .thenReturn(List.of(transaction().singleEntry()));
 
     var result = transactionService.findPage(owner, search(from, to, null, null));
 
@@ -95,8 +101,8 @@ class TransactionServiceTest {
         categoryId,
         "pet shop"
     );
-    when(transactionRepository.summarize(filter)).thenReturn(new TransactionTotals(45, 0, 90_000));
-    when(transactionRepository.findPage(filter, 40, 20)).thenReturn(List.of(transaction()));
+    when(ledgerEntryRepository.summarize(filter)).thenReturn(new TransactionTotals(45, 0, 90_000));
+    when(ledgerEntryRepository.findPage(filter, 40, 20)).thenReturn(List.of(transaction().singleEntry()));
 
     var result = transactionService.findPage(owner, new TransactionSearchRequest(
         null, null, TransactionType.SAIDA, accountId, categoryId, "  pet   shop ", 2, 20
@@ -113,7 +119,7 @@ class TransactionServiceTest {
   @Test
   void keepsTotalsButSkipsTheQueryForPagesPastTheEnd() {
     UserEntity owner = owner();
-    when(transactionRepository.summarize(any())).thenReturn(new TransactionTotals(3, 10_000, 2_000));
+    when(ledgerEntryRepository.summarize(any())).thenReturn(new TransactionTotals(3, 10_000, 2_000));
 
     var result = transactionService.findPage(owner, search(null, null, 5, 10));
 
@@ -121,12 +127,12 @@ class TransactionServiceTest {
     assertEquals(3, result.totalElements());
     assertEquals(1, result.totalPages());
     assertEquals(10_000, result.revenueCents());
-    verify(transactionRepository, never()).findPage(any(), anyInt(), anyInt());
+    verify(ledgerEntryRepository, never()).findPage(any(), anyInt(), anyInt());
   }
 
   @Test
   void returnsAnEmptyPageWhenNothingMatches() {
-    when(transactionRepository.summarize(any())).thenReturn(TransactionTotals.EMPTY);
+    when(ledgerEntryRepository.summarize(any())).thenReturn(TransactionTotals.EMPTY);
 
     var result = transactionService.findPage(owner(), search(null, null, null, null));
 
@@ -138,11 +144,11 @@ class TransactionServiceTest {
   @Test
   void ignoresBlankSearch() {
     UserEntity owner = owner();
-    when(transactionRepository.summarize(any())).thenReturn(TransactionTotals.EMPTY);
+    when(ledgerEntryRepository.summarize(any())).thenReturn(TransactionTotals.EMPTY);
 
     transactionService.findPage(owner, new TransactionSearchRequest(null, null, null, null, null, "   ", null, null));
 
-    verify(transactionRepository).summarize(argThat(filter -> filter.search() == null));
+    verify(ledgerEntryRepository).summarize(argThat(filter -> filter.search() == null));
   }
 
   @Test
@@ -158,7 +164,7 @@ class TransactionServiceTest {
         owner,
         new TransactionSearchRequest(null, null, null, null, null, "a".repeat(201), null, null)
     ));
-    verifyNoInteractions(transactionRepository);
+    verifyNoInteractions(ledgerEntryRepository);
   }
 
   @Test
@@ -169,7 +175,7 @@ class TransactionServiceTest {
         ResponseStatusException.class,
         () -> transactionService.findPage(owner, search(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1), null, null))
     );
-    verifyNoInteractions(transactionRepository);
+    verifyNoInteractions(ledgerEntryRepository);
   }
 
   private static TransactionSearchRequest search(LocalDate from, LocalDate to, Integer page, Integer size) {
@@ -184,7 +190,7 @@ class TransactionServiceTest {
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
     when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
-    when(transactionRepository.save(any(TransactionEntity.class)))
+    when(movementRepository.save(any(MovementEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     var response = transactionService.create(owner, request(
@@ -199,7 +205,7 @@ class TransactionServiceTest {
     assertEquals(category.getId(), response.categoryId());
     assertEquals("Alimentação", response.categoryLabel());
     assertEquals(97_650, account.getBalance());
-    verify(accountRepository).save(account);
+    verify(accountRepository).saveAll(any());
   }
 
   @Test
@@ -211,7 +217,7 @@ class TransactionServiceTest {
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
     when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
-    when(transactionRepository.save(any(TransactionEntity.class)))
+    when(movementRepository.save(any(MovementEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     var response = transactionService.create(owner, request(
@@ -227,24 +233,44 @@ class TransactionServiceTest {
   }
 
   @Test
+  void createsOneLedgerEntryWithTheSignOfTheType() {
+    UserEntity owner = owner();
+    AccountEntity account = account(owner, 0);
+    CategoryEntity category = category("Alimentação", TransactionType.SAIDA);
+    when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
+        .thenReturn(Optional.of(account));
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
+    when(movementRepository.save(any(MovementEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    transactionService.create(owner, request(TransactionType.SAIDA, 2350, account.getId(), category.getId()));
+
+    var captor = org.mockito.ArgumentCaptor.forClass(MovementEntity.class);
+    verify(movementRepository).save(captor.capture());
+    MovementEntity movement = captor.getValue();
+    assertEquals(MovementKind.SAIDA, movement.getKind());
+    assertEquals(owner, movement.getOwner());
+    assertEquals(2350, movement.getAmount());
+    assertEquals(account, movement.singleEntry().getAccount());
+    assertEquals(-2350, movement.singleEntry().getAmount());
+    assertEquals(movement.getOccurredAt(), movement.singleEntry().getOccurredAt());
+  }
+
+  @Test
   void updatesTransactionAndReconcilesBothAccountBalances() {
     UserEntity owner = owner();
     AccountEntity previousAccount = account(owner, 5_000);
     AccountEntity nextAccount = account(owner, 10_000);
     CategoryEntity category = category("Salário", TransactionType.ENTRADA);
-    TransactionEntity transaction = transaction();
-    transaction.setId(UUID.randomUUID());
-    transaction.setType(TransactionType.SAIDA);
-    transaction.setAmount(1_000);
-    transaction.setAccount(previousAccount);
-    when(transactionRepository.findOwnedByIdForUpdate(transaction.getId(), owner.getId()))
+    MovementEntity transaction = transaction(previousAccount, TransactionType.SAIDA, 1_000);
+    when(movementRepository.findOwnedByIdForUpdate(transaction.getId(), owner.getId(), TRANSACTION_KINDS))
         .thenReturn(Optional.of(transaction));
     when(accountRepository.findOwnedByIdForUpdate(previousAccount.getId(), owner.getId()))
         .thenReturn(Optional.of(previousAccount));
     when(accountRepository.findOwnedByIdForUpdate(nextAccount.getId(), owner.getId()))
         .thenReturn(Optional.of(nextAccount));
     when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
-    when(transactionRepository.save(transaction)).thenReturn(transaction);
+    when(movementRepository.save(transaction)).thenReturn(transaction);
 
     var response = transactionService.update(owner, transaction.getId(), request(
         TransactionType.ENTRADA,
@@ -259,6 +285,10 @@ class TransactionServiceTest {
     assertEquals(nextAccount.getId(), response.accountId());
     assertEquals(category.getId(), response.categoryId());
     assertEquals(2_025, transaction.getAmount());
+    // A única linha passa para a conta nova, com o sinal e a data novos.
+    assertEquals(nextAccount, transaction.singleEntry().getAccount());
+    assertEquals(2_025, transaction.singleEntry().getAmount());
+    assertEquals(transaction.getOccurredAt(), transaction.singleEntry().getOccurredAt());
     verify(accountRepository).saveAll(any());
   }
 
@@ -266,12 +296,8 @@ class TransactionServiceTest {
   void deletesTransactionAndReversesItsBalanceImpact() {
     UserEntity owner = owner();
     AccountEntity account = account(owner, 9_000);
-    TransactionEntity transaction = transaction();
-    transaction.setId(UUID.randomUUID());
-    transaction.setType(TransactionType.SAIDA);
-    transaction.setAmount(1_000);
-    transaction.setAccount(account);
-    when(transactionRepository.findOwnedByIdForUpdate(transaction.getId(), owner.getId()))
+    MovementEntity transaction = transaction(account, TransactionType.SAIDA, 1_000);
+    when(movementRepository.findOwnedByIdForUpdate(transaction.getId(), owner.getId(), TRANSACTION_KINDS))
         .thenReturn(Optional.of(transaction));
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
@@ -279,8 +305,22 @@ class TransactionServiceTest {
     transactionService.delete(owner, transaction.getId());
 
     assertEquals(10_000, account.getBalance());
-    verify(transactionRepository).delete(transaction);
-    verify(accountRepository).save(account);
+    verify(movementRepository).delete(transaction);
+    verify(accountRepository).saveAll(any());
+  }
+
+  @Test
+  void doesNotFindTransfersThroughTheTransactionRoutes() {
+    UserEntity owner = owner();
+    UUID transferId = UUID.randomUUID();
+    // A busca exige receita ou despesa; o id de uma transferência não é encontrado.
+    when(movementRepository.findOwnedByIdForUpdate(transferId, owner.getId(), TRANSACTION_KINDS))
+        .thenReturn(Optional.empty());
+
+    var exception = assertThrows(ResponseStatusException.class, () -> transactionService.delete(owner, transferId));
+
+    assertEquals(404, exception.getStatusCode().value());
+    verifyNoInteractions(accountRepository);
   }
 
   @Test
@@ -301,7 +341,7 @@ class TransactionServiceTest {
 
     assertEquals(404, exception.getStatusCode().value());
     verifyNoInteractions(categoryRepository);
-    verify(transactionRepository, never()).save(any());
+    verify(movementRepository, never()).save(any());
   }
 
   @Test
@@ -318,7 +358,7 @@ class TransactionServiceTest {
     );
 
     assertThrows(ResponseStatusException.class, () -> transactionService.create(owner, request));
-    verifyNoInteractions(accountRepository, categoryRepository, transactionRepository);
+    verifyNoInteractions(accountRepository, categoryRepository, movementRepository);
   }
 
   @Test
@@ -330,7 +370,7 @@ class TransactionServiceTest {
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
     when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
-    when(transactionRepository.save(any(TransactionEntity.class)))
+    when(movementRepository.save(any(MovementEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     var response = transactionService.create(owner, requestAt(paidAt, TIME_ZONE, account.getId(), category.getId()));
@@ -355,7 +395,7 @@ class TransactionServiceTest {
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
     when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
-    when(transactionRepository.save(any(TransactionEntity.class)))
+    when(movementRepository.save(any(MovementEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     var response = transactionService.create(
@@ -373,7 +413,7 @@ class TransactionServiceTest {
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId()))
         .thenReturn(Optional.of(account));
     when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
-    when(transactionRepository.save(any(TransactionEntity.class)))
+    when(movementRepository.save(any(MovementEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     transactionService.create(
@@ -405,7 +445,7 @@ class TransactionServiceTest {
       );
       assertEquals(400, exception.getStatusCode().value());
     }
-    verifyNoInteractions(accountRepository, categoryRepository, transactionRepository);
+    verifyNoInteractions(accountRepository, categoryRepository, movementRepository);
   }
 
   @Test
@@ -429,7 +469,7 @@ class TransactionServiceTest {
 
     assertEquals(404, exception.getStatusCode().value());
     assertEquals(0, account.getBalance());
-    verify(transactionRepository, never()).save(any());
+    verify(movementRepository, never()).save(any());
   }
 
   @Test
@@ -454,7 +494,7 @@ class TransactionServiceTest {
 
     assertEquals(400, exception.getStatusCode().value());
     assertEquals(0, account.getBalance());
-    verify(transactionRepository, never()).save(any());
+    verify(movementRepository, never()).save(any());
   }
 
   private static SaveTransactionRequest request(
@@ -502,7 +542,27 @@ class TransactionServiceTest {
     return category;
   }
 
-  private static TransactionEntity transaction() {
+  /** Receita ou despesa como o banco a devolve: cabeçalho com uma linha na conta. */
+  private static MovementEntity transaction(AccountEntity account, TransactionType type, int amount) {
+    CategoryEntity category = new CategoryEntity();
+    category.setId(UUID.randomUUID());
+    category.setLabel("Alimentação");
+    category.setAppliesTo(type);
+
+    MovementEntity transaction = new MovementEntity();
+    transaction.setId(UUID.randomUUID());
+    transaction.setOwner(account.getOwner());
+    transaction.setKind(MovementKind.of(type));
+    transaction.setDescription("Mercado");
+    transaction.setAmount(amount);
+    transaction.setOccurredAt(LocalDateTime.of(2026, 12, 20, 14, 35));
+    transaction.setTimeZone(TIME_ZONE);
+    transaction.setCategory(category);
+    transaction.addEntry(account, type == TransactionType.ENTRADA ? amount : -amount);
+    return transaction;
+  }
+
+  private static MovementEntity transaction() {
     UserEntity owner = new UserEntity();
     owner.setId(UUID.randomUUID());
 
@@ -512,20 +572,6 @@ class TransactionServiceTest {
     account.setType(AccountType.BANK);
     account.setOwner(owner);
 
-    CategoryEntity category = new CategoryEntity();
-    category.setId(UUID.randomUUID());
-    category.setLabel("Alimentação");
-    category.setAppliesTo(TransactionType.SAIDA);
-
-    TransactionEntity transaction = new TransactionEntity();
-    transaction.setId(UUID.randomUUID());
-    transaction.setDescription("Mercado");
-    transaction.setType(TransactionType.SAIDA);
-    transaction.setAmount(42350);
-    transaction.setPaidAt(LocalDateTime.of(2026, 12, 20, 14, 35));
-    transaction.setTimeZone(TIME_ZONE);
-    transaction.setAccount(account);
-    transaction.setCategory(category);
-    return transaction;
+    return transaction(account, TransactionType.SAIDA, 42350);
   }
 }

@@ -23,6 +23,8 @@ Representa dinheiro movido entre dois locais (`Account`) do mesmo usuário: um s
 - A transferência não tem categoria nem tipo e não aparece em receitas, despesas ou no dashboard de movimentações.
 - A exclusão é permanente e reverte os dois saldos. Não há edição.
 - Receber dinheiro de outra pessoa **não** é transferência: é uma receita (`ENTRADA`) no local que recebeu.
+- Desde a V7, a transferência é gravada no [livro-razão](./Ledger.md): um cabeçalho `TRANSFERENCIA` com duas linhas, negativa na origem e positiva no destino, que somam zero ([ADR 0020](../decisions/0020-livro-razao.md)). O contrato da API não mudou.
+- O id de uma receita ou despesa responde `404` em `DELETE /api/v1/transfers/{id}`.
 
 ## API
 
@@ -66,8 +68,8 @@ Formato da resposta:
 
 ## Persistência e código
 
-- Tabela `transfers`: `backend/src/main/resources/db/migration/V6__transfers.sql`.
-- Entidade JPA: `backend/src/main/java/api/financas/entity/TransferEntity.java`.
+- Tabelas `movements` e `ledger_entries`: `backend/src/main/resources/db/migration/V7__ledger.sql` (a antiga `transfers`, da V6, ficou como `legacy_transfers`).
+- Entidades JPA: `backend/src/main/java/api/financas/entity/MovementEntity.java` e `LedgerEntryEntity.java`.
 - Serviço: `backend/src/main/java/api/financas/services/TransferService.java`.
 - Controller: `backend/src/main/java/api/financas/controllers/TransferController.java`.
 - Testes: `backend/src/test/java/api/financas/TransferServiceTest.java`.

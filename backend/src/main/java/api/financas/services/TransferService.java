@@ -3,10 +3,12 @@ package api.financas.services;
 import api.financas.dtos.request.SaveTransferRequest;
 import api.financas.dtos.response.TransferResponse;
 import api.financas.entity.AccountEntity;
-import api.financas.entity.TransferEntity;
+import api.financas.entity.LedgerEntryEntity;
+import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
+import api.financas.enums.MovementKind;
 import api.financas.persistence.AccountRepository;
-import api.financas.persistence.TransferRepository;
+import api.financas.persistence.MovementRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,19 +31,24 @@ import java.util.stream.Stream;
  * <p>Uma transferência debita a origem e credita o destino pelo mesmo valor, na mesma
  * transação de banco. A soma dos saldos do usuário não muda, e nada é registrado como
  * receita ou despesa.</p>
+ *
+ * <p>No livro-razão (ADR 0020), é um cabeçalho do tipo {@code TRANSFERENCIA} com duas linhas:
+ * negativa na origem e positiva no destino, que somam zero.</p>
  */
 @Service
 @RequiredArgsConstructor
 public class TransferService {
 
-  private final TransferRepository transferRepository;
+  private static final List<MovementKind> TRANSFER_KIND = List.of(MovementKind.TRANSFERENCIA);
+
+  private final MovementRepository movementRepository;
   private final AccountRepository accountRepository;
 
   /** {@code from} e {@code to} são datas locais inclusivas, comparadas com a data local de cada transferência. */
   @Transactional(readOnly = true)
   public List<TransferResponse> findAll(UserEntity owner, LocalDate from, LocalDate to) {
     OccurrenceTime.requireOrderedPeriod(from, to);
-    return transferRepository.findAllForOwnerAndPeriod(
+    return movementRepository.findTransfers(
             owner.getId(),
             OccurrenceTime.startOf(from),
             OccurrenceTime.endExclusiveOf(to)
@@ -61,40 +68,33 @@ public class TransferService {
     int amountInCents = request.amountCents();
 
     Map<UUID, AccountEntity> accounts = lockAccounts(owner, request.sourceAccountId(), request.targetAccountId());
-    AccountEntity source = accounts.get(request.sourceAccountId());
-    AccountEntity target = accounts.get(request.targetAccountId());
 
-    applyBalanceChange(source, -amountInCents);
-    applyBalanceChange(target, amountInCents);
-    accountRepository.saveAll(List.of(source, target));
-
-    TransferEntity transfer = new TransferEntity();
-    transfer.setSourceAccount(source);
-    transfer.setTargetAccount(target);
+    MovementEntity transfer = new MovementEntity();
+    transfer.setOwner(owner);
+    transfer.setKind(MovementKind.TRANSFERENCIA);
     transfer.setAmount(amountInCents);
     transfer.setDescription(normalizeDescription(request.description()));
-    transfer.setExecutedAt(OccurrenceTime.toMinutes(request.executedAt()));
+    transfer.setOccurredAt(OccurrenceTime.toMinutes(request.executedAt()));
     transfer.setTimeZone(zone.getId());
     transfer.setCreatedAt(Instant.now());
+    transfer.addEntry(accounts.get(request.sourceAccountId()), -amountInCents);
+    transfer.addEntry(accounts.get(request.targetAccountId()), amountInCents);
+    LedgerPosting.post(transfer, accounts);
+    accountRepository.saveAll(accounts.values());
 
-    return toResponse(transferRepository.save(transfer));
+    return toResponse(movementRepository.save(transfer));
   }
 
   @Transactional
   public void delete(UserEntity owner, UUID transferId) {
-    TransferEntity transfer = transferRepository.findOwnedByIdForUpdate(transferId, owner.getId())
+    MovementEntity transfer = movementRepository.findOwnedByIdForUpdate(transferId, owner.getId(), TRANSFER_KIND)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transferência não encontrada."));
-    UUID sourceId = transfer.getSourceAccount().getId();
-    UUID targetId = transfer.getTargetAccount().getId();
-
-    Map<UUID, AccountEntity> accounts = lockAccounts(owner, sourceId, targetId);
-    AccountEntity source = accounts.get(sourceId);
-    AccountEntity target = accounts.get(targetId);
-
-    applyBalanceChange(source, transfer.getAmount());
-    applyBalanceChange(target, -transfer.getAmount());
-    accountRepository.saveAll(List.of(source, target));
-    transferRepository.delete(transfer);
+    Map<UUID, AccountEntity> accounts = lockAccounts(
+        owner, source(transfer).getAccount().getId(), target(transfer).getAccount().getId()
+    );
+    LedgerPosting.reverse(transfer, accounts);
+    accountRepository.saveAll(accounts.values());
+    movementRepository.delete(transfer);
   }
 
   /**
@@ -120,18 +120,23 @@ public class TransferService {
     return description.trim();
   }
 
-  private static void applyBalanceChange(AccountEntity account, int delta) {
-    try {
-      account.setBalance(Math.addExact(account.getBalance(), delta));
-    } catch (ArithmeticException exception) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O saldo excede o limite suportado.");
-    }
-    account.setUpdatedAt(Instant.now());
+  private static LedgerEntryEntity source(MovementEntity transfer) {
+    return transfer.getEntries().stream()
+        .filter(entry -> entry.getAmount() < 0)
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException("Transferência " + transfer.getId() + " sem linha de origem."));
   }
 
-  private static TransferResponse toResponse(TransferEntity transfer) {
-    AccountEntity source = transfer.getSourceAccount();
-    AccountEntity target = transfer.getTargetAccount();
+  private static LedgerEntryEntity target(MovementEntity transfer) {
+    return transfer.getEntries().stream()
+        .filter(entry -> entry.getAmount() > 0)
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException("Transferência " + transfer.getId() + " sem linha de destino."));
+  }
+
+  private static TransferResponse toResponse(MovementEntity transfer) {
+    AccountEntity source = source(transfer).getAccount();
+    AccountEntity target = target(transfer).getAccount();
     return new TransferResponse(
         transfer.getId(),
         source.getId(),
@@ -142,7 +147,7 @@ public class TransferService {
         target.getType(),
         transfer.getAmount(),
         transfer.getDescription(),
-        transfer.getExecutedAt(),
+        transfer.getOccurredAt(),
         transfer.getTimeZone()
     );
   }

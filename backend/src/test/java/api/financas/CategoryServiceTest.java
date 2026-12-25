@@ -5,7 +5,7 @@ import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.CategoryRepository;
-import api.financas.persistence.TransactionRepository;
+import api.financas.persistence.MovementRepository;
 import api.financas.services.CategoryService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,7 +36,7 @@ class CategoryServiceTest {
   private CategoryRepository categoryRepository;
 
   @Mock
-  private TransactionRepository transactionRepository;
+  private MovementRepository movementRepository;
 
   @InjectMocks
   private CategoryService categoryService;
@@ -139,7 +139,7 @@ class CategoryServiceTest {
     UserEntity owner = owner();
     CategoryEntity own = category("Pet", TransactionType.SAIDA, owner);
     when(categoryRepository.findVisibleById(own.getId(), owner.getId())).thenReturn(Optional.of(own));
-    when(transactionRepository.existsByCategory_Id(own.getId())).thenReturn(false);
+    when(movementRepository.existsByCategory_Id(own.getId())).thenReturn(false);
 
     categoryService.delete(owner, own.getId());
 
@@ -151,7 +151,7 @@ class CategoryServiceTest {
     UserEntity owner = owner();
     CategoryEntity own = category("Pet", TransactionType.SAIDA, owner);
     when(categoryRepository.findVisibleById(own.getId(), owner.getId())).thenReturn(Optional.of(own));
-    when(transactionRepository.existsByCategory_Id(own.getId())).thenReturn(true);
+    when(movementRepository.existsByCategory_Id(own.getId())).thenReturn(true);
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,

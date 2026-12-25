@@ -1,40 +1,42 @@
 package api.financas.persistence;
 
-import api.financas.entity.TransactionEntity;
-import api.financas.enums.TransactionType;
+import api.financas.entity.LedgerEntryEntity;
+import api.financas.entity.MovementEntity;
+import api.financas.enums.MovementKind;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
-import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-@Repository
-public class TransactionRepositoryImpl implements TransactionRepositoryCustom {
+public class TransactionSearchImpl implements TransactionSearch {
   private static final char LIKE_ESCAPE = '\\';
 
   @PersistenceContext
   private EntityManager entityManager;
 
   @Override
-  public List<TransactionEntity> findPage(TransactionFilter filter, int offset, int limit) {
+  @SuppressWarnings("unchecked")
+  public List<LedgerEntryEntity> findPage(TransactionFilter filter, int offset, int limit) {
     var criteriaBuilder = entityManager.getCriteriaBuilder();
-    var query = criteriaBuilder.createQuery(TransactionEntity.class);
-    var transaction = query.from(TransactionEntity.class);
-    transaction.fetch("account");
-    transaction.fetch("category");
+    var query = criteriaBuilder.createQuery(LedgerEntryEntity.class);
+    var entry = query.from(LedgerEntryEntity.class);
+    entry.fetch("account");
+    var movement = (Join<LedgerEntryEntity, MovementEntity>) entry.<LedgerEntryEntity, MovementEntity>fetch("movement");
+    movement.fetch("category");
 
-    query.select(transaction)
-        .where(predicates(criteriaBuilder, transaction, filter))
+    query.select(entry)
+        .where(predicates(criteriaBuilder, entry, movement, filter))
         .orderBy(
-            criteriaBuilder.desc(transaction.get("paidAt")),
-            criteriaBuilder.desc(transaction.get("id"))
+            criteriaBuilder.desc(movement.get("occurredAt")),
+            criteriaBuilder.desc(movement.get("id"))
         );
     return entityManager.createQuery(query)
         .setFirstResult(offset)
@@ -46,14 +48,15 @@ public class TransactionRepositoryImpl implements TransactionRepositoryCustom {
   public TransactionTotals summarize(TransactionFilter filter) {
     var criteriaBuilder = entityManager.getCriteriaBuilder();
     var query = criteriaBuilder.createTupleQuery();
-    var transaction = query.from(TransactionEntity.class);
+    var entry = query.from(LedgerEntryEntity.class);
+    var movement = entry.<LedgerEntryEntity, MovementEntity>join("movement");
 
     query.multiselect(
-            criteriaBuilder.count(transaction),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, transaction, TransactionType.ENTRADA)),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, transaction, TransactionType.SAIDA))
+            criteriaBuilder.count(entry),
+            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, movement, MovementKind.ENTRADA)),
+            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, movement, MovementKind.SAIDA))
         )
-        .where(predicates(criteriaBuilder, transaction, filter));
+        .where(predicates(criteriaBuilder, entry, movement, filter));
 
     var row = entityManager.createQuery(query).getSingleResult();
     return new TransactionTotals(
@@ -65,25 +68,28 @@ public class TransactionRepositoryImpl implements TransactionRepositoryCustom {
 
   private static Predicate[] predicates(
       CriteriaBuilder criteriaBuilder,
-      Root<TransactionEntity> transaction,
+      Root<LedgerEntryEntity> entry,
+      Join<LedgerEntryEntity, MovementEntity> movement,
       TransactionFilter filter
   ) {
     List<Predicate> predicates = new ArrayList<>();
-    predicates.add(criteriaBuilder.equal(transaction.get("account").get("owner").get("id"), filter.ownerId()));
-    predicates.add(criteriaBuilder.greaterThanOrEqualTo(transaction.<LocalDateTime>get("paidAt"), filter.fromAt()));
-    predicates.add(criteriaBuilder.lessThan(transaction.<LocalDateTime>get("paidAt"), filter.toExclusive()));
+    predicates.add(criteriaBuilder.equal(movement.get("owner").get("id"), filter.ownerId()));
     if (filter.type() != null) {
-      predicates.add(criteriaBuilder.equal(transaction.get("type"), filter.type()));
+      predicates.add(criteriaBuilder.equal(movement.get("kind"), MovementKind.of(filter.type())));
+    } else {
+      predicates.add(movement.get("kind").in(MovementKind.ENTRADA, MovementKind.SAIDA));
     }
+    predicates.add(criteriaBuilder.greaterThanOrEqualTo(movement.<LocalDateTime>get("occurredAt"), filter.fromAt()));
+    predicates.add(criteriaBuilder.lessThan(movement.<LocalDateTime>get("occurredAt"), filter.toExclusive()));
     if (filter.accountId() != null) {
-      predicates.add(criteriaBuilder.equal(transaction.get("account").get("id"), filter.accountId()));
+      predicates.add(criteriaBuilder.equal(entry.get("account").get("id"), filter.accountId()));
     }
     if (filter.categoryId() != null) {
-      predicates.add(criteriaBuilder.equal(transaction.get("category").get("id"), filter.categoryId()));
+      predicates.add(criteriaBuilder.equal(movement.get("category").get("id"), filter.categoryId()));
     }
     if (filter.search() != null) {
       predicates.add(criteriaBuilder.like(
-          criteriaBuilder.lower(transaction.get("description")),
+          criteriaBuilder.lower(movement.get("description")),
           "%" + escapeLike(filter.search().toLowerCase(Locale.ROOT)) + "%",
           LIKE_ESCAPE
       ));
@@ -94,11 +100,11 @@ public class TransactionRepositoryImpl implements TransactionRepositoryCustom {
   /** O valor da movimentação quando ela é do tipo informado; zero quando não é. */
   private static Expression<Integer> amountOf(
       CriteriaBuilder criteriaBuilder,
-      Root<TransactionEntity> transaction,
-      TransactionType type
+      Join<LedgerEntryEntity, MovementEntity> movement,
+      MovementKind kind
   ) {
     return criteriaBuilder.<Integer>selectCase()
-        .when(criteriaBuilder.equal(transaction.get("type"), type), transaction.<Integer>get("amount"))
+        .when(criteriaBuilder.equal(movement.get("kind"), kind), movement.<Integer>get("amount"))
         .otherwise(0);
   }
 

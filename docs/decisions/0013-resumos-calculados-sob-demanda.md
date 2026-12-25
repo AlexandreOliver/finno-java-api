@@ -1,6 +1,6 @@
 # ADR 0013: Resumos do painel calculados sob demanda, sem tabela de totais
 
-- Status: Adotada
+- Status: Adotada. Desde a [ADR 0020](0020-livro-razao.md), as somas leem o livro-razão (`movements` e `ledger_entries`) em vez de `transactions` e `transfers`; continuam calculadas sob demanda, sem tabela de totais.
 
 ## Contexto
 

@@ -1,6 +1,6 @@
 # Resumos do painel
 
-Rotas que alimentam a visão geral: os totais do mês, as despesas por categoria, a variação de cada conta e o saldo total ao longo do ano. São calculadas sob demanda a partir das movimentações e transferências, sem tabela de totais. O motivo e as alternativas estão na [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md).
+Rotas que alimentam a visão geral: os totais do mês, as despesas por categoria, a variação de cada conta e o saldo total ao longo do ano. São calculadas sob demanda a partir do [livro-razão](../Entities/Ledger.md), sem tabela de totais: receitas e despesas saem dos cabeçalhos, e tudo que é por conta sai das linhas ([ADR 0020](../decisions/0020-livro-razao.md)). O motivo e as alternativas estão na [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md).
 
 As duas rotas exigem `Authorization: Bearer <accessToken>` e consideram só as contas do usuário autenticado. Valores são centavos inteiros ([ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Meses seguem a data local de cada lançamento ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)).
 
@@ -45,12 +45,12 @@ As duas rotas exigem `Authorization: Bearer <accessToken>` e consideram só as c
 
 - Há um ponto por mês, de janeiro até o mês corrente no fuso informado (até dezembro, para anos passados). Para anos futuros, `points` vem vazio.
 - `balanceCents` é a soma dos saldos de todas as contas no fim do mês. No mês corrente, é o saldo de agora.
-- O cálculo parte do saldo atual, desconta o que as movimentações mudaram depois de cada mês e tira o saldo inicial das contas abertas depois dele ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)). Transferências não mudam o total e são ignoradas.
+- O cálculo parte do saldo atual, desconta o que as movimentações mudaram depois de cada mês e tira o saldo inicial das contas abertas depois dele ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)). As duas linhas de uma transferência se anulam, então ela não muda o total.
 - Uma conta aberta em 15 de junho com R$ 1.000 entra com esses R$ 1.000 a partir de junho. Lançamentos dela com data anterior à abertura contam na própria data.
 
 ## Código
 
 - Controller: `backend/src/main/java/api/financas/controllers/SummaryController.java`
 - Serviço: `backend/src/main/java/api/financas/services/SummaryService.java`
-- Consultas: `TransactionRepository` e `TransferRepository` em `backend/src/main/java/api/financas/persistence/`
-- Índice: `idx_transactions_account_paid_at`, em `backend/src/main/resources/db/migration/V5__transactions.sql`
+- Consultas: `MovementRepository` (receitas, despesas e categorias) e `LedgerEntryRepository` (variação por conta e saldo por mês), em `backend/src/main/java/api/financas/persistence/`
+- Índices: `idx_movements_owner_occurred_at` e `idx_ledger_entries_account_occurred_at`, em `backend/src/main/resources/db/migration/V7__ledger.sql`

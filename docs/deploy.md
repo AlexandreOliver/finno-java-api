@@ -171,6 +171,18 @@ gcloud run services add-iam-policy-binding finno-java-api --region southamerica-
   --member=allUsers --role=roles/run.invoker
 ```
 
+### Antes de um deploy com migração que mexe em dados
+
+A V7 ([ADR 0020](decisions/0020-livro-razao.md)) copia as movimentações e transferências para o livro-razão. Antes de enviar uma migração assim para a `main`:
+
+1. No painel da Neon, abra **Branches** e crie um *branch* a partir do principal, com um nome como `antes-da-v7`. É uma cópia instantânea dos dados, que não interfere no banco em uso e pode ser apagada depois.
+2. Faça o deploy. Nos logs, procure `Migrating schema "public" to version "7 - ledger"` e `Successfully applied 1 migration`.
+3. Confira na tela os saldos das contas e os totais do mês.
+
+A V7 compara o saldo guardado de cada conta com o saldo inicial mais as linhas do livro-razão. Se algum não bater, ela falha com `Livro-razão: N conta(s) com saldo diferente...`, nada dela é aplicado e a nova revisão não sobe: a revisão anterior continua atendendo, com o banco como estava. Nesse caso, guarde a mensagem do log e não tente de novo antes de investigar a conta.
+
+Se a V7 for aplicada, a revisão anterior deixa de funcionar, porque as tabelas que ela usava passam a se chamar `legacy_*`. Durante os segundos entre a migração e a troca de revisão, gravações podem falhar; prefira fazer o deploy num momento sem uso. Se a nova revisão falhar depois da migração, a solução é corrigir e fazer um novo deploy, não voltar à revisão anterior. O *branch* do passo 1 guarda os dados de antes.
+
 ### 5. Limpar imagens antigas
 
 Cada deploy guarda uma imagem nova no repositório `cloud-run-source-deploy` do Artifact Registry, e a cota gratuita de armazenamento é pequena. Uma política de limpeza mantém só as duas mais recentes. Salve como `politica.json`:

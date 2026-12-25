@@ -22,7 +22,8 @@ Representa uma movimentação financeira executada.
 - O valor não é negativo e é representado no domínio por `Money`, persistido em centavos.
 - A movimentação pertence a uma [Account](./Account.md).
 - `paidAt` representa uma transação executada e não pode estar no futuro: convertido para um instante no fuso `timeZone`, não pode passar do agora (com 5 minutos de folga). Veja a [ADR 0011](../decisions/0011-data-hora-local-com-fuso.md).
-- A tabela `transactions` deve conter apenas transações executadas; agendamento não está incluído nessa decisão.
+- O livro-razão deve conter apenas transações executadas; agendamento não está incluído nessa decisão.
+- Desde a V7, a movimentação é gravada no [livro-razão](./Ledger.md): um cabeçalho em `movements` com uma única linha na conta, positiva para receita e negativa para despesa ([ADR 0020](../decisions/0020-livro-razao.md)). Os atributos acima continuam sendo os da API.
 
 ## Consulta pela API
 
@@ -74,12 +75,14 @@ alternativas estão na [ADR 0012](../decisions/0012-listagem-paginada-de-movimen
 - A data e hora não podem estar no futuro no fuso informado. Segundos são descartados, e fusos fora da base IANA (como `-03:00`) respondem `400`. A resposta devolve `paidAt` e `timeZone` no mesmo formato.
 - A categoria deve ser do sistema ou do próprio usuário (`404` caso contrário) e do mesmo tipo da movimentação (`400` caso contrário). A API não cria categorias implicitamente; veja a [entidade Category](./Category.md) e a [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
 - Criar, editar ou excluir uma movimentação atualiza o saldo da conta na mesma transação de banco: receitas somam e despesas subtraem. Na edição, o efeito anterior é revertido antes de aplicar os novos dados.
+- Estas rotas só encontram receitas e despesas: o id de uma transferência responde `404` em `PUT` e `DELETE`.
 - A exclusão é definitiva; não existe lixeira nem recuperação. O motivo e os trade-offs estão na [ADR 0006](../decisions/0006-exclusao-de-movimentacoes.md).
 
 ## Persistência e código
 
-- Tabela `transactions`: `backend/src/main/resources/db/migration/V5__transactions.sql`
+- Tabelas `movements` e `ledger_entries`: `backend/src/main/resources/db/migration/V7__ledger.sql` (a antiga `transactions`, da V5, ficou como `legacy_transactions`).
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/TransactionDomain.java`.
-- Tipos de movimentação: `backend/src/main/java/api/financas/enums/TransactionType.java`.
-- Entidade JPA: `backend/src/main/java/api/financas/entity/TransactionEntity.java`
+- Tipos de movimentação: `backend/src/main/java/api/financas/enums/TransactionType.java` (na API) e `MovementKind.java` (no livro-razão).
+- Entidades JPA: `backend/src/main/java/api/financas/entity/MovementEntity.java` e `LedgerEntryEntity.java`.
+- Busca paginada: `backend/src/main/java/api/financas/persistence/TransactionSearchImpl.java`.
 - Serviço: `backend/src/main/java/api/financas/services/TransactionService.java`.

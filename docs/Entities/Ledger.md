@@ -1,0 +1,58 @@
+# Livro-razão: `Movement` e `LedgerEntry`
+
+Desde a V7, receitas, despesas e transferências são gravadas num livro-razão: cada movimentação é um **cabeçalho** (`movements`) e o efeito dela no dinheiro são **linhas por conta** (`ledger_entries`), com sinal. A decisão, as alternativas e as consequências estão na [ADR 0020](../decisions/0020-livro-razao.md).
+
+As rotas não mudaram: a API continua expondo receitas e despesas como [Transaction](./Transaction.md) e transferências como [Transfer](./Transfer.md).
+
+## `Movement` (tabela `movements`)
+
+| Atributo      | Tipo no domínio | Persistência   | Observações |
+|---------------|-----------------|----------------|-------------|
+| `id`          | `UUID`          | `uuid`         | O mesmo id que a API devolve em `/transactions` ou `/transfers`. |
+| `owner`       | `User`          | `owner_id`     | Dono da movimentação. |
+| `kind`        | `MovementKind`  | `varchar(20)`  | `ENTRADA`, `SAIDA` ou `TRANSFERENCIA`. |
+| `description` | `String?`       | `varchar(200)` | Obrigatória em receitas e despesas; opcional em transferências. |
+| `category`    | `Category?`     | `category_id`  | Obrigatória em receitas e despesas; nula em transferências. |
+| `amount`      | `Integer`       | `integer`      | Valor nominal, positivo, em centavos. |
+| `occurredAt`  | `LocalDateTime` | `occurred_at`  | Data e hora local em que aconteceu ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)). Na API, `paidAt` ou `executedAt`. |
+| `timeZone`    | `String`        | `time_zone`    | Fuso IANA de quem registrou. |
+| `createdAt`   | `Instant`       | `created_at`   | Momento do registro; desempata a ordem das transferências. |
+
+## `LedgerEntry` (tabela `ledger_entries`)
+
+| Atributo     | Tipo no domínio | Persistência  | Observações |
+|--------------|-----------------|---------------|-------------|
+| `id`         | `UUID`          | `uuid`        | Interno; não aparece na API. |
+| `movement`   | `Movement`      | `movement_id` | Cabeçalho da linha; excluir o cabeçalho exclui as linhas. |
+| `account`    | `Account`       | `account_id`  | Conta cujo saldo a linha muda. |
+| `amount`     | `Integer`       | `integer`     | Positivo entra na conta, negativo sai; nunca zero. |
+| `occurredAt` | `LocalDateTime` | `occurred_at` | Cópia da data local do cabeçalho, para somar por conta e período. |
+
+## Linhas de cada tipo
+
+| Movimentação | Linhas |
+|---|---|
+| Receita de R$ 50 na Conta | Conta `+5000` |
+| Despesa de R$ 50 na Carteira | Carteira `-5000` |
+| Transferência de R$ 150 da Conta para a Carteira | Conta `-15000`, Carteira `+15000` |
+
+## Regras
+
+- O saldo guardado de cada conta (`accounts.balance`) é sempre o saldo inicial mais a soma das suas linhas. Toda gravação aplica as linhas nos saldos, ou as desfaz antes de editar ou excluir, na mesma transação de banco e com as contas travadas na ordem do id (`LedgerPosting`).
+- Tudo que é por conta sai das linhas: saldo, variação no mês, transferências recebidas e enviadas, saldo total ao longo do ano. No total, as duas linhas de uma transferência se anulam.
+- Receitas, despesas e despesas por categoria saem dos cabeçalhos, sempre filtrando o tipo, nas consultas do `MovementRepository`.
+- As rotas de transações só encontram cabeçalhos `ENTRADA` e `SAIDA`; as de transferências, só `TRANSFERENCIA`. O id de uma não funciona na outra (`404`).
+- Uma conta com qualquer linha não pode ser excluída ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)); uma categoria usada por algum cabeçalho também não ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
+- Não há restrição de uma linha por conta em cada movimentação: tipos futuros, como compras parceladas, poderão ter várias linhas na mesma conta, em datas diferentes.
+
+## Migração dos dados
+
+A V7 copiou `transactions` e `transfers` para o livro-razão com os mesmos ids e conferiu cada saldo guardado contra o saldo inicial mais as linhas; se alguma conta não batesse, nada seria aplicado. As tabelas antigas ficaram como `legacy_transactions` e `legacy_transfers`, sem uso e sem chaves estrangeiras, até uma migração posterior apagá-las.
+
+## Persistência e código
+
+- Migração: `backend/src/main/resources/db/migration/V7__ledger.sql`.
+- Entidades: `backend/src/main/java/api/financas/entity/MovementEntity.java` e `LedgerEntryEntity.java`; tipos em `enums/MovementKind.java`.
+- Consultas: `MovementRepository`, `LedgerEntryRepository` e a busca de transações em `TransactionSearchImpl` (`backend/src/main/java/api/financas/persistence/`).
+- Saldos: `backend/src/main/java/api/financas/services/LedgerPosting.java`.
+- Testes: `backend/src/test/java/api/financas/LedgerMigrationTest.java` e os testes dos serviços.

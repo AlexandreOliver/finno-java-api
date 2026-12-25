@@ -7,13 +7,13 @@ import api.financas.dtos.response.MonthlySummaryResponse.CategoryAmount;
 import api.financas.dtos.response.MonthlySummaryResponse.MonthTotals;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
-import api.financas.enums.TransactionType;
+import api.financas.enums.MovementKind;
 import api.financas.persistence.AccountRepository;
-import api.financas.persistence.TransactionRepository;
-import api.financas.persistence.TransferRepository;
-import api.financas.persistence.summary.SummaryProjections.AccountTotal;
+import api.financas.persistence.LedgerEntryRepository;
+import api.financas.persistence.MovementRepository;
+import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
+import api.financas.persistence.summary.SummaryProjections.KindTotal;
 import api.financas.persistence.summary.SummaryProjections.MonthNet;
-import api.financas.persistence.summary.SummaryProjections.TypeTotal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,15 +26,15 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Resumos do painel, calculados com somas agrupadas sobre as movimentações e transferências,
- * sem tabela de totais (ADR 0013). Meses são do calendário local de cada lançamento (ADR 0011).
+ * Resumos do painel, calculados com somas agrupadas sobre o livro-razão, sem tabela de totais
+ * (ADR 0013 e 0020). Receitas e despesas saem dos cabeçalhos; tudo que é por conta sai das linhas.
+ * Meses são do calendário local de cada lançamento (ADR 0011).
  */
 @Service
 @RequiredArgsConstructor
@@ -43,8 +43,8 @@ public class SummaryService {
   static final int MAX_YEAR = OccurrenceTime.LATEST.getYear() - 1;
 
   private final AccountRepository accountRepository;
-  private final TransactionRepository transactionRepository;
-  private final TransferRepository transferRepository;
+  private final MovementRepository movementRepository;
+  private final LedgerEntryRepository ledgerEntryRepository;
 
   @Transactional(readOnly = true)
   public MonthlySummaryResponse monthly(UserEntity owner, YearMonth month) {
@@ -56,31 +56,29 @@ public class SummaryService {
     LocalDateTime fromAt = startOf(month);
     LocalDateTime toExclusive = startOf(month.plusMonths(1));
 
-    Map<UUID, Long> transactionNet = byAccount(transactionRepository.sumNetByAccount(ownerId, fromAt, toExclusive));
-    Map<UUID, Long> transfersIn = byAccount(transferRepository.sumIncomingByAccount(ownerId, fromAt, toExclusive));
-    Map<UUID, Long> transfersOut = byAccount(transferRepository.sumOutgoingByAccount(ownerId, fromAt, toExclusive));
+    Map<UUID, AccountChangeTotal> changes = ledgerEntryRepository.sumChangesByAccount(ownerId, fromAt, toExclusive)
+        .stream()
+        .collect(Collectors.toMap(AccountChangeTotal::accountId, row -> row));
 
     List<AccountChange> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(ownerId)
         .stream()
         .map(account -> {
-          long in = transfersIn.getOrDefault(account.getId(), 0L);
-          long out = transfersOut.getOrDefault(account.getId(), 0L);
-          long change = transactionNet.getOrDefault(account.getId(), 0L) + in - out;
+          AccountChangeTotal change = changes.get(account.getId());
           return new AccountChange(
               account.getId(),
               account.getLabel(),
               account.getType(),
               account.getInstitutionName(),
               account.getBalance(),
-              change,
-              in,
-              out
+              change == null ? 0 : change.netCents(),
+              change == null ? 0 : change.transfersInCents(),
+              change == null ? 0 : change.transfersOutCents()
           );
         })
         .toList();
 
-    List<CategoryAmount> expensesByCategory = transactionRepository
-        .sumByCategory(ownerId, TransactionType.SAIDA, fromAt, toExclusive)
+    List<CategoryAmount> expensesByCategory = movementRepository
+        .sumByCategory(ownerId, MovementKind.SAIDA, fromAt, toExclusive)
         .stream()
         .map(row -> new CategoryAmount(row.categoryId(), row.categoryLabel(), row.totalCents()))
         .toList();
@@ -95,9 +93,9 @@ public class SummaryService {
 
   /**
    * Saldo total no fim de cada mês do ano, calculado de trás para frente: o saldo atual menos
-   * o que as movimentações mudaram depois de cada mês, menos o saldo inicial das contas abertas
-   * depois dele (ADR 0014). Transferências não mudam o total (ADR 0007) e ficam de fora.
-   * A consulta lê só as movimentações a partir de janeiro do ano pedido.
+   * o que as linhas do livro-razão mudaram depois de cada mês, menos o saldo inicial das contas
+   * abertas depois dele (ADR 0014). As duas linhas de uma transferência se anulam, então ela não
+   * muda o total (ADR 0007). A consulta lê só as linhas a partir de janeiro do ano pedido.
    *
    * @param timeZone fuso IANA de quem consulta, para saber qual é o mês corrente
    */
@@ -116,7 +114,7 @@ public class SummaryService {
 
     List<AccountEntity> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
     long currentTotal = accounts.stream().mapToLong(AccountEntity::getBalance).sum();
-    Map<YearMonth, Long> netByMonth = transactionRepository
+    Map<YearMonth, Long> netByMonth = ledgerEntryRepository
         .sumNetByMonthSince(owner.getId(), startOf(YearMonth.of(year, 1)))
         .stream()
         .collect(Collectors.toMap(
@@ -148,8 +146,8 @@ public class SummaryService {
     long revenue = 0;
     long expense = 0;
     if (month.getYear() >= MIN_YEAR) {
-      for (TypeTotal row : transactionRepository.sumByType(ownerId, startOf(month), startOf(month.plusMonths(1)))) {
-        if (row.type() == TransactionType.ENTRADA) {
+      for (KindTotal row : movementRepository.sumRevenueAndExpense(ownerId, startOf(month), startOf(month.plusMonths(1)))) {
+        if (row.kind() == MovementKind.ENTRADA) {
           revenue = row.totalCents();
         } else {
           expense = row.totalCents();
@@ -157,12 +155,6 @@ public class SummaryService {
       }
     }
     return new MonthTotals(month.toString(), revenue, expense, revenue - expense);
-  }
-
-  private static Map<UUID, Long> byAccount(List<AccountTotal> rows) {
-    Map<UUID, Long> totals = new HashMap<>();
-    rows.forEach(row -> totals.put(row.accountId(), row.totalCents()));
-    return totals;
   }
 
   private static LocalDateTime startOf(YearMonth month) {

@@ -5,7 +5,7 @@ import api.financas.dtos.response.CategoryResponse;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.persistence.CategoryRepository;
-import api.financas.persistence.TransactionRepository;
+import api.financas.persistence.MovementRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -23,7 +23,7 @@ public class CategoryService {
   private static final String DUPLICATED_LABEL = "Já existe uma categoria com esse nome.";
 
   private final CategoryRepository categoryRepository;
-  private final TransactionRepository transactionRepository;
+  private final MovementRepository movementRepository;
 
   @Transactional(readOnly = true)
   public List<CategoryResponse> findAll(UserEntity owner) {
@@ -67,7 +67,7 @@ public class CategoryService {
     if (category.isSystem()) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Categorias padrão não podem ser excluídas.");
     }
-    if (transactionRepository.existsByCategory_Id(categoryId)) {
+    if (movementRepository.existsByCategory_Id(categoryId)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "A categoria está em uso por movimentações.");
     }
     categoryRepository.delete(category);

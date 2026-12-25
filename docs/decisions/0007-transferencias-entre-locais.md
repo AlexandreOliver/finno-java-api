@@ -1,6 +1,6 @@
 # ADR 0007: Transferências entre locais de dinheiro
 
-- Status: Adotada
+- Status: Adotada. A persistência foi revista na [ADR 0020](0020-livro-razao.md): a transferência passou a ser um cabeçalho do livro-razão com duas linhas, e as regras abaixo continuam valendo.
 
 ## Contexto
 

@@ -2,11 +2,12 @@ package api.financas;
 
 import api.financas.dtos.request.SaveTransferRequest;
 import api.financas.entity.AccountEntity;
-import api.financas.entity.TransferEntity;
+import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
+import api.financas.enums.MovementKind;
 import api.financas.persistence.AccountRepository;
-import api.financas.persistence.TransferRepository;
+import api.financas.persistence.MovementRepository;
 import api.financas.services.TransferService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,9 +37,10 @@ import static org.mockito.Mockito.when;
 class TransferServiceTest {
   private static final String TIME_ZONE = "America/Sao_Paulo";
   private static final ZoneId ZONE = ZoneId.of(TIME_ZONE);
+  private static final List<MovementKind> TRANSFER_KIND = List.of(MovementKind.TRANSFERENCIA);
 
   @Mock
-  private TransferRepository transferRepository;
+  private MovementRepository movementRepository;
 
   @Mock
   private AccountRepository accountRepository;
@@ -52,7 +54,7 @@ class TransferServiceTest {
     AccountEntity wallet = account(owner, AccountType.CASH, 30_000);
     AccountEntity bank = account(owner, AccountType.BANK, 100_000);
     stubOwned(owner, wallet, bank);
-    when(transferRepository.save(any(TransferEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    when(movementRepository.save(any(MovementEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
     int totalBefore = wallet.getBalance() + bank.getBalance();
 
     var response = transferService.create(owner, request(wallet.getId(), bank.getId(), 12_050, " Depósito "));
@@ -68,12 +70,36 @@ class TransferServiceTest {
   }
 
   @Test
+  void recordsTwoLedgerEntriesThatAddUpToZero() {
+    UserEntity owner = owner();
+    AccountEntity wallet = account(owner, AccountType.CASH, 30_000);
+    AccountEntity bank = account(owner, AccountType.BANK, 100_000);
+    stubOwned(owner, wallet, bank);
+    when(movementRepository.save(any(MovementEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+    transferService.create(owner, request(wallet.getId(), bank.getId(), 12_050, null));
+
+    var captor = org.mockito.ArgumentCaptor.forClass(MovementEntity.class);
+    verify(movementRepository).save(captor.capture());
+    MovementEntity transfer = captor.getValue();
+    assertEquals(MovementKind.TRANSFERENCIA, transfer.getKind());
+    assertEquals(owner, transfer.getOwner());
+    assertNull(transfer.getCategory());
+    assertEquals(2, transfer.getEntries().size());
+    assertEquals(wallet, transfer.getEntries().get(0).getAccount());
+    assertEquals(-12_050, transfer.getEntries().get(0).getAmount());
+    assertEquals(bank, transfer.getEntries().get(1).getAccount());
+    assertEquals(12_050, transfer.getEntries().get(1).getAmount());
+    transfer.getEntries().forEach(entry -> assertEquals(transfer.getOccurredAt(), entry.getOccurredAt()));
+  }
+
+  @Test
   void allowsTheSourceBalanceToBecomeNegative() {
     UserEntity owner = owner();
     AccountEntity bank = account(owner, AccountType.BANK, 1_000);
     AccountEntity wallet = account(owner, AccountType.CASH, 0);
     stubOwned(owner, bank, wallet);
-    when(transferRepository.save(any(TransferEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    when(movementRepository.save(any(MovementEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
     var response = transferService.create(owner, request(bank.getId(), wallet.getId(), 5_000, "  "));
 
@@ -93,7 +119,7 @@ class TransferServiceTest {
     );
 
     assertEquals(400, exception.getStatusCode().value());
-    verifyNoInteractions(accountRepository, transferRepository);
+    verifyNoInteractions(accountRepository, movementRepository);
   }
 
   @Test
@@ -114,7 +140,7 @@ class TransferServiceTest {
     );
 
     assertEquals(400, exception.getStatusCode().value());
-    verifyNoInteractions(accountRepository, transferRepository);
+    verifyNoInteractions(accountRepository, movementRepository);
   }
 
   @Test
@@ -133,7 +159,7 @@ class TransferServiceTest {
 
     assertEquals(404, exception.getStatusCode().value());
     assertEquals(10_000, wallet.getBalance());
-    verify(transferRepository, never()).save(any());
+    verify(movementRepository, never()).save(any());
   }
 
   @Test
@@ -141,26 +167,24 @@ class TransferServiceTest {
     UserEntity owner = owner();
     AccountEntity wallet = account(owner, AccountType.CASH, 5_000);
     AccountEntity bank = account(owner, AccountType.BANK, 25_000);
-    TransferEntity transfer = new TransferEntity();
-    transfer.setId(UUID.randomUUID());
-    transfer.setSourceAccount(wallet);
-    transfer.setTargetAccount(bank);
-    transfer.setAmount(5_000);
-    when(transferRepository.findOwnedByIdForUpdate(transfer.getId(), owner.getId())).thenReturn(Optional.of(transfer));
+    MovementEntity transfer = transfer(wallet, bank, 5_000, LocalDateTime.of(2026, 12, 10, 18, 5));
+    when(movementRepository.findOwnedByIdForUpdate(transfer.getId(), owner.getId(), TRANSFER_KIND))
+        .thenReturn(Optional.of(transfer));
     stubOwned(owner, wallet, bank);
 
     transferService.delete(owner, transfer.getId());
 
     assertEquals(10_000, wallet.getBalance());
     assertEquals(20_000, bank.getBalance());
-    verify(transferRepository).delete(transfer);
+    verify(movementRepository).delete(transfer);
   }
 
   @Test
   void deletingAMissingTransferReturnsNotFound() {
     UserEntity owner = owner();
     UUID transferId = UUID.randomUUID();
-    when(transferRepository.findOwnedByIdForUpdate(transferId, owner.getId())).thenReturn(Optional.empty());
+    // Um id de receita ou despesa também não é encontrado, porque a busca exige o tipo transferência.
+    when(movementRepository.findOwnedByIdForUpdate(transferId, owner.getId(), TRANSFER_KIND)).thenReturn(Optional.empty());
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
@@ -176,16 +200,10 @@ class TransferServiceTest {
     UserEntity owner = owner();
     AccountEntity wallet = account(owner, AccountType.CASH, 0);
     AccountEntity bank = account(owner, AccountType.BANK, 0);
-    TransferEntity transfer = new TransferEntity();
-    transfer.setId(UUID.randomUUID());
-    transfer.setSourceAccount(bank);
-    transfer.setTargetAccount(wallet);
-    transfer.setAmount(20_000);
-    transfer.setExecutedAt(LocalDateTime.of(2026, 12, 10, 18, 5));
-    transfer.setTimeZone(TIME_ZONE);
+    MovementEntity transfer = transfer(bank, wallet, 20_000, LocalDateTime.of(2026, 12, 10, 18, 5));
     LocalDate from = LocalDate.of(2026, 12, 1);
     LocalDate to = LocalDate.of(2026, 12, 31);
-    when(transferRepository.findAllForOwnerAndPeriod(
+    when(movementRepository.findTransfers(
         owner.getId(),
         from.atStartOfDay(),
         to.plusDays(1).atStartOfDay()
@@ -196,6 +214,7 @@ class TransferServiceTest {
     assertEquals(1, result.size());
     assertEquals(20_000, result.getFirst().amountCents());
     assertEquals(bank.getId(), result.getFirst().sourceAccountId());
+    assertEquals(wallet.getId(), result.getFirst().targetAccountId());
     assertEquals(LocalDateTime.of(2026, 12, 10, 18, 5), result.getFirst().executedAt());
     assertEquals(TIME_ZONE, result.getFirst().timeZone());
   }
@@ -206,7 +225,7 @@ class TransferServiceTest {
         ResponseStatusException.class,
         () -> transferService.findAll(owner(), LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1))
     );
-    verifyNoInteractions(transferRepository);
+    verifyNoInteractions(movementRepository);
   }
 
   private void stubOwned(UserEntity owner, AccountEntity... accounts) {
@@ -219,6 +238,20 @@ class TransferServiceTest {
     return new SaveTransferRequest(
         sourceId, targetId, amountCents, LocalDateTime.now(ZONE).minusHours(1), TIME_ZONE, description
     );
+  }
+
+  /** Transferência como o banco a devolve: as linhas ordenadas pelo valor, a negativa primeiro. */
+  private static MovementEntity transfer(AccountEntity source, AccountEntity target, int amount, LocalDateTime at) {
+    MovementEntity transfer = new MovementEntity();
+    transfer.setId(UUID.randomUUID());
+    transfer.setOwner(source.getOwner());
+    transfer.setKind(MovementKind.TRANSFERENCIA);
+    transfer.setAmount(amount);
+    transfer.setOccurredAt(at);
+    transfer.setTimeZone(TIME_ZONE);
+    transfer.addEntry(source, -amount);
+    transfer.addEntry(target, amount);
+    return transfer;
   }
 
   private static UserEntity owner() {

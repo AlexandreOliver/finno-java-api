@@ -24,6 +24,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco. Os
 - A abertura é uma data local (`"YYYY-MM-DD"`), a partir de 1970 e não futura. O limite é o dia seguinte em UTC, porque o cadastro não recebe fuso.
 - Lançamentos com data anterior à abertura são aceitos e contam na própria data. O saldo atual é sempre o saldo inicial mais todos os lançamentos.
 - O cadastro, a edição e a exclusão de movimentações atualizam o saldo da conta de forma atômica: receitas aumentam e despesas reduzem o saldo. Excluir uma movimentação reverte permanentemente seu efeito.
+- No [livro-razão](./Ledger.md), o saldo guardado é sempre o saldo inicial mais a soma das linhas da conta, e a migração V7 conferiu isso para todas as contas ([ADR 0020](../decisions/0020-livro-razao.md)).
 - [Transferências](./Transfer.md) movem dinheiro entre dois locais do mesmo usuário (saque, depósito em espécie, envio entre bancos). Elas debitam a origem e creditam o destino na mesma transação de banco, sem mudar a soma dos saldos e sem gerar receita ou despesa ([ADR 0007](../decisions/0007-transferencias-entre-locais.md)).
 - Uma pessoa pode ter várias carteiras e contas bancárias.
 - Nome e instituição são normalizados (sem espaços nas pontas e sem espaços repetidos); instituição em branco vira nula.
@@ -33,7 +34,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco. Os
 - A conta “Principal” criada junto com o usuário é uma carteira (`CASH`) com saldo zero, aberta no dia do cadastro em UTC. A migração classifica contas existentes como `CASH` sem apagar seus dados.
 - `GET /api/v1/accounts` lista os locais do usuário autenticado. `POST /api/v1/accounts` cria um local; nome, tipo, instituição (opcional, só para `BANK`), saldo inicial (`openingBalanceCents`) e data de abertura (`openedOn`) são informados no corpo. A resposta traz `balanceCents`, `openingBalanceCents` e `openedOn`.
 - `PUT /api/v1/accounts/{id}` edita nome, instituição, saldo inicial e data de abertura, com as mesmas validações do cadastro. O tipo não muda. O saldo atual muda pela mesma diferença do saldo inicial, porque é o saldo inicial mais os lançamentos ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)).
-- `DELETE /api/v1/accounts/{id}` exclui o local permanentemente, mas só com saldo zero e sem movimentações nem transferências. Caso contrário, responde `409`. Local de outro usuário responde `404`.
+- `DELETE /api/v1/accounts/{id}` exclui o local permanentemente, mas só com saldo zero e sem movimentações nem transferências, ou seja, sem nenhuma linha no livro-razão. Caso contrário, responde `409`. Local de outro usuário responde `404`.
 - Os endpoints exigem JWT Bearer. A API obtém o proprietário da identidade autenticada e não recebe `ownerId` do cliente.
 - Contas de investimento e cartões não fazem parte deste modelo inicial.
 

@@ -3,13 +3,14 @@ package api.financas.services;
 import api.financas.dtos.UserCreateDTO;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
-import api.financas.entity.TransactionEntity;
+import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
+import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
-import api.financas.persistence.TransactionRepository;
+import api.financas.persistence.MovementRepository;
 import api.financas.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -46,7 +47,7 @@ public class DemoDataInitializer implements ApplicationRunner {
   private final UserRepository userRepository;
   private final AccountRepository accountRepository;
   private final CategoryRepository categoryRepository;
-  private final TransactionRepository transactionRepository;
+  private final MovementRepository movementRepository;
 
   @Override
   @Transactional
@@ -89,27 +90,29 @@ public class DemoDataInitializer implements ApplicationRunner {
         .orElseGet(() -> LocalDate.now(DEMO_ZONE));
     wallet.setOpenedOn(openedOn);
     bankAccount.setOpenedOn(openedOn);
-    List<TransactionEntity> transactions = new ArrayList<>();
+    List<MovementEntity> transactions = new ArrayList<>();
     Map<AccountEntity, Integer> balances = new HashMap<>();
 
+    // Cada receita ou despesa é um cabeçalho com uma linha na conta (ADR 0020).
     for (DemoTransaction demoTransaction : demoTransactions) {
-      TransactionEntity transaction = new TransactionEntity();
-      transaction.setDescription(demoTransaction.description());
-      transaction.setType(demoTransaction.type());
-      transaction.setAmount(demoTransaction.amountInCents());
-      transaction.setPaidAt(paidAt(demoTransaction.daysAgo()));
-      transaction.setTimeZone(DEMO_ZONE.getId());
-      transaction.setCategory(demoTransaction.category());
-      transaction.setAccount(demoTransaction.account());
-      transactions.add(transaction);
-
       int signedAmount = demoTransaction.type() == TransactionType.ENTRADA
           ? demoTransaction.amountInCents()
           : -demoTransaction.amountInCents();
+      MovementEntity transaction = new MovementEntity();
+      transaction.setOwner(owner);
+      transaction.setKind(MovementKind.of(demoTransaction.type()));
+      transaction.setDescription(demoTransaction.description());
+      transaction.setAmount(demoTransaction.amountInCents());
+      transaction.setOccurredAt(paidAt(demoTransaction.daysAgo()));
+      transaction.setTimeZone(DEMO_ZONE.getId());
+      transaction.setCreatedAt(now);
+      transaction.setCategory(demoTransaction.category());
+      transaction.addEntry(demoTransaction.account(), signedAmount);
+      transactions.add(transaction);
       balances.merge(demoTransaction.account(), signedAmount, Integer::sum);
     }
 
-    transactionRepository.saveAll(transactions);
+    movementRepository.saveAll(transactions);
     balances.forEach((account, balance) -> account.setBalance(balance));
     accountRepository.saveAll(balances.keySet());
     logger.info("Seeded demo user, accounts, and {} transactions.", transactions.size());

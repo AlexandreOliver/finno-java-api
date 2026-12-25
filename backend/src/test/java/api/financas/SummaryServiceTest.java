@@ -3,14 +3,14 @@ package api.financas;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
-import api.financas.enums.TransactionType;
+import api.financas.enums.MovementKind;
 import api.financas.persistence.AccountRepository;
-import api.financas.persistence.TransactionRepository;
-import api.financas.persistence.TransferRepository;
-import api.financas.persistence.summary.SummaryProjections.AccountTotal;
+import api.financas.persistence.LedgerEntryRepository;
+import api.financas.persistence.MovementRepository;
+import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
 import api.financas.persistence.summary.SummaryProjections.CategoryTotal;
+import api.financas.persistence.summary.SummaryProjections.KindTotal;
 import api.financas.persistence.summary.SummaryProjections.MonthNet;
-import api.financas.persistence.summary.SummaryProjections.TypeTotal;
 import api.financas.services.SummaryService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,10 +39,10 @@ class SummaryServiceTest {
   private AccountRepository accountRepository;
 
   @Mock
-  private TransactionRepository transactionRepository;
+  private MovementRepository movementRepository;
 
   @Mock
-  private TransferRepository transferRepository;
+  private LedgerEntryRepository ledgerEntryRepository;
 
   @InjectMocks
   private SummaryService summaryService;
@@ -59,23 +59,20 @@ class SummaryServiceTest {
     LocalDateTime november = LocalDateTime.of(2026, 11, 1, 0, 0);
 
     when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())).thenReturn(List.of(bank, cash, idle));
-    when(transactionRepository.sumByType(owner.getId(), december, january)).thenReturn(List.of(
-        new TypeTotal(TransactionType.ENTRADA, 700_000L),
-        new TypeTotal(TransactionType.SAIDA, 250_000L)
+    when(movementRepository.sumRevenueAndExpense(owner.getId(), december, january)).thenReturn(List.of(
+        new KindTotal(MovementKind.ENTRADA, 700_000L),
+        new KindTotal(MovementKind.SAIDA, 250_000L)
     ));
-    when(transactionRepository.sumByType(owner.getId(), november, december)).thenReturn(List.of(
-        new TypeTotal(TransactionType.SAIDA, 90_000L)
+    when(movementRepository.sumRevenueAndExpense(owner.getId(), november, december)).thenReturn(List.of(
+        new KindTotal(MovementKind.SAIDA, 90_000L)
     ));
-    when(transactionRepository.sumByCategory(owner.getId(), TransactionType.SAIDA, december, january))
+    when(movementRepository.sumByCategory(owner.getId(), MovementKind.SAIDA, december, january))
         .thenReturn(List.of(new CategoryTotal(food, "Alimentação", 250_000L)));
-    when(transactionRepository.sumNetByAccount(owner.getId(), december, january)).thenReturn(List.of(
-        new AccountTotal(bank.getId(), 460_000L),
-        new AccountTotal(cash.getId(), -10_000L)
+    // O banco teve +460.000 em lançamentos e enviou 20.000; a carteira teve -10.000 e recebeu 20.000.
+    when(ledgerEntryRepository.sumChangesByAccount(owner.getId(), december, january)).thenReturn(List.of(
+        new AccountChangeTotal(bank.getId(), 440_000L, 0L, 20_000L),
+        new AccountChangeTotal(cash.getId(), 10_000L, 20_000L, 0L)
     ));
-    when(transferRepository.sumIncomingByAccount(owner.getId(), december, january))
-        .thenReturn(List.of(new AccountTotal(cash.getId(), 20_000L)));
-    when(transferRepository.sumOutgoingByAccount(owner.getId(), december, january))
-        .thenReturn(List.of(new AccountTotal(bank.getId(), 20_000L)));
 
     var result = summaryService.monthly(owner, YearMonth.of(2026, 12));
 
@@ -108,7 +105,7 @@ class SummaryServiceTest {
     assertThrows(ResponseStatusException.class, () -> summaryService.monthly(owner(), null));
     assertThrows(ResponseStatusException.class, () -> summaryService.monthly(owner(), YearMonth.of(1969, 12)));
     assertThrows(ResponseStatusException.class, () -> summaryService.monthly(owner(), YearMonth.of(9999, 1)));
-    verifyNoInteractions(transactionRepository, transferRepository, accountRepository);
+    verifyNoInteractions(movementRepository, ledgerEntryRepository, accountRepository);
   }
 
   @Test
@@ -120,7 +117,7 @@ class SummaryServiceTest {
 
     assertEquals("1969-12", result.previousMonth().month());
     assertEquals(0, result.previousMonth().resultCents());
-    verify(transactionRepository, times(1)).sumByType(any(), any(), any());
+    verify(movementRepository, times(1)).sumRevenueAndExpense(any(), any(), any());
   }
 
   @Test
@@ -131,7 +128,7 @@ class SummaryServiceTest {
         account(owner, "Conta", AccountType.BANK, 100_000),
         account(owner, "Carteira", AccountType.CASH, 5_000)
     ));
-    when(transactionRepository.sumNetByMonthSince(owner.getId(), LocalDate.of(year, 1, 1).atStartOfDay()))
+    when(ledgerEntryRepository.sumNetByMonthSince(owner.getId(), LocalDate.of(year, 1, 1).atStartOfDay()))
         .thenReturn(List.of(
             new MonthNet(year, 3, 20_000L),
             new MonthNet(year, 12, -5_000L),
@@ -163,7 +160,7 @@ class SummaryServiceTest {
         account(owner, "Reserva", AccountType.BANK, 100_000, 100_000, LocalDate.of(year, 6, 15)),
         account(owner, "Carteira", AccountType.CASH, 2_000)
     ));
-    when(transactionRepository.sumNetByMonthSince(any(), any())).thenReturn(List.of());
+    when(ledgerEntryRepository.sumNetByMonthSince(any(), any())).thenReturn(List.of());
 
     var result = summaryService.balanceHistory(owner, year, TIME_ZONE);
 
@@ -178,7 +175,7 @@ class SummaryServiceTest {
     YearMonth current = YearMonth.now(ZoneId.of(TIME_ZONE));
     when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()))
         .thenReturn(List.of(account(owner, "Conta", AccountType.BANK, 42_000)));
-    when(transactionRepository.sumNetByMonthSince(any(), any())).thenReturn(List.of());
+    when(ledgerEntryRepository.sumNetByMonthSince(any(), any())).thenReturn(List.of());
 
     var result = summaryService.balanceHistory(owner, current.getYear(), TIME_ZONE);
 
@@ -194,7 +191,7 @@ class SummaryServiceTest {
     var result = summaryService.balanceHistory(owner(), nextYear, TIME_ZONE);
 
     assertTrue(result.points().isEmpty());
-    verifyNoInteractions(transactionRepository, accountRepository);
+    verifyNoInteractions(ledgerEntryRepository, accountRepository);
   }
 
   @Test
@@ -203,7 +200,7 @@ class SummaryServiceTest {
     assertThrows(ResponseStatusException.class, () -> summaryService.balanceHistory(owner(), 1969, TIME_ZONE));
     assertThrows(ResponseStatusException.class, () -> summaryService.balanceHistory(owner(), 2026, null));
     assertThrows(ResponseStatusException.class, () -> summaryService.balanceHistory(owner(), 2026, "-03:00"));
-    verifyNoInteractions(transactionRepository, accountRepository);
+    verifyNoInteractions(ledgerEntryRepository, accountRepository);
   }
 
   private static UserEntity owner() {

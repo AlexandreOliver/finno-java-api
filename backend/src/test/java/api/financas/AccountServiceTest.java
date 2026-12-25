@@ -6,8 +6,7 @@ import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.dtos.request.UpdateAccountRequest;
 import api.financas.persistence.AccountRepository;
-import api.financas.persistence.TransactionRepository;
-import api.financas.persistence.TransferRepository;
+import api.financas.persistence.LedgerEntryRepository;
 import api.financas.services.AccountService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,10 +39,7 @@ class AccountServiceTest {
   private AccountRepository accountRepository;
 
   @Mock
-  private TransactionRepository transactionRepository;
-
-  @Mock
-  private TransferRepository transferRepository;
+  private LedgerEntryRepository ledgerEntryRepository;
 
   @InjectMocks
   private AccountService accountService;
@@ -323,22 +319,17 @@ class AccountServiceTest {
   }
 
   @Test
-  void refusesToDeleteAnAccountWithTransactionsOrTransfers() {
+  void refusesToDeleteAnAccountWithLedgerEntries() {
     UserEntity owner = owner();
-    AccountEntity withTransactions = existing(owner, AccountType.BANK, 0, 0);
-    AccountEntity withTransfers = existing(owner, AccountType.BANK, 0, 0);
-    when(accountRepository.findOwnedByIdForUpdate(withTransactions.getId(), owner.getId()))
-        .thenReturn(Optional.of(withTransactions));
-    when(accountRepository.findOwnedByIdForUpdate(withTransfers.getId(), owner.getId()))
-        .thenReturn(Optional.of(withTransfers));
-    when(transactionRepository.existsByAccount_Id(withTransactions.getId())).thenReturn(true);
-    when(transferRepository.existsForAccount(withTransfers.getId())).thenReturn(true);
+    AccountEntity withEntries = existing(owner, AccountType.BANK, 0, 0);
+    when(accountRepository.findOwnedByIdForUpdate(withEntries.getId(), owner.getId()))
+        .thenReturn(Optional.of(withEntries));
+    // Receitas, despesas e transferências deixam linhas no livro-razão (ADR 0020).
+    when(ledgerEntryRepository.existsByAccount_Id(withEntries.getId())).thenReturn(true);
 
-    var first = assertThrows(ResponseStatusException.class, () -> accountService.delete(owner, withTransactions.getId()));
-    var second = assertThrows(ResponseStatusException.class, () -> accountService.delete(owner, withTransfers.getId()));
+    var exception = assertThrows(ResponseStatusException.class, () -> accountService.delete(owner, withEntries.getId()));
 
-    assertEquals(409, first.getStatusCode().value());
-    assertEquals(409, second.getStatusCode().value());
+    assertEquals(409, exception.getStatusCode().value());
     verify(accountRepository, never()).delete(any());
   }
 

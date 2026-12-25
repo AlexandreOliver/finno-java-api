@@ -1,6 +1,6 @@
 package api.financas.persistence.summary;
 
-import api.financas.enums.TransactionType;
+import api.financas.enums.MovementKind;
 
 import java.util.UUID;
 
@@ -9,12 +9,16 @@ public final class SummaryProjections {
   private SummaryProjections() {
   }
 
-  public record TypeTotal(TransactionType type, Long totalCents) { }
+  public record KindTotal(MovementKind kind, Long totalCents) { }
 
   public record CategoryTotal(UUID categoryId, String categoryLabel, Long totalCents) { }
 
-  public record AccountTotal(UUID accountId, Long totalCents) { }
+  /**
+   * Quanto o saldo de uma conta mudou num período, somando todas as suas linhas, e quanto
+   * dessa mudança veio de transferências recebidas e enviadas.
+   */
+  public record AccountChangeTotal(UUID accountId, Long netCents, Long transfersInCents, Long transfersOutCents) { }
 
-  /** Variação líquida (receitas menos despesas) de um mês do calendário local. */
+  /** Variação líquida de um mês do calendário local. */
   public record MonthNet(Integer year, Integer month, Long netCents) { }
 }

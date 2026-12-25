@@ -27,8 +27,15 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [x] Tela de categorias no frontend: lista as padrão e as do usuário, cria e exclui as do usuário ([ADR 0008](decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 - [x] Filtro por mês na tela de transações, que abre no mês atual ([ADR 0016](decisions/0016-frontend-ligado-a-api.md)).
 - [x] Escolha do mês na visão geral e saldo de cada mês ao passar o mouse no gráfico ([ADR 0016](decisions/0016-frontend-ligado-a-api.md)).
+- [x] Gravar receitas, despesas e transferências num livro-razão (cabeçalhos e linhas por conta), sem mudar a API ([ADR 0020](decisions/0020-livro-razao.md)).
 
 ## Em andamento
+
+- [ ] Nova tela de Contas, sobre o livro-razão ([ADR 0020](decisions/0020-livro-razao.md)):
+  - [ ] Rota com o saldo de cada conta no fim de cada mês do ano.
+  - [ ] Lista de Transações com receitas, despesas e transferências na mesma paginação.
+  - [ ] Tela de Contas com lista e conta em foco, gráfico do saldo por mês, seletor de ano e menu de ações; formulários num painel lateral; transferências na tela de Transações.
+- [ ] Apagar `legacy_transactions` e `legacy_transfers` numa nova migração, depois de conferir os números em produção.
 
 
 ## Proposto
@@ -38,6 +45,9 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [ ] Definir as primeiras permissões do sistema e criar a tabela permissions no banco de dados
 - [ ] Criar estratégias de Transação Recorrente 
 - [ ] Criar Agendamento de Transações.
+- [ ] Cartão de crédito como tipo de conta, com fatura e pagamento da fatura como transferência.
+- [ ] Compras parceladas, com uma linha por parcela no livro-razão.
+- [ ] Planejamento financeiro e metas de gasto e de receita.
 
 ### 3. Organizar e consultar dados financeiros
 

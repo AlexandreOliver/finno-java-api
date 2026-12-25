@@ -1,0 +1,63 @@
+package api.financas.persistence;
+
+import api.financas.entity.LedgerEntryEntity;
+import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
+import api.financas.persistence.summary.SummaryProjections.MonthNet;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Linhas do livro-razão (ADR 0020). Tudo que é por conta sai daqui: o saldo de uma conta muda
+ * exatamente pela soma das suas linhas, sejam de receitas, despesas ou transferências.
+ */
+public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, UUID>, TransactionSearch {
+
+  boolean existsByAccount_Id(UUID accountId);
+
+  /** Mudança de saldo de cada conta no período e a parte que veio de transferências; contas sem linhas não aparecem. */
+  @Query("""
+      select new api.financas.persistence.summary.SummaryProjections$AccountChangeTotal(
+          entry.account.id,
+          sum(entry.amount),
+          sum(case when movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA and entry.amount > 0
+                   then entry.amount else 0 end),
+          sum(case when movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA and entry.amount < 0
+                   then -entry.amount else 0 end))
+      from LedgerEntryEntity entry
+      join entry.movement movement
+      where movement.owner.id = :ownerId
+        and entry.occurredAt >= :fromAt
+        and entry.occurredAt < :toExclusive
+      group by entry.account.id
+      """)
+  List<AccountChangeTotal> sumChangesByAccount(
+      @Param("ownerId") UUID ownerId,
+      @Param("fromAt") LocalDateTime fromAt,
+      @Param("toExclusive") LocalDateTime toExclusive
+  );
+
+  /**
+   * Variação do saldo total em cada mês a partir de {@code fromAt}, pela data local de cada linha.
+   * As duas linhas de uma transferência se anulam, então só receitas e despesas mudam o total.
+   * Só meses com linhas aparecem.
+   */
+  @Query("""
+      select new api.financas.persistence.summary.SummaryProjections$MonthNet(
+          extract(year from entry.occurredAt),
+          extract(month from entry.occurredAt),
+          sum(entry.amount))
+      from LedgerEntryEntity entry
+      where entry.account.owner.id = :ownerId
+        and entry.occurredAt >= :fromAt
+      group by extract(year from entry.occurredAt), extract(month from entry.occurredAt)
+      """)
+  List<MonthNet> sumNetByMonthSince(
+      @Param("ownerId") UUID ownerId,
+      @Param("fromAt") LocalDateTime fromAt
+  );
+}

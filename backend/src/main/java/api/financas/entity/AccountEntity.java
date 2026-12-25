@@ -9,8 +9,6 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 
 @Data
@@ -58,8 +56,5 @@ public class AccountEntity {
 
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
-
-  @OneToMany(mappedBy = "account", fetch = FetchType.LAZY)
-  private Set<TransactionEntity> transactions = new HashSet<>();
 
 }

@@ -2,12 +2,12 @@ package api.financas;
 
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
-import api.financas.entity.TransactionEntity;
+import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
-import api.financas.persistence.TransactionRepository;
+import api.financas.persistence.MovementRepository;
 import api.financas.persistence.UserRepository;
 import api.financas.services.DemoDataInitializer;
 import api.financas.services.RegistrationUseCase;
@@ -45,7 +45,7 @@ class DemoDataInitializerTest {
   private CategoryRepository categoryRepository;
 
   @Mock
-  private TransactionRepository transactionRepository;
+  private MovementRepository movementRepository;
 
   @InjectMocks
   private DemoDataInitializer initializer;
@@ -60,7 +60,7 @@ class DemoDataInitializerTest {
     verify(userRepository, never()).findByEmail(anyString());
     verify(accountRepository, never()).save(any(AccountEntity.class));
     verify(categoryRepository, never()).findSystemByLabel(anyString());
-    verify(transactionRepository, never()).saveAll(any());
+    verify(movementRepository, never()).saveAll(any());
   }
 
   @Test
@@ -83,16 +83,31 @@ class DemoDataInitializerTest {
 
     initializer.run(new DefaultApplicationArguments(new String[0]));
 
-    ArgumentCaptor<List<TransactionEntity>> transactionsCaptor = ArgumentCaptor.forClass(List.class);
-    verify(transactionRepository).saveAll(transactionsCaptor.capture());
-    List<TransactionEntity> transactions = transactionsCaptor.getValue();
+    ArgumentCaptor<List<MovementEntity>> transactionsCaptor = ArgumentCaptor.forClass(List.class);
+    verify(movementRepository).saveAll(transactionsCaptor.capture());
+    List<MovementEntity> transactions = transactionsCaptor.getValue();
     assertEquals(18, transactions.size());
     assertEquals(80880, wallet.getBalance());
+    // Cada receita ou despesa tem uma linha, e o saldo de cada conta é a soma das suas linhas (ADR 0020).
+    transactions.forEach(transaction -> {
+      assertEquals(owner, transaction.getOwner());
+      assertEquals(transaction.getOccurredAt(), transaction.singleEntry().getOccurredAt());
+    });
+    assertEquals(80880, sumOfEntries(transactions, wallet));
 
     ArgumentCaptor<AccountEntity> bankAccountCaptor = ArgumentCaptor.forClass(AccountEntity.class);
     verify(accountRepository).save(bankAccountCaptor.capture());
     AccountEntity bankAccount = bankAccountCaptor.getValue();
     assertEquals(774220, bankAccount.getBalance());
+    assertEquals(774220, sumOfEntries(transactions, bankAccount));
+  }
+
+  private static int sumOfEntries(List<MovementEntity> movements, AccountEntity account) {
+    return movements.stream()
+        .flatMap(movement -> movement.getEntries().stream())
+        .filter(entry -> entry.getAccount() == account)
+        .mapToInt(entry -> entry.getAmount())
+        .sum();
   }
 
   private static CategoryEntity systemCategory(String label) {

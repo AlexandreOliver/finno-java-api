@@ -6,13 +6,16 @@ import api.financas.dtos.response.TransactionPageResponse;
 import api.financas.dtos.response.TransactionResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
-import api.financas.entity.TransactionEntity;
+import api.financas.entity.LedgerEntryEntity;
+import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
+import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
+import api.financas.persistence.LedgerEntryRepository;
+import api.financas.persistence.MovementRepository;
 import api.financas.persistence.TransactionFilter;
-import api.financas.persistence.TransactionRepository;
 import api.financas.persistence.TransactionTotals;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,10 +32,17 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * Receitas e despesas (ADR 0003), gravadas no livro-razão (ADR 0020): cada uma é um cabeçalho
+ * com uma única linha na conta, positiva para receita e negativa para despesa.
+ */
 @Service
 @RequiredArgsConstructor
 public class TransactionService {
-  private final TransactionRepository transactionRepository;
+  private static final List<MovementKind> TRANSACTION_KINDS = List.of(MovementKind.ENTRADA, MovementKind.SAIDA);
+
+  private final MovementRepository movementRepository;
+  private final LedgerEntryRepository ledgerEntryRepository;
   private final AccountRepository accountRepository;
   private final CategoryRepository categoryRepository;
 
@@ -56,11 +66,11 @@ public class TransactionService {
         searchOf(request.q())
     );
 
-    TransactionTotals totals = transactionRepository.summarize(filter);
+    TransactionTotals totals = ledgerEntryRepository.summarize(filter);
     long offset = (long) page * size;
     List<TransactionResponse> items = offset >= totals.count()
         ? List.of()
-        : transactionRepository.findPage(filter, (int) offset, size)
+        : ledgerEntryRepository.findPage(filter, (int) offset, size)
             .stream()
             .map(TransactionService::toResponse)
             .toList();
@@ -114,56 +124,58 @@ public class TransactionService {
   @Transactional
   public TransactionResponse create(UserEntity owner, SaveTransactionRequest request) {
     ZoneId zone = validatePaidAt(request);
-    int amountInCents = request.amountCents();
-    AccountEntity account = findAccountForUpdate(owner, request.accountId());
+    Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, request.accountId());
     CategoryEntity category = findCategory(owner, request);
 
-    TransactionEntity transaction = new TransactionEntity();
-    applyRequest(transaction, request, zone, account, category, amountInCents);
-    applyBalanceChange(account, signedAmount(request.type(), amountInCents));
-    accountRepository.save(account);
+    MovementEntity movement = new MovementEntity();
+    movement.setOwner(owner);
+    movement.setCreatedAt(Instant.now());
+    applyRequest(movement, request, zone, category);
+    movement.addEntry(accounts.get(request.accountId()), signedAmount(request.type(), request.amountCents()));
+    LedgerPosting.post(movement, accounts);
+    accountRepository.saveAll(accounts.values());
 
-    return toResponse(transactionRepository.save(transaction));
+    return toResponse(movementRepository.save(movement).singleEntry());
   }
 
   @Transactional
   public TransactionResponse update(UserEntity owner, UUID transactionId, SaveTransactionRequest request) {
     ZoneId zone = validatePaidAt(request);
-    int amountInCents = request.amountCents();
-    TransactionEntity transaction = findTransactionForUpdate(owner, transactionId);
-    UUID previousAccountId = transaction.getAccount().getId();
-    Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, previousAccountId, request.accountId());
-    AccountEntity previousAccount = accounts.get(previousAccountId);
-    AccountEntity nextAccount = accounts.get(request.accountId());
+    MovementEntity movement = findTransactionForUpdate(owner, transactionId);
+    LedgerEntryEntity entry = movement.singleEntry();
+    Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, entry.getAccount().getId(), request.accountId());
     CategoryEntity category = findCategory(owner, request);
 
-    applyBalanceChange(previousAccount, -signedAmount(transaction.getType(), transaction.getAmount()));
-    applyBalanceChange(nextAccount, signedAmount(request.type(), amountInCents));
+    LedgerPosting.reverse(movement, accounts);
+    applyRequest(movement, request, zone, category);
+    entry.setAccount(accounts.get(request.accountId()));
+    entry.setAmount(signedAmount(request.type(), request.amountCents()));
+    LedgerPosting.post(movement, accounts);
     accountRepository.saveAll(accounts.values());
-    applyRequest(transaction, request, zone, nextAccount, category, amountInCents);
 
-    return toResponse(transactionRepository.save(transaction));
+    return toResponse(movementRepository.save(movement).singleEntry());
   }
 
   @Transactional
   public void delete(UserEntity owner, UUID transactionId) {
-    TransactionEntity transaction = findTransactionForUpdate(owner, transactionId);
-    AccountEntity account = findAccountForUpdate(owner, transaction.getAccount().getId());
-    applyBalanceChange(account, -signedAmount(transaction.getType(), transaction.getAmount()));
-    accountRepository.save(account);
-    transactionRepository.delete(transaction);
+    MovementEntity movement = findTransactionForUpdate(owner, transactionId);
+    Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, movement.singleEntry().getAccount().getId());
+    LedgerPosting.reverse(movement, accounts);
+    accountRepository.saveAll(accounts.values());
+    movementRepository.delete(movement);
   }
 
-  private static TransactionResponse toResponse(TransactionEntity transaction) {
-    var account = transaction.getAccount();
-    var category = transaction.getCategory();
+  private static TransactionResponse toResponse(LedgerEntryEntity entry) {
+    MovementEntity movement = entry.getMovement();
+    AccountEntity account = entry.getAccount();
+    CategoryEntity category = movement.getCategory();
     return new TransactionResponse(
-        transaction.getId(),
-        transaction.getDescription(),
-        transaction.getType(),
-        transaction.getAmount(),
-        transaction.getPaidAt(),
-        transaction.getTimeZone(),
+        movement.getId(),
+        movement.getDescription(),
+        movement.getKind().transactionType(),
+        movement.getAmount(),
+        movement.getOccurredAt(),
+        movement.getTimeZone(),
         account.getId(),
         account.getLabel(),
         account.getType(),
@@ -185,8 +197,9 @@ public class TransactionService {
         .collect(Collectors.toMap(AccountEntity::getId, Function.identity()));
   }
 
-  private TransactionEntity findTransactionForUpdate(UserEntity owner, UUID transactionId) {
-    return transactionRepository.findOwnedByIdForUpdate(transactionId, owner.getId())
+  /** Só receitas e despesas: o id de uma transferência não é encontrado aqui. */
+  private MovementEntity findTransactionForUpdate(UserEntity owner, UUID transactionId) {
+    return movementRepository.findOwnedByIdForUpdate(transactionId, owner.getId(), TRANSACTION_KINDS)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Movimentação não encontrada."));
   }
 
@@ -209,20 +222,17 @@ public class TransactionService {
   }
 
   private static void applyRequest(
-      TransactionEntity transaction,
+      MovementEntity movement,
       SaveTransactionRequest request,
       ZoneId zone,
-      AccountEntity account,
-      CategoryEntity category,
-      int amountInCents
+      CategoryEntity category
   ) {
-    transaction.setDescription(request.description().trim());
-    transaction.setType(request.type());
-    transaction.setAmount(amountInCents);
-    transaction.setPaidAt(OccurrenceTime.toMinutes(request.paidAt()));
-    transaction.setTimeZone(zone.getId());
-    transaction.setAccount(account);
-    transaction.setCategory(category);
+    movement.setKind(MovementKind.of(request.type()));
+    movement.setDescription(request.description().trim());
+    movement.setAmount(request.amountCents());
+    movement.setOccurredAt(OccurrenceTime.toMinutes(request.paidAt()));
+    movement.setTimeZone(zone.getId());
+    movement.setCategory(category);
   }
 
   private static ZoneId validatePaidAt(SaveTransactionRequest request) {
@@ -233,14 +243,5 @@ public class TransactionService {
 
   private static int signedAmount(TransactionType type, int amount) {
     return type == TransactionType.ENTRADA ? amount : -amount;
-  }
-
-  private static void applyBalanceChange(AccountEntity account, int delta) {
-    try {
-      account.setBalance(Math.addExact(account.getBalance(), delta));
-    } catch (ArithmeticException exception) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O saldo excede o limite suportado.");
-    }
-    account.setUpdatedAt(Instant.now());
   }
 }

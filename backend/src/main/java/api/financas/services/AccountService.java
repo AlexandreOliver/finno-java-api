@@ -7,8 +7,7 @@ import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.persistence.AccountRepository;
-import api.financas.persistence.TransactionRepository;
-import api.financas.persistence.TransferRepository;
+import api.financas.persistence.LedgerEntryRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -29,8 +28,7 @@ public class AccountService {
   private static final String DUPLICATED_ACCOUNT = "Você já tem um local com esse nome nessa instituição.";
 
   private final AccountRepository accountRepository;
-  private final TransactionRepository transactionRepository;
-  private final TransferRepository transferRepository;
+  private final LedgerEntryRepository ledgerEntryRepository;
 
   @Transactional(readOnly = true)
   public List<AccountResponse> findAll(UserEntity owner) {
@@ -128,7 +126,7 @@ public class AccountService {
           "Só é possível excluir um local com saldo zero. Transfira ou registre o que ainda há nele antes."
       );
     }
-    if (transactionRepository.existsByAccount_Id(accountId) || transferRepository.existsForAccount(accountId)) {
+    if (ledgerEntryRepository.existsByAccount_Id(accountId)) {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT,
           "Este local tem movimentações ou transferências registradas e não pode ser excluído."
