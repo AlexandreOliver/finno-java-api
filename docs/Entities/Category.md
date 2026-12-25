@@ -31,7 +31,7 @@ Todas as rotas exigem autenticação JWT.
 
 ## No frontend
 
-- A tela **Categorias** ([ADR 0031](../decisions/0031-tela-de-categorias-com-analise.md)) alterna Despesas | Receitas e Mês | Ano. Mostra o ranking das categorias do tipo no período, com a diferença para a média dos 6 meses anteriores (ou para o ano anterior), e o detalhe da categoria escolhida: colunas mês a mês, médias de 6 e 12 meses, totais do ano e do anterior, a meta mensal e os maiores lançamentos, com atalho para Transações filtradas.
+- A tela **Categorias** ([ADR 0031](../decisions/0031-tela-de-categorias-com-analise.md)) alterna Despesas | Receitas e Mês | Ano. Mostra o ranking das categorias do tipo no período, com a diferença para a média dos 6 meses anteriores (ou para o ano anterior), em vezes acima de 100% ([ADR 0033](../decisions/0033-variacoes-altas-em-vezes.md)), e o detalhe da categoria escolhida: colunas mês a mês, médias de 6 e 12 meses, totais do ano e do anterior, a meta mensal e os maiores lançamentos, com atalho para Transações filtradas.
 - As médias usam só meses completos e a partir da primeira conta; o cálculo fica em `model/categoryStatistics.ts`.
 - As padrão têm a marca "Padrão" e não podem ser excluídas; as do usuário têm o botão de excluir na categoria escolhida, com confirmação.
 - O botão "Nova categoria" abre o formulário no painel lateral. Ele cria uma categoria com tipo (despesa ou receita), nome e descrição, que normaliza e valida como a API (pelo menos 2 caracteres em cada campo) antes de enviar.

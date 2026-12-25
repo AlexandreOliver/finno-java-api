@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBRL, formatChange, formatDayMonth, formatMonthLabel, parseAmountToCents, todayISO } from './format';
+import { formatBRL, formatChange, formatDayMonth, formatMonthLabel, formatMultiplier, parseAmountToCents, todayISO } from './format';
 
 const normalize = (text: string) => text.replace(/\s/g, ' ');
 
@@ -44,5 +44,41 @@ describe('formatChange', () => {
     expect(normalize(formatChange(110, 100) ?? '')).toBe('+ 10%');
     expect(normalize(formatChange(90, 100) ?? '')).toBe('− 10%');
     expect(formatChange(10, 0)).toBeNull();
+  });
+
+  it('switches to multipliers only above 100%, up or down', () => {
+    expect(normalize(formatChange(200, 100) ?? '')).toBe('+ 100%');
+    expect(formatChange(201, 100)).toBe('+2x');
+    expect(formatChange(1000, 100)).toBe('4x');
+    expect(normalize(formatChange(0, 100) ?? '')).toBe('− 100%');
+    expect(formatChange(-20, 100)).toBe('−2x');
+    expect(formatChange(-200, 100)).toBe('−4x');
+  });
+});
+
+describe('formatMultiplier', () => {
+  it.each([
+    [-12, '−4x'],
+    [-3, '−4x'],
+    [-2.51, '−3.5x'],
+    [-2.5, '−3x'],
+    [-2, '−2.5x'],
+    [-1.5, '−2x'],
+    [-1, null],
+    [-0.5, null],
+    [0.5, null],
+    [1, null],
+    [1.01, '+2x'],
+    [1.5, '+2x'],
+    [1.51, '+2.5x'],
+    [2, '+2.5x'],
+    [2.01, '+3x'],
+    [2.5, '+3x'],
+    [2.51, '+3.5x'],
+    [2.99, '+3.5x'],
+    [3, '4x'],
+    [12, '4x'],
+  ])('formats a change of %s as %s', (change, expected) => {
+    expect(formatMultiplier(change)).toBe(expected);
   });
 });

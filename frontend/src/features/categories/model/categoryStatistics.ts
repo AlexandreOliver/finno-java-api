@@ -1,3 +1,4 @@
+import { formatMultiplier } from '../../../shared/lib/format';
 import type { TransactionType } from '../../finance/model';
 
 /** Resposta de `GET /api/v1/statistics/categories` (ADR 0031). */
@@ -109,13 +110,14 @@ export function buildRanking(
     .sort((a, b) => b.valueCents - a.valueCents || a.label.localeCompare(b.label, 'pt-BR'));
 }
 
-/** Variação relativa: "+18%", "−5%"; `null` sem base de comparação. */
+/** Variação relativa: "+18%", "−5%" ou, acima de 100%, "+2x" (ADR 0033); `null` sem base de comparação. */
 export function changeText(value: number, baseline: number | null): string | null {
   if (baseline === null || baseline === 0) {
     return null;
   }
-  const change = Math.round(((value - baseline) / baseline) * 100);
-  return `${change < 0 ? '−' : '+'}${Math.abs(change)}%`;
+  const change = (value - baseline) / baseline;
+  const percent = Math.round(change * 100);
+  return formatMultiplier(change) ?? `${percent < 0 ? '−' : '+'}${Math.abs(percent)}%`;
 }
 
 /**

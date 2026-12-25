@@ -19,13 +19,29 @@ export function formatPercent(ratio: number): string {
   return percent.format(ratio);
 }
 
-/** Variação relativa formatada com sinal, ou null quando não há base de comparação. */
+/**
+ * Variações acima de 100% em faixas de meio em meio ("+2x", "+2.5x"... até "4x"; nas reduções,
+ * "−2x" até "−4x"), mais fáceis de ler que porcentagens altas (ADR 0033). `change` é a variação
+ * relativa: 1 = 100%. Retorna null quando a variação deve continuar em porcentagem.
+ */
+export function formatMultiplier(change: number): string | null {
+  const size = Math.abs(change);
+  const sign = change < 0 ? '−' : '+';
+  if (size >= 3) return change < 0 ? '−4x' : '4x';
+  if (size > 2.5) return `${sign}3.5x`;
+  if (size > 2) return `${sign}3x`;
+  if (size > 1.5) return `${sign}2.5x`;
+  if (size > 1) return `${sign}2x`;
+  return null;
+}
+
+/** Variação relativa com sinal ("+ 10%") ou em vezes ("+2x", "−2x"); null quando não há base de comparação. */
 export function formatChange(current: number, previous: number): string | null {
   if (previous === 0) {
     return null;
   }
   const change = (current - previous) / Math.abs(previous);
-  return `${change < 0 ? '−' : '+'} ${percent.format(Math.abs(change))}`;
+  return formatMultiplier(change) ?? `${change < 0 ? '−' : '+'} ${percent.format(Math.abs(change))}`;
 }
 
 /** "2026-12-21" → "21/12". */
