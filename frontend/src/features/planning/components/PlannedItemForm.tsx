@@ -45,7 +45,7 @@ export default function PlannedItemForm({ accounts, categories, editing, onSubmi
   const [startsOn, setStartsOn] = useState(editing?.startsOn ?? today);
   const [endsOn, setEndsOn] = useState(editing?.endsOn ?? '');
   const [installments, setInstallments] = useState(editing?.installments ?? 1);
-  const [includePast, setIncludePast] = useState(editing?.includePast ?? true);
+  const [includePast, setIncludePast] = useState(editing?.includePast ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -236,22 +236,21 @@ export default function PlannedItemForm({ accounts, categories, editing, onSubmi
       </p>
 
       {startsOn && startsOn < today && (
-        <div>
-          <span className="block text-xs text-finno-muted" id="include-past-label">Datas que já passaram</span>
-          <div aria-labelledby="include-past-label" className={`${toggle} mt-1 grid-cols-2`} role="group">
-            <button aria-pressed={includePast} className={option(includePast)} onClick={() => setIncludePast(true)} type="button">
-              Desde o início
-            </button>
-            <button aria-pressed={!includePast} className={option(!includePast)} onClick={() => setIncludePast(false)} type="button">
-              A partir do cadastro
-            </button>
-          </div>
-          <p className="mt-1 text-[11px] text-finno-muted">
-            {includePast
-              ? 'As ocorrências desde a data de início aparecem como atrasadas, para lançar o que já foi pago.'
-              : 'Só aparecem as ocorrências a partir do dia em que o planejado foi cadastrado.'}
-          </p>
-        </div>
+        <label className="flex items-start gap-2.5 text-[13px] text-finno-ink">
+          <input
+            checked={includePast}
+            className="mt-0.5 size-4 accent-finno-green"
+            name="includePast"
+            onChange={event => setIncludePast(event.target.checked)}
+            type="checkbox"
+          />
+          <span>
+            Contar da data de início?
+            <span className="block text-[11px] text-finno-muted">
+              Marcado, as datas desde o início aparecem como atrasadas, para lançar o que já foi pago. Desmarcado, conta a partir do cadastro.
+            </span>
+          </span>
+        </label>
       )}
 
       {canSplit && (

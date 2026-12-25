@@ -68,7 +68,7 @@ describe('planejamento', () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
       description: 'Aluguel', type: 'SAIDA', amountCents: 180000, accountId: 'bank', categoryId: 'cat-home',
-      frequency: 'MONTHLY', startsOn: '2027-01-10', endsOn: '2027-12-10', installments: 1, includePast: true,
+      frequency: 'MONTHLY', startsOn: '2027-01-10', endsOn: '2027-12-10', installments: 1, includePast: false,
     }));
 
     fireEvent.change(screen.getByLabelText(/^conta$/i), { target: { value: 'card' } });
@@ -79,20 +79,22 @@ describe('planejamento', () => {
     expect(screen.getByText(/5x de R\$\s360,00/)).toBeTruthy();
   });
 
-  test('com início no passado, escolhe se conta desde o início ou a partir do cadastro', async () => {
+  test('com início no passado, "Contar da data de início?" desmarcado conta a partir do cadastro', async () => {
     const onSubmit = vi.fn().mockResolvedValue('');
     render(<PlannedItemForm accounts={[bank]} categories={categories} onCancel={vi.fn()} onSubmit={onSubmit} today="2026-12-25" />);
 
-    expect(screen.queryByRole('group', { name: 'Datas que já passaram' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /contar da data de início/i })).toBeNull();
     fireEvent.change(screen.getByLabelText(/valor previsto/i), { target: { value: '110,00' } });
     fireEvent.change(screen.getByLabelText(/descrição/i), { target: { value: 'Claude' } });
     fireEvent.change(screen.getByLabelText(/a partir de/i), { target: { value: '2026-12-20' } });
-    const group = screen.getByRole('group', { name: 'Datas que já passaram' });
-    expect(within(group).getByRole('button', { name: 'Desde o início' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(within(group).getByRole('button', { name: 'A partir do cadastro' }));
+    const checkbox = screen.getByRole('checkbox', { name: /contar da data de início/i }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /criar planejado/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ startsOn: '2026-12-20', includePast: false })));
 
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ startsOn: '2026-12-20', includePast: false })));
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole('button', { name: /criar planejado/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ includePast: true })));
   });
 
   test('lança uma ocorrência com o formulário preenchido e pula outra', async () => {

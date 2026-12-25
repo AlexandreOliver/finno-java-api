@@ -28,7 +28,7 @@ Um planejado é uma expectativa e não muda saldo nenhum. Fica em tabelas própr
 - **Mensal:** todo mês no dia da data de início; em meses mais curtos, no último dia.
 - **Anual:** todo ano no dia e no mês da data de início; 29/02 vira 28/02 nos anos comuns.
 - A data de fim, quando há, é a última data possível.
-- Cada planejado diz o que fazer com as datas entre o início e o dia do cadastro (`includePast`): **desde o início** (padrão) mostra essas ocorrências, para lançar retroativamente o que já aconteceu, como uma assinatura que começou semana passada ou uma conta paga com atraso; **a partir do cadastro** as esconde. Uma pendente com data anterior a hoje está **atrasada**. (Revisto em 25/12/2026; veja abaixo.)
+- Cada planejado diz o que fazer com as datas entre o início e o dia do cadastro (`includePast`): contar **desde a data de início** mostra essas ocorrências, para lançar retroativamente o que já aconteceu, como uma assinatura que começou semana passada ou uma conta paga com atraso; senão, o planejado conta **a partir do cadastro** e as esconde. No formulário é a caixa "Contar da data de início?", que aparece quando o início já passou e vem desmarcada. Uma pendente com data anterior a hoje está **atrasada**. (Revisto em 25/12/2026; veja abaixo.)
 
 ### Lançar, pular e desfazer
 
@@ -61,7 +61,7 @@ Uma despesa de uma vez num cartão pode ter parcelas, com as regras da [ADR 0025
 
 ## Revisão de 25/12/2026
 
-No uso, o usuário cadastrou uma assinatura mensal com início em 20/12/2026 depois desse dia, e a ocorrência de 20/12 não apareceu. Como há despesas que não se pagam no dia, o usuário pediu para escolher, em cada planejado, se ele conta desde a data de início ou a partir do cadastro. A migração V11 acrescenta `include_past` (padrão verdadeiro, também para os já cadastrados). O formulário mostra a escolha quando a data de início já passou. As telas mostram as atrasadas dos últimos doze meses (antes, três).
+No uso, o usuário cadastrou uma assinatura mensal com início em 20/12/2026 depois desse dia, e a ocorrência de 20/12 não apareceu. Como há despesas que não se pagam no dia, o usuário pediu para escolher, em cada planejado, se ele conta desde a data de início ou a partir do cadastro. A migração V11 acrescenta `include_past`, verdadeiro para os já cadastrados (e na API, quando o campo não é enviado). O formulário mostra a caixa "Contar da data de início?" quando a data de início já passou; desmarcada, o planejado conta a partir do cadastro. As telas mostram as atrasadas dos últimos doze meses (antes, três).
 
 ## Consequências
 
