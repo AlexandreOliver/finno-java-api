@@ -56,7 +56,10 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   mantém o fuso original). Exclusão com confirmação; transferências são
   excluídas e lançadas de novo.
 - **Contas:** faixa com os saldos em bancos e em espécie, o total e a proporção
-  entre eles. As contas ficam à esquerda; a escolhida aparece à direita com um
+  entre eles. As contas ficam à esquerda, com o tipo e a instituição embaixo do
+  nome; a instituição some quando repete o nome (uma conta "Nubank" no Nubank
+  aparece só como "Banco"), o que vale também na visão geral e na
+  transferência. A escolhida aparece à direita com um
   seletor de ano, o menu "⋮" (data e saldo de abertura, editar e excluir), os
   números do mês (saldo no fim do mês, entradas, saídas e transferências) e um
   gráfico de barras com o saldo no fim de cada mês, em que cada barra escolhe o

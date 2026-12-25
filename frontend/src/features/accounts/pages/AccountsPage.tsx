@@ -6,7 +6,7 @@ import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime'
 import { formatBRL, formatMonthLabel, formatShortMonth } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
-import { accountTypeLabel, type Account, type CreateAccountInput, type SaveTransferInput, type UpdateAccountInput } from '../../finance/model';
+import { accountDetail, type Account, type CreateAccountInput, type SaveTransferInput, type UpdateAccountInput } from '../../finance/model';
 import type { MovementType } from '../../movements/model/movement';
 import { fetchAccountBalanceHistory } from '../../overview/api/summaryApi';
 import TransferForm from '../../transfers/components/TransferForm';
@@ -38,9 +38,6 @@ function signedOrZero(cents: number): string {
   return cents === 0 ? formatBRL(0) : formatBRL(cents, { signed: true });
 }
 
-function describe(account: Pick<Account, 'type' | 'institutionName'>): string {
-  return [accountTypeLabel[account.type], account.institutionName].filter(Boolean).join(' · ');
-}
 
 /**
  * Contas à esquerda e a conta em foco à direita, com o saldo no fim de cada mês do ano e os
@@ -194,7 +191,7 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
                         {formatBRL(account.balanceCents)}
                       </span>
                     </span>
-                    <span className="text-xs text-finno-muted">{describe(account)}</span>
+                    <span className="text-xs text-finno-muted">{accountDetail(account)}</span>
                   </button>
                 </li>
               );

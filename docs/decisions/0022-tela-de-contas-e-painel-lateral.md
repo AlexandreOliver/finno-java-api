@@ -12,7 +12,7 @@ O desenho escolhido, a proposta B revisada, foi discutido em várias rodadas. As
 
 ### Tela de Contas
 
-- **Cabeçalho:** título, com os botões "Transferir" (a partir de duas contas) e "Nova conta". O número de contas e o saldo total ficavam ao lado do título, mas saíram porque repetiam a lista e o total da faixa de saldos. Pelo mesmo motivo, a conta em foco mostra só o nome, sem o tipo e a instituição, que já aparecem na lista.
+- **Cabeçalho:** título, com os botões "Transferir" (a partir de duas contas) e "Nova conta". O número de contas e o saldo total ficavam ao lado do título, mas saíram porque repetiam a lista e o total da faixa de saldos. Pelo mesmo motivo, a conta em foco mostra só o nome, sem o tipo e a instituição, que já aparecem na lista. Na lista, na visão geral e na transferência, a instituição também some quando repete o nome da conta, sem diferenciar maiúsculas, acentos e espaços (`distinctInstitution`): "Nubank" no Nubank mostra só "Banco", e "Reserva" no Nubank mostra "Banco · Nubank". Assim o nome pode ser o do banco ou o do uso, sem duplicar na tela. Tornar o nome opcional em contas de banco foi descartado: mudaria a API, a migração e a regra de nomes únicos da ADR 0009 para quase o mesmo resultado.
 - **Faixa de saldos:** ocupa a largura toda, com os valores em bancos e em espécie, o total e uma barra com a proporção de cada um. Ela substitui os três cartões de resumo.
 - **Contas e conta em foco:** as contas ficam à esquerda, com nome, tipo, instituição e saldo. A escolhida aparece à direita com:
   - **Seletor de ano:** vai do ano de abertura da conta até o atual. A tela pede `GET /summary/account-balance-history` uma vez por ano escolhido e troca de conta sem nova chamada.

@@ -1,5 +1,5 @@
 import { formatBRL } from '../../../shared/lib/format';
-import { accountTypeLabel } from '../../finance/model';
+import { accountDetail } from '../../finance/model';
 import type { AccountChange } from '../model/summary';
 
 type AccountsPanelProps = {
@@ -30,7 +30,7 @@ export default function AccountsPanel({ accounts, onManage, monthName }: Account
               <span className="font-medium">{account.label}</span>
               <span className="num text-right font-semibold">{formatBRL(account.balanceCents)}</span>
               <span className="text-xs text-finno-muted">
-                {[accountTypeLabel[account.type], account.institutionName].filter(Boolean).join(' · ')}
+                {accountDetail(account)}
               </span>
               <span
                 className={`num text-right text-xs ${

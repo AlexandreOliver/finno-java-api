@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import type { Account } from '../../accounts/model/account';
+import { distinctInstitution } from '../../finance/model';
 import type { SaveTransferInput } from '../model/transfer';
 
 interface TransferFormProps {
@@ -24,7 +25,7 @@ interface TransferFormProps {
 const MAX_AMOUNT_CENTS = 2_147_483_647;
 
 function accountOptionLabel(account: Account): string {
-  const kind = account.type === 'CASH' ? 'Espécie' : account.institutionName ?? 'Banco';
+  const kind = account.type === 'CASH' ? 'Espécie' : distinctInstitution(account) ?? 'Banco';
   return `${account.label} (${kind}) · ${formatBRL(account.balanceCents)}`;
 }
 

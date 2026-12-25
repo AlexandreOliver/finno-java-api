@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { withColors } from './model';
+import { accountDetail, distinctInstitution, withColors } from './model';
 import { monthRange, nextMonthOf, previousMonthOf, savingsRate, signedAmount } from './summary';
 
 describe('summary helpers', () => {
@@ -36,5 +36,24 @@ describe('summary helpers', () => {
       { id: 'c', label: 'Lazer', description: '', appliesTo: 'SAIDA', custom: true },
     ]);
     expect(colored.map(category => category.color)).toEqual(['#ff8a7e', '#4fd08f', '#f2c14e']);
+  });
+});
+
+describe('nome e instituição das contas', () => {
+  test('esconde a instituição quando ela repete o nome da conta', () => {
+    expect(accountDetail({ label: 'Nubank', type: 'BANK', institutionName: 'Nubank' })).toBe('Banco');
+    expect(accountDetail({ label: ' nubank ', type: 'BANK', institutionName: 'NuBank' })).toBe('Banco');
+    expect(accountDetail({ label: 'Itaú', type: 'BANK', institutionName: 'Itau' })).toBe('Banco');
+    expect(distinctInstitution({ label: 'Nubank', type: 'BANK', institutionName: 'Nubank' })).toBeNull();
+  });
+
+  test('mostra a instituição quando o nome é outro', () => {
+    expect(accountDetail({ label: 'Reserva', type: 'BANK', institutionName: 'Nubank' })).toBe('Banco · Nubank');
+    expect(distinctInstitution({ label: 'Saldo', type: 'BANK', institutionName: 'Picpay' })).toBe('Picpay');
+  });
+
+  test('sem instituição, só o tipo', () => {
+    expect(accountDetail({ label: 'Carteira', type: 'CASH', institutionName: null })).toBe('Espécie');
+    expect(accountDetail({ label: 'Conta', type: 'BANK', institutionName: '  ' })).toBe('Banco');
   });
 });
