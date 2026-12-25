@@ -11,7 +11,7 @@ As escolhas do usuário:
 1. A base do percentual é escolhida por ele: todas as receitas ou uma categoria de receita, como Salário.
 2. "Guardar" é **transferir** de fato para uma conta da reserva. Essa conta pode ser um CDB ou outro título; no Finno ela é só uma conta.
 3. O gasto médio também é um indicador da análise financeira, mensal e anual, servido por uma rota nova, `/api/v1/statistics`. Na meta, ele usa 6 meses, a recomendação comum para reservas.
-4. Os rendimentos são lançados à mão, de vez em quando, como receita na categoria Rendimentos da conta da reserva, porque variam muito entre títulos.
+4. Os rendimentos são lançados à mão, de vez em quando, como receita numa categoria Rendimentos, na conta da reserva, porque variam muito entre títulos.
 
 ## Decisão
 
@@ -19,7 +19,8 @@ As escolhas do usuário:
 
 - Novo tipo de conta **`INVESTMENT`** (Investimento), ao lado de `CASH`, `BANK` e `CREDIT_CARD`. Ele aceita instituição, como o banco.
 - Nova opção **`emergencyReserve`** ("É reserva de emergência") em qualquer conta que não seja cartão (`400` no cartão). Uma conta corrente ou um investimento pode ser reserva; a liquidez é decisão do usuário, e a tela sugere um título com resgate rápido.
-- A migração **V14** acrescenta o tipo ao `CHECK`, a coluna `emergency_reserve` (falsa por padrão) com um `CHECK` que proíbe a reserva no cartão, e a categoria de sistema **Rendimentos** (receita).
+- A migração **V14** acrescenta o tipo ao `CHECK`, a coluna `emergency_reserve` (falsa por padrão) com um `CHECK` que proíbe a reserva no cartão.
+- **Nenhuma categoria do sistema é criada para os rendimentos.** O usuário já tinha uma categoria personalizada "Rendimentos"; uma de sistema com o mesmo nome apareceria duas vezes nas listas, criando uma repetição que a API proíbe no cadastro (`409`), e a dele não poderia ser excluída por estar em uso. O cálculo não depende da categoria: rendimento é qualquer receita lançada numa conta da reserva.
 
 ### Metas de poupança e de reserva
 
@@ -76,7 +77,7 @@ As médias usam só o lançado nos meses completos. A tela Análise financeira m
 ## Consequências
 
 - O usuário marca a conta da reserva, transfere todo mês e lança os rendimentos à mão; a meta de poupança mostra quanto falta para os 30% e a de reserva, quando ela fica pronta.
-- A categoria de sistema Rendimentos pode repetir uma categoria personalizada com o mesmo nome criada antes da V14; nesse caso, as duas aparecem até o usuário excluir a sua.
+- Quem ainda não tem uma categoria para os rendimentos cria a sua, em Categorias.
 - O critério de reserva mínima pode passar ou falhar diferente de antes, porque agora usa a reserva e a média dos 6 meses anteriores.
 - O gasto médio depende de meses completos: nos primeiros meses de uso ele usa menos meses, e a tela diz quantos.
 - Contas de investimento entram no saldo total e no patrimônio como qualquer conta; a tela de contas mostra o total em investimentos à parte.

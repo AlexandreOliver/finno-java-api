@@ -261,8 +261,8 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
             </label>
             <p className="text-[11px] text-finno-muted">
               O saldo desta conta conta na meta de reserva, e as transferências para ela, na meta de poupança.
-              Prefira algo com resgate rápido, como um CDB com liquidez diária. Lance os rendimentos como receita na
-              categoria Rendimentos.
+              Prefira algo com resgate rápido, como um CDB com liquidez diária. Lance os rendimentos como
+              receita nesta conta.
             </p>
           </div>
         )}

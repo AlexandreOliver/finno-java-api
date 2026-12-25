@@ -87,7 +87,12 @@ class ReserveIntegrationTest {
     cdb = accountService.create(owner, new CreateAccountRequest("CDB liquidez diária", AccountType.INVESTMENT, "Banco", 0, openedOn, null, null, true));
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
-    yields = categoryRepository.findSystemByLabel("Rendimentos").orElseThrow();
+    CategoryEntity custom = new CategoryEntity();
+    custom.setLabel("Rendimentos");
+    custom.setDescription("Juros do CDB");
+    custom.setAppliesTo(TransactionType.ENTRADA);
+    custom.setOwner(owner);
+    yields = categoryRepository.save(custom);
 
     // Três meses com salário de 400.000 e gastos de 100.000; no último, 100.000 guardados.
     for (int back = 1; back <= 3; back++) {

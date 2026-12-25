@@ -32,7 +32,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 - Uma pessoa pode ter várias carteiras e contas bancárias.
 - Nome e instituição são normalizados (sem espaços nas pontas e sem espaços repetidos); instituição em branco vira nula.
 - A combinação nome e instituição, sem diferenciar maiúsculas, não se repete entre os locais do usuário (`409`). "Reserva" do Nubank e "Reserva" do Itaú podem coexistir; duas "Espécie" sem instituição, não.
-- Corrente ou poupança não são distinguidas: o tipo é `CASH`, `BANK`, `INVESTMENT` ou `CREDIT_CARD`. Um investimento é uma conta como as outras: entra no saldo total, recebe transferências e lançamentos, e os rendimentos são lançados à mão como receita na categoria Rendimentos.
+- Corrente ou poupança não são distinguidas: o tipo é `CASH`, `BANK`, `INVESTMENT` ou `CREDIT_CARD`. Um investimento é uma conta como as outras: entra no saldo total, recebe transferências e lançamentos, e os rendimentos são lançados à mão como receita, numa categoria de receita do usuário (como Rendimentos).
 - O saldo pode ser negativo, por exemplo, quando uma conta bancária usa limite.
 - A conta “Principal” criada junto com o usuário é uma carteira (`CASH`) com saldo zero, aberta no dia do cadastro em UTC. A migração classifica contas existentes como `CASH` sem apagar seus dados.
 - `GET /api/v1/accounts` lista os locais do usuário autenticado. `POST /api/v1/accounts` cria um local; nome, tipo, instituição (opcional, não vale para `CASH`), saldo inicial (`openingBalanceCents`), data de abertura (`openedOn`), `emergencyReserve` (opcional, falso por padrão) e, no cartão, `closingDay` e `dueDay` são informados no corpo. A resposta traz `balanceCents`, `upcomingCents`, `openingBalanceCents`, `openedOn`, `closingDay`, `dueDay` e `emergencyReserve`.
@@ -55,7 +55,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 
 ## Persistência e codigo
 
-- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V3__accounts.sql`, com o tipo, a instituição, a unicidade, os `CHECK`, o saldo inicial e a data de abertura. A `V9__credit_cards.sql` acrescenta `CREDIT_CARD` e os dias de fechamento e vencimento; a `V14__emergency_reserve.sql`, o tipo `INVESTMENT`, a coluna `emergency_reserve` e a categoria de sistema Rendimentos.
+- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V3__accounts.sql`, com o tipo, a instituição, a unicidade, os `CHECK`, o saldo inicial e a data de abertura. A `V9__credit_cards.sql` acrescenta `CREDIT_CARD` e os dias de fechamento e vencimento; a `V14__emergency_reserve.sql`, o tipo `INVESTMENT`, e a coluna `emergency_reserve`.
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/AccountDomain.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/AccountEntity.java`.
 - Tipo: `backend/src/main/java/api/financas/enums/AccountType.java`.
