@@ -95,8 +95,25 @@ class MovementSearchIntegrationTest {
 
   @Test
   void accountFilterFindsTransfersOnEitherSide() {
-    assertEquals(List.of(withdrawal.getId(), income.getId()), ids(movementRepository.findPage(filter(null, bank.getId(), null, null), 0, 10)));
-    assertEquals(List.of(withdrawal.getId(), expense.getId()), ids(movementRepository.findPage(filter(null, wallet.getId(), null, null), 0, 10)));
+    assertEquals(List.of(withdrawal.getId(), income.getId()), ids(movementRepository.findPage(filter(null, List.of(bank.getId()), null, null), 0, 10)));
+    assertEquals(List.of(withdrawal.getId(), expense.getId()), ids(movementRepository.findPage(filter(null, List.of(wallet.getId()), null, null), 0, 10)));
+  }
+
+  @Test
+  void accountFilterAcceptsSeveralAccountsAndCountsATransferBetweenThemOnce() {
+    AccountEntity savings = account("Poupança", AccountType.BANK);
+    MovementEntity interest = movement(MovementKind.ENTRADA, "Juros", salary, 1_000, LocalDateTime.of(2026, 5, 1, 9, 0));
+    interest.addEntry(savings, 1_000);
+    movementRepository.save(interest);
+    entityManager.flush();
+    entityManager.clear();
+
+    MovementFilter both = filter(null, List.of(bank.getId(), wallet.getId()), null, null);
+    assertEquals(List.of(withdrawal.getId(), expense.getId(), income.getId()), ids(movementRepository.findPage(both, 0, 10)));
+    assertEquals(new MovementTotals(3, 500_000, 30_000, 20_000), movementRepository.summarize(both));
+
+    // Sem nenhuma conta, o filtro não se aplica.
+    assertEquals(4, movementRepository.summarize(filter(null, List.of(), null, null)).count());
   }
 
   @Test
@@ -136,8 +153,8 @@ class MovementSearchIntegrationTest {
         .orElseThrow();
   }
 
-  private MovementFilter filter(MovementKind kind, UUID accountId, UUID categoryId, String search) {
-    return new MovementFilter(owner.getId(), FROM, TO, kind, accountId, categoryId, search);
+  private MovementFilter filter(MovementKind kind, List<UUID> accountIds, UUID categoryId, String search) {
+    return new MovementFilter(owner.getId(), FROM, TO, kind, accountIds, categoryId, search);
   }
 
   private static List<UUID> ids(List<LedgerEntryEntity> movements) {

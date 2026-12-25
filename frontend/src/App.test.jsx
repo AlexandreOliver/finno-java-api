@@ -174,7 +174,7 @@ function createFakeApi() {
         .filter(m => !param('from') || m.occurredAt.slice(0, 10) >= param('from'))
         .filter(m => !param('to') || m.occurredAt.slice(0, 10) <= param('to'))
         .filter(m => !param('type') || m.type === param('type'))
-        .filter(m => !param('accountId') || [m.accountId, m.sourceAccountId, m.targetAccountId].includes(param('accountId')))
+        .filter(m => !param('accountId') || searchParams.getAll('accountId').some(id => [m.accountId, m.sourceAccountId, m.targetAccountId].includes(id)))
         .filter(m => !param('categoryId') || m.categoryId === param('categoryId'))
         .filter(m => !q || (m.description ?? '').toLowerCase().includes(q)
           || (m.type === 'TRANSFERENCIA' && `${m.sourceAccountLabel} ${m.targetAccountLabel}`.toLowerCase().includes(q)))
@@ -623,17 +623,29 @@ describe('transactions', () => {
     await waitFor(() => expect(tableRows()).toHaveLength(4));
     expect(screen.getByText(/4 lançamentos/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^receitas$/i }));
+    fireEvent.change(screen.getByLabelText('Filtrar por tipo'), { target: { value: 'ENTRADA' } });
     await waitFor(() => expect(tableRows()).toHaveLength(1));
     expect(lastTransactionQuery().get('type')).toBe('ENTRADA');
 
-    fireEvent.click(screen.getByRole('button', { name: /^todas$/i }));
-    fireEvent.change(screen.getByLabelText('Filtrar por conta'), { target: { value: 'acc-cash' } });
+    fireEvent.change(screen.getByLabelText('Filtrar por tipo'), { target: { value: 'all' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar por conta: Todas as contas' }));
+    const accountOptions = within(screen.getByRole('group', { name: 'Filtrar por conta' }));
+    fireEvent.click(accountOptions.getByLabelText('Carteira'));
     await waitFor(() => expect(within(tableRows()[0]).getByText('Feira')).toBeInTheDocument());
     expect(tableRows()).toHaveLength(1);
-    expect(lastTransactionQuery().get('accountId')).toBe('acc-cash');
+    expect(lastTransactionQuery().getAll('accountId')).toEqual(['acc-cash']);
+    expect(screen.getByRole('button', { name: 'Filtrar por conta: Carteira' })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Filtrar por conta'), { target: { value: '' } });
+    // A lista continua aberta e aceita mais de uma conta.
+    fireEvent.click(accountOptions.getByLabelText('Conta corrente'));
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+    expect(lastTransactionQuery().getAll('accountId')).toEqual(['acc-cash', 'acc-bank']);
+    expect(screen.getByRole('button', { name: 'Filtrar por conta: 2 contas' })).toBeInTheDocument();
+
+    fireEvent.click(accountOptions.getByLabelText('Todas as contas'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Filtrar por conta' })).toBeNull();
+    await waitFor(() => expect(lastTransactionQuery().has('accountId')).toBe(false));
     fireEvent.change(screen.getByRole('searchbox', { name: /buscar/i }), { target: { value: 'xyz' } });
     expect(await screen.findByText(/nenhum lançamento com esses filtros/i)).toBeInTheDocument();
     expect(lastTransactionQuery().get('q')).toBe('xyz');
@@ -660,14 +672,14 @@ describe('transactions', () => {
     expect(totals).toHaveTextContent(/Saídas\s*−\sR\$\s488,90/);
     expect(totals).toHaveTextContent(/Transferências\s*R\$\s150,00/);
 
-    fireEvent.click(screen.getByRole('button', { name: /^transferências$/i }));
+    fireEvent.change(screen.getByLabelText('Filtrar por tipo'), { target: { value: 'TRANSFERENCIA' } });
     await waitFor(() => expect(tableRows()).toHaveLength(1));
     expect(lastTransactionQuery().get('type')).toBe('TRANSFERENCIA');
 
     // Escolher uma categoria tira a opção "Transferências" do filtro de tipo.
     fireEvent.change(screen.getByLabelText('Filtrar por categoria'), { target: { value: 'cat-food' } });
     await waitFor(() => expect(lastTransactionQuery().has('type')).toBe(false));
-    expect(screen.queryByRole('button', { name: /^transferências$/i })).toBeNull();
+    expect(within(screen.getByLabelText('Filtrar por tipo')).queryByRole('option', { name: 'Transferências' })).toBeNull();
   });
 
   test('finds a transfer by the name of its accounts and deletes it', async () => {
@@ -799,6 +811,91 @@ describe('transactions', () => {
     await waitFor(() => expect(tableRows()).toHaveLength(2));
     expect(requests('DELETE', '/api/v1/transactions/tx-uber')).toHaveLength(1);
   });
+
+  test('shows the subtotal of the selected rows and deletes them together', async () => {
+    addTransfer({ sourceAccountId: 'acc-bank', targetAccountId: 'acc-cash', amountCents: 15000, executedAt: '2026-12-12T10:00' });
+    await openTransactions();
+    fireEvent.click(screen.getByLabelText('Selecionar Uber'));
+    fireEvent.click(screen.getByLabelText('Selecionar Mercado'));
+    fireEvent.click(screen.getByLabelText('Selecionar transferência Conta corrente → Carteira'));
+
+    const subtotal = screen.getByRole('region', { name: 'Subtotal da seleção' });
+    expect(subtotal).toHaveTextContent('3 selecionadas');
+    expect(subtotal).toHaveTextContent(/Entradas\s*R\$\s0,00/);
+    expect(subtotal).toHaveTextContent(/Saídas\s*−\sR\$\s488,90/);
+    expect(subtotal).toHaveTextContent(/Transferências\s*R\$\s150,00/);
+
+    fireEvent.click(within(subtotal).getByRole('button', { name: 'Excluir selecionadas' }));
+    fireEvent.click(within(subtotal).getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(within(subtotal).getByRole('button', { name: 'Excluir selecionadas' }));
+    expect(subtotal).toHaveTextContent('Excluir 3 lançamentos? Não dá para desfazer.');
+    expect(requests('DELETE', '/api/v1/transactions/tx-uber')).toHaveLength(0);
+    fireEvent.click(within(subtotal).getByRole('button', { name: 'Confirmar exclusão' }));
+
+    expect(await screen.findByText('3 lançamentos excluídos.')).toBeInTheDocument();
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    expect(requests('DELETE', '/api/v1/transactions/tx-uber')).toHaveLength(1);
+    expect(requests('DELETE', '/api/v1/transactions/tx-market')).toHaveLength(1);
+    expect(requests('DELETE', '/api/v1/transfers/trf-1')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Totais do filtro' })).toBeInTheDocument();
+  });
+
+  test('keeps selected what could not be deleted', async () => {
+    override('DELETE /api/v1/transactions/tx-uber', () => json({ message: 'Falha no servidor.' }, 500));
+    await openTransactions();
+    fireEvent.click(screen.getByLabelText('Selecionar todas desta página'));
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir selecionadas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão' }));
+
+    expect(await screen.findByText(/1 lançamento não foi excluído e continua marcado/)).toBeInTheDocument();
+    expect(screen.getByText('2 lançamentos excluídos.')).toBeInTheDocument();
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    expect(screen.getByLabelText('Selecionar Uber')).toBeChecked();
+  });
+
+  test('keeps the selection between pages and clears it when a filter changes', async () => {
+    for (let day = 1; day <= 21; day += 1) {
+      api.state.transactions.push({
+        id: `tx-coffee-${day}`, description: `Café ${day}`, type: 'SAIDA', amountCents: 500,
+        paidAt: `2026-12-${String(day).padStart(2, '0')}T08:00`, timeZone: TIME_ZONE, accountId: 'acc-cash', categoryId: 'cat-food',
+      });
+    }
+    await openTransactions();
+    fireEvent.click(screen.getByLabelText('Selecionar todas desta página'));
+    expect(screen.getByText('20 selecionadas')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+    await waitFor(() => expect(screen.getByLabelText('Selecionar Café 1')).toBeEnabled());
+    fireEvent.click(screen.getByLabelText('Selecionar Café 1'));
+    expect(screen.getByText('21 selecionadas')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Filtrar por tipo'), { target: { value: 'ENTRADA' } });
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    expect(screen.queryByText(/selecionadas/)).toBeNull();
+  });
+
+  test('deletes an installment purchase once and warns that it goes whole', async () => {
+    const movement = number => ({
+      id: 'tx-tv', type: 'SAIDA', description: 'TV', amountCents: 50000, occurredAt: `2026-${10 + number}-10T10:00`, timeZone: TIME_ZONE,
+      accountId: 'acc-bank', accountLabel: 'Conta corrente', accountType: 'BANK', categoryId: 'cat-food', categoryLabel: 'Alimentação',
+      sourceAccountId: null, sourceAccountLabel: null, sourceAccountType: null, targetAccountId: null, targetAccountLabel: null, targetAccountType: null,
+      installment: { number, count: 2, totalAmountCents: 100000, purchasedAt: '2026-11-10T10:00' },
+    });
+    override('GET /api/v1/movements', () => json({
+      items: [movement(2), movement(1)], page: 0, size: 20, totalElements: 2, totalPages: 1, revenueCents: 0, expenseCents: 100000, transfersCents: 0,
+    }));
+    override('DELETE /api/v1/transactions/tx-tv', () => empty());
+    await openTransactions();
+    fireEvent.click(screen.getByLabelText('Selecionar TV, parcela 1 de 2'));
+    expect(screen.getByRole('region', { name: 'Subtotal da seleção' })).toHaveTextContent(/Saídas\s*−\sR\$\s500,00/);
+    fireEvent.click(screen.getByLabelText('Selecionar TV, parcela 2 de 2'));
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir selecionadas' }));
+    expect(screen.getByText(/Excluir 1 lançamento\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Compras parceladas são excluídas inteiras/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão' }));
+    expect(await screen.findByText('1 lançamento excluído.')).toBeInTheDocument();
+    expect(requests('DELETE', '/api/v1/transactions/tx-tv')).toHaveLength(1);
+  });
 });
 
 describe('accounts', () => {
@@ -867,7 +964,7 @@ describe('accounts', () => {
     expect(lastTransactionQuery().get('accountId')).toBe('acc-cash');
     expect(lastTransactionQuery().get('type')).toBe('TRANSFERENCIA');
     expect(lastTransactionQuery().get('from')).toBe('2026-11-01');
-    expect(screen.getByLabelText('Filtrar por conta')).toHaveValue('acc-cash');
+    expect(screen.getByRole('button', { name: 'Filtrar por conta: Carteira' })).toBeInTheDocument();
   });
 
   test('creates an account in the side panel', async () => {

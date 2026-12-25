@@ -116,16 +116,16 @@ public class MovementSearchImpl implements MovementSearch {
     if (filter.kind() != null) {
       predicates.add(criteriaBuilder.equal(movement.get("kind"), filter.kind()));
     }
-    if (filter.accountId() != null) {
+    if (filter.accountIds() != null && !filter.accountIds().isEmpty()) {
       // Numa transferência, vale a origem ou o destino; nos outros tipos, a conta da própria linha.
       Subquery<UUID> inAccount = query.subquery(UUID.class);
       var other = inAccount.from(LedgerEntryEntity.class);
       inAccount.select(other.get("id")).where(
           criteriaBuilder.equal(other.get("movement"), movement),
-          criteriaBuilder.equal(other.get("account").get("id"), filter.accountId())
+          other.get("account").get("id").in(filter.accountIds())
       );
       predicates.add(criteriaBuilder.or(
-          criteriaBuilder.equal(entry.get("account").get("id"), filter.accountId()),
+          entry.get("account").get("id").in(filter.accountIds()),
           criteriaBuilder.and(
               criteriaBuilder.equal(movement.get("kind"), MovementKind.TRANSFERENCIA),
               criteriaBuilder.exists(inAccount)

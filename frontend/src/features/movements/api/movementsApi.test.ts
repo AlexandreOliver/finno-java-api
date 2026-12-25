@@ -33,9 +33,9 @@ afterEach(() => {
 describe('fetchMovements', () => {
   test('envia os filtros preenchidos e aceita receitas, despesas e transferências', async () => {
     authorizedFetchMock.mockResolvedValueOnce(jsonResponse(page));
-    await expect(fetchMovements({ from: '2026-12-01', to: '2026-12-31', type: 'TRANSFERENCIA', accountId: 'bank', q: '', page: 0, size: 20 }))
+    await expect(fetchMovements({ from: '2026-12-01', to: '2026-12-31', type: 'TRANSFERENCIA', accountIds: ['bank', 'cash'], q: '', page: 0, size: 20 }))
       .resolves.toEqual(page);
-    expect(authorizedFetchMock).toHaveBeenCalledWith('/api/v1/movements?from=2026-12-01&to=2026-12-31&type=TRANSFERENCIA&accountId=bank&page=0&size=20');
+    expect(authorizedFetchMock).toHaveBeenCalledWith('/api/v1/movements?from=2026-12-01&to=2026-12-31&type=TRANSFERENCIA&page=0&size=20&accountId=bank&accountId=cash');
   });
 
   test('rejeita uma transferência com campos de transação ou sem a conta de destino', async () => {

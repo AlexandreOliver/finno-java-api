@@ -100,7 +100,7 @@ class CreditCardIntegrationTest {
 
   @Test
   void theListShowsEachInstallmentInItsMonthAndNoneFromFutureMonths() {
-    var all = movementService.findPage(owner, new MovementSearchRequest(null, null, null, card.id(), null, null, null, null));
+    var all = movementService.findPage(owner, new MovementSearchRequest(null, null, null, List.of(card.id()), null, null, null, null));
     assertEquals(2, all.totalElements());
     assertEquals(List.of(2, 1), all.items().stream().map(item -> item.installment().number()).toList());
     assertEquals(20_000, all.expenseCents());

@@ -1,18 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Plus } from 'lucide-react';
 import MonthNavigator from '../../../shared/components/MonthNavigator';
+import MultiSelect from '../../../shared/components/MultiSelect';
 import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
-import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
+import { formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
+import { deleteTransfer as apiDeleteTransfer } from '../../transfers/api/transfersApi';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import type { SaveTransactionInput, SaveTransferInput, Transaction } from '../../finance/model';
 import { monthRange } from '../../finance/summary';
 import { fetchMovements } from '../../movements/api/movementsApi';
 import MovementsTable from '../../movements/components/MovementsTable';
-import type { Movement, MovementType } from '../../movements/model/movement';
+import { movementKey, type Movement, type MovementType } from '../../movements/model/movement';
 import TransferForm from '../../transfers/components/TransferForm';
+import { deleteTransaction as apiDeleteTransaction } from '../api/transactionsApi';
+import MovementTotals from '../components/MovementTotals';
 import TransactionForm from '../components/TransactionForm';
 
 type TransactionsPageProps = {
@@ -33,16 +37,11 @@ export const PAGE_SIZE = 20;
 const SEARCH_DELAY_MS = 300;
 
 const typeOptions: { value: TypeFilter; label: string }[] = [
-  { value: 'all', label: 'Todas' },
+  { value: 'all', label: 'Todos os tipos' },
   { value: 'ENTRADA', label: 'Receitas' },
   { value: 'SAIDA', label: 'Despesas' },
   { value: 'TRANSFERENCIA', label: 'Transferências' },
 ];
-
-/** Valor com sinal; zero fica sem sinal. */
-function signedTotal(cents: number): string {
-  return cents === 0 ? formatBRL(0) : formatBRL(cents, { signed: true });
-}
 
 /**
  * O formulário de transação edita no formato de `/transactions`. Uma parcela abre a compra inteira:
@@ -80,13 +79,14 @@ function useDebounced(value: string, delay: number): string {
  * Receitas, despesas e transferências na mesma lista, de `GET /api/v1/movements` (ADRs 0021 e
  * 0022). Filtros, paginação e totais são feitos pela API (ADR 0012): a tela só mostra a página
  * pedida e os totais do filtro inteiro. Abre no mês atual; o mês vira `from` e `to`. Os
- * formulários abrem no painel lateral.
+ * formulários abrem no painel lateral. As caixas de seleção valem entre as páginas do mesmo filtro
+ * e servem ao subtotal e à exclusão em lote (ADR 0032).
  */
 export default function TransactionsPage({ now, onManageCategories, timeZone = browserTimeZone(), initialFilters }: TransactionsPageProps) {
-  const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction, createTransfer, deleteTransfer } = useFinanceData();
+  const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction, createTransfer, deleteTransfer, runWrite } = useFinanceData();
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(initialFilters?.type ?? 'all');
-  const [accountId, setAccountId] = useState(initialFilters?.accountId ?? '');
+  const [accountIds, setAccountIds] = useState<string[]>(initialFilters?.accountId ? [initialFilters.accountId] : []);
   const [categoryId, setCategoryId] = useState(initialFilters?.categoryId ?? '');
   const currentMonth = (now ?? nowLocalDateTime()).slice(0, 7);
   /** Mês filtrado, como "2026-12"; `null` mostra todo o período. */
@@ -98,24 +98,29 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [transferSubmitting, setTransferSubmitting] = useState(false);
   const [transferError, setTransferError] = useState('');
+  /** Itens marcados, por `movementKey`; guarda o item porque ele pode estar em outra página. */
+  const [selection, setSelection] = useState<ReadonlyMap<string, Movement>>(new Map());
+  const [confirmingBulk, setConfirmingBulk] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState<number | null>(null);
   const search = useDebounced(query.trim(), SEARCH_DELAY_MS);
   const editing = panel?.kind === 'transaction' ? panel.editing : null;
 
+  const accountsKey = accountIds.join(',');
   const result = useAsync(
     () => fetchMovements({
       ...(month ? monthRange(month) : {}),
       type: typeFilter === 'all' ? undefined : typeFilter,
-      accountId: accountId || undefined,
+      accountIds,
       categoryId: categoryId || undefined,
       q: search || undefined,
       page,
       size: PAGE_SIZE,
     }),
-    [month, typeFilter, accountId, categoryId, search, page, version],
+    [month, typeFilter, accountsKey, categoryId, search, page, version],
     'Não foi possível carregar as transações.',
   );
   const data = result.data;
-  const hasFilters = Boolean(search || typeFilter !== 'all' || accountId || categoryId);
+  const hasFilters = Boolean(search || typeFilter !== 'all' || accountIds.length > 0 || categoryId);
   const total = data?.totalElements ?? 0;
   // Transferências não têm categoria: com uma categoria escolhida, o filtro de tipo não as oferece.
   const visibleTypeOptions = categoryId ? typeOptions.filter(option => option.value !== 'TRANSFERENCIA') : typeOptions;
@@ -127,6 +132,32 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     }
   }, [data, page]);
 
+  // Outro filtro, outra seleção: nada fora da vista pode ser excluído junto.
+  useEffect(() => {
+    updateSelection(() => new Map());
+  }, [month, typeFilter, accountsKey, categoryId, search]);
+
+  const selected = useMemo(() => [...selection.values()], [selection]);
+  const selectedKeys = useMemo(() => new Set(selection.keys()), [selection]);
+
+  function updateSelection(change: (current: ReadonlyMap<string, Movement>) => ReadonlyMap<string, Movement>) {
+    setSelection(change);
+    setConfirmingBulk(false);
+  }
+
+  function toggleSelection(movements: Movement[], checked: boolean) {
+    updateSelection(current => {
+      const next = new Map(current);
+      movements.forEach(movement => (checked ? next.set(movementKey(movement), movement) : next.delete(movementKey(movement))));
+      return next;
+    });
+  }
+
+  /** Tira da seleção o que foi excluído ou editado: os valores guardados não valem mais. */
+  function deselect(ids: ReadonlySet<string>) {
+    updateSelection(current => new Map([...current].filter(([, movement]) => !ids.has(movement.id))));
+  }
+
   function changeFilter(apply: () => void) {
     apply();
     setPage(0);
@@ -136,7 +167,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     changeFilter(() => {
       setQuery('');
       setTypeFilter('all');
-      setAccountId('');
+      setAccountIds([]);
       setCategoryId('');
     });
   }
@@ -145,6 +176,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     try {
       if (editing) {
         await updateTransaction(editing.id, input);
+        deselect(new Set([editing.id]));
         setPanel(null);
         setNotice('Transação atualizada.');
       } else {
@@ -181,6 +213,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     setActionError('');
     try {
       await (isTransfer ? deleteTransfer(movement.id) : deleteTransaction(movement.id));
+      deselect(new Set([movement.id]));
       if (editing?.id === movement.id) {
         setPanel(null);
       }
@@ -190,6 +223,48 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
       setActionError(errorMessage(reason, isTransfer ? 'Não foi possível excluir a transferência.' : 'Não foi possível excluir a transação.'));
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  /**
+   * Exclui os marcados um a um, pelas rotas que já existem, e recarrega uma vez no fim. Uma falha
+   * não interrompe as demais: o que falhou continua marcado, para tentar de novo.
+   */
+  async function handleBulkDelete() {
+    // Parcelas da mesma compra têm o mesmo id e são excluídas juntas (ADR 0025).
+    const targets = [...new Map(selected.map(movement => [movement.id, movement])).values()];
+    const deleted = new Set<string>();
+    let firstError = '';
+    let reloadFailed = false;
+    setBulkProgress(0);
+    setNotice('');
+    setActionError('');
+    try {
+      await runWrite(async () => {
+        for (const [index, movement] of targets.entries()) {
+          try {
+            await (movement.type === 'TRANSFERENCIA' ? apiDeleteTransfer(movement.id) : apiDeleteTransaction(movement.id));
+            deleted.add(movement.id);
+          } catch (reason) {
+            firstError ||= errorMessage(reason, 'Tente de novo.');
+          }
+          setBulkProgress(index + 1);
+        }
+      });
+    } catch {
+      // As exclusões tratam os próprios erros; aqui só chega a falha ao recarregar as contas.
+      reloadFailed = true;
+    }
+    deselect(deleted);
+    setBulkProgress(null);
+    if (deleted.size > 0) {
+      setNotice(deleted.size === 1 ? '1 lançamento excluído.' : `${deleted.size} lançamentos excluídos.`);
+    }
+    const failed = targets.length - deleted.size;
+    if (failed > 0) {
+      setActionError(`${failed === 1 ? '1 lançamento não foi excluído e continua marcado' : `${failed} lançamentos não foram excluídos e continuam marcados`}. ${firstError}`);
+    } else if (reloadFailed) {
+      setActionError('Não foi possível atualizar o saldo das contas. Recarregue a página.');
     }
   }
 
@@ -238,21 +313,16 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
 
       {/* Totais do filtro inteiro, não só da página; transferências ficam à parte (ADR 0007). */}
       {data && (
-        <section aria-label="Totais do filtro" className="panel px-3 py-2.5 sm:px-4 sm:py-3">
-          {/* No celular, uma linha por total (nome à esquerda, valor à direita); a partir de sm, três colunas. */}
-          <dl className="grid gap-1 sm:grid-cols-3 sm:gap-2">
-            {[
-              { label: 'Entradas', value: signedTotal(data.revenueCents), tone: 'text-finno-green' },
-              { label: 'Saídas', value: signedTotal(-data.expenseCents), tone: 'text-finno-red' },
-              { label: 'Transferências', value: formatBRL(data.transfersCents), tone: 'text-finno-ink' },
-            ].map(item => (
-              <div className="flex items-baseline justify-between gap-3 sm:block" key={item.label}>
-                <dt className="text-xs text-finno-muted">{item.label}</dt>
-                <dd className={`num whitespace-nowrap text-sm font-semibold sm:text-lg ${item.tone}`}>{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <MovementTotals
+          confirming={confirmingBulk}
+          deletedSoFar={bulkProgress}
+          onAskDelete={() => setConfirmingBulk(true)}
+          onCancelDelete={() => setConfirmingBulk(false)}
+          onClear={() => updateSelection(() => new Map())}
+          onConfirmDelete={() => void handleBulkDelete()}
+          selected={selected}
+          totals={data}
+        />
       )}
 
       <section aria-label="Lista de transações" className="panel min-w-0 p-3">
@@ -294,34 +364,29 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               value={query}
             />
           </label>
-          <div aria-label="Tipo" className="flex rounded-lg border border-finno-line bg-finno-field p-0.5" role="group">
-            {visibleTypeOptions.map(option => (
-              <button
-                aria-pressed={typeFilter === option.value}
-                className={`h-9 rounded-md px-3 text-[13px] ${
-                  typeFilter === option.value ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'
-                }`}
-                key={option.value}
-                onClick={() => changeFilter(() => setTypeFilter(option.value))}
-                type="button"
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
           <label>
-            <span className="sr-only">Filtrar por conta</span>
+            <span className="sr-only">Filtrar por tipo</span>
             <select
               className="field h-10 w-auto text-[13px]"
-              onChange={event => changeFilter(() => setAccountId(event.target.value))}
-              value={accountId}
+              onChange={event => {
+                const next = visibleTypeOptions.find(option => option.value === event.target.value)?.value ?? 'all';
+                changeFilter(() => setTypeFilter(next));
+              }}
+              value={typeFilter}
             >
-              <option value="">Todas as contas</option>
-              {accounts.map(account => (
-                <option key={account.id} value={account.id}>{account.label}</option>
+              {visibleTypeOptions.map(option => (
+                <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
           </label>
+          <MultiSelect
+            allLabel="Todas as contas"
+            countLabel={count => `${count} contas`}
+            label="Filtrar por conta"
+            onChange={next => changeFilter(() => setAccountIds(next))}
+            options={accounts.map(account => ({ value: account.id, label: account.label }))}
+            values={accountIds}
+          />
           <label>
             <span className="sr-only">Filtrar por categoria</span>
             <select
@@ -355,6 +420,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
         {data && (
           <>
             <MovementsTable
+              actionsDisabled={bulkProgress !== null}
               busyId={deletingId}
               caption="Transações filtradas"
               categories={categories}
@@ -362,6 +428,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               emptyMessage={hasFilters ? 'Nenhum lançamento com esses filtros.' : month ? `Nenhum lançamento em ${formatMonthLabel(month).toLowerCase()}.` : 'Nenhum lançamento registrado.'}
               movements={data.items}
               onDelete={movement => void handleDelete(movement)}
+              selection={{ keys: selectedKeys, onChange: toggleSelection, disabled: result.loading || bulkProgress !== null }}
               onEdit={movement => openPanel({ kind: 'transaction', editing: toTransaction(movement) })}
             />
             {/* Rodapé da tabela: quantos lançamentos o filtro inteiro tem e, se houver mais de uma, as páginas. */}
@@ -420,7 +487,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
             accounts={accounts}
             feedback={transferError}
             feedbackType="error"
-            initialSourceId={accountId || undefined}
+            initialSourceId={accountIds.length === 1 ? accountIds[0] : undefined}
             isSubmitting={transferSubmitting}
             now={now}
             onCancel={() => setPanel(null)}

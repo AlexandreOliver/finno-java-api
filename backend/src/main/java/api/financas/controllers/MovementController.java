@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /** Lista unificada de receitas, despesas e transferências (ADR 0021). */
@@ -29,7 +30,7 @@ public class MovementController {
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
       @RequestParam(required = false) MovementKind type,
-      @RequestParam(required = false) UUID accountId,
+      @RequestParam(name = "accountId", required = false) List<UUID> accountIds,
       @RequestParam(required = false) UUID categoryId,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) Integer page,
@@ -37,7 +38,7 @@ public class MovementController {
   ) {
     return movementService.findPage(
         owner,
-        new MovementSearchRequest(from, to, type, accountId, categoryId, q, page, size)
+        new MovementSearchRequest(from, to, type, accountIds, categoryId, q, page, size)
     );
   }
 }

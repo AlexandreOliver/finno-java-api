@@ -54,7 +54,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 |---|---|
 | `from`, `to` | Datas `YYYY-MM-DD`, inclusivas, comparadas com a data local. Data inicial posterior à final responde `400`. |
 | `type` | `ENTRADA`, `SAIDA` ou `TRANSFERENCIA`. |
-| `accountId` | Movimentações com linha nessa conta; numa transferência, origem ou destino. |
+| `accountId` | Movimentações com linha nessa conta; numa transferência, origem ou destino. Pode ser repetido (`accountId=a&accountId=b`) para encontrar as de qualquer uma das contas ([ADR 0032](../decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)). |
 | `categoryId` | Só receitas e despesas dessa categoria; nunca transferências. |
 | `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas, com `%` e `_` valendo como texto, até 200 caracteres; em transferências, também do nome da conta de origem ou de destino. |
 | `page`, `size` | Página a partir de `0`; de `1` a `100` itens (padrão `50`). |

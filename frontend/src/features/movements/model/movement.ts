@@ -33,6 +33,11 @@ export interface Movement {
   installment?: MovementInstallment | null;
 }
 
+/** Identifica um item da lista: as parcelas de uma compra têm o mesmo id e se distinguem pelo número (ADR 0025). */
+export function movementKey(movement: Movement): string {
+  return `${movement.id}-${movement.installment?.number ?? 0}`;
+}
+
 /** Uma parcela de compra no cartão. Editar ou excluir o item vale para a compra inteira. */
 export interface MovementInstallment {
   /** Número da parcela, a partir de 1. */
@@ -51,8 +56,8 @@ export interface MovementQuery {
   /** Último dia, inclusivo. */
   to?: string;
   type?: MovementType;
-  /** Numa transferência, vale a conta de origem ou a de destino. */
-  accountId?: string;
+  /** Uma ou mais contas; numa transferência, vale a de origem ou a de destino. Vazio não filtra. */
+  accountIds?: string[];
   /** Nunca encontra transferências. */
   categoryId?: string;
   /** Trecho da descrição; em transferências, também do nome das contas. */

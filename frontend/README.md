@@ -45,10 +45,13 @@ dados de exemplo. Como os dados são carregados e atualizados está na
 - **Transações:** receitas, despesas e **transferências** na mesma lista
   (`/api/v1/movements`). Abre no mês atual, com setas para os meses anteriores e a
   opção "Todo o período"; busca na descrição (e, nas transferências, no nome das
-  contas) e filtros por tipo (inclusive "Transferências"), conta e categoria,
+  contas) e filtros por tipo (inclusive "Transferências"), conta (uma ou mais) e categoria,
   aplicados pela API, com páginas de 20 itens. Uma faixa acima da tabela mostra
   entradas, saídas e o total de transferências do filtro inteiro, e o rodapé da
-  tabela mostra quantos lançamentos ele tem. Transferências aparecem
+  tabela mostra quantos lançamentos ele tem. Cada linha tem uma caixa de seleção:
+  com algo marcado, a faixa mostra o subtotal só dos marcados e permite excluí-los
+  juntos, com confirmação; mudar um filtro limpa a seleção
+  ([ADR 0032](../docs/decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)). Transferências aparecem
   com a marca "⇄ Transferência", o caminho entre as contas e o valor sem sinal,
   porque não mudam o total ([ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md)).
   "Nova transação" e "Transferir" abrem o painel lateral; a edição de uma
@@ -158,7 +161,7 @@ npm run build
 - `src/features/categories/`: cliente de `/api/v1/categories` e `/api/v1/statistics/categories`, cálculo das médias, tela de categorias (ranking e detalhe) e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.
-- `src/shared/`: formatação, datas, `useAsync`, painel lateral (`SidePanel`), avisos de carregamento e erro e tratamento de erros da API.
+- `src/shared/`: formatação, datas, `useAsync`, painel lateral (`SidePanel`), filtro de várias opções (`MultiSelect`), avisos de carregamento e erro e tratamento de erros da API.
 - `src/pages/`: escolha entre login e espaço autenticado.
 - `src/index.css`: tema escuro do Tailwind e estilos globais.
 
