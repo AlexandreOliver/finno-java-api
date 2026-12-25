@@ -35,7 +35,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
   - [x] Rota com o saldo de cada conta no fim de cada mês do ano ([ADR 0021](decisions/0021-saldo-por-conta-e-lista-unificada.md)).
   - [x] Lista com receitas, despesas e transferências na mesma paginação, em `GET /api/v1/movements` ([ADR 0021](decisions/0021-saldo-por-conta-e-lista-unificada.md)).
   - [x] Tela de Contas com lista e conta em foco, gráfico do saldo por mês, seletor de ano e menu de ações; formulários num painel lateral; transferências na tela de Transações ([ADR 0022](decisions/0022-tela-de-contas-e-painel-lateral.md)).
-- [ ] Apagar `legacy_transactions` e `legacy_transfers` numa nova migração, depois de conferir os números em produção.
+- [x] Apagar `legacy_transactions` e `legacy_transfers` na V8, depois de conferir os números em produção ([ADR 0024](decisions/0024-remocao-das-tabelas-legacy.md)).
 - [x] Remover `GET /api/v1/transactions`; a visão geral também usa `GET /api/v1/movements` ([ADR 0023](decisions/0023-remocao-da-listagem-de-transacoes.md)).
 
 

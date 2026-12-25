@@ -9,11 +9,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.ResultSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A V7 (ADR 0020) roda sobre dados que já existem em produção. Este teste monta o esquema até a
  * V6 num schema separado, grava dados como a versão anterior gravava, aplica a V7 e confere o
- * livro-razão resultante.
+ * livro-razão resultante. A V8 (ADR 0024) apaga as cópias antigas, depois da conferência em
+ * {@code docs/sql/conferir-legacy.sql}, que também é testada aqui.
  */
 @SpringBootTest
 class LedgerMigrationTest {
@@ -81,6 +87,41 @@ class LedgerMigrationTest {
   }
 
   @Test
+  void theLegacyCheckCountsOnlyWhatChangedAfterTheMigration() throws Exception {
+    insertV6Data(400_000, 170_000);
+    flyway("7").migrate();
+    assertEquals(Map.of(
+        "conta_com_saldo_diferente_do_livro", 0L,
+        "transacao_copia_alterada_depois", 0L,
+        "transacao_copia_excluida_depois", 0L,
+        "transferencia_copia_alterada_depois", 0L,
+        "transferencia_copia_excluida_depois", 0L
+    ), legacyCheck());
+
+    // Depois da V7, o usuário edita a receita e exclui a transferência pela API.
+    jdbc.update("update " + SCHEMA + ".movements set description = 'Salário de dezembro' where id = ?", income);
+    jdbc.update("delete from " + SCHEMA + ".movements where id = ?", transfer);
+    jdbc.update("update " + SCHEMA + ".accounts set balance = balance + 200000 where id = ?", bank);
+    jdbc.update("update " + SCHEMA + ".accounts set balance = balance - 200000 where id = ?", wallet);
+
+    Map<String, Long> check = legacyCheck();
+    assertEquals(0L, check.get("conta_com_saldo_diferente_do_livro"));
+    assertEquals(1L, check.get("transacao_copia_alterada_depois"));
+    assertEquals(1L, check.get("transferencia_copia_excluida_depois"));
+  }
+
+  @Test
+  void v8DropsTheLegacyTablesAndKeepsTheLedger() {
+    insertV6Data(400_000, 170_000);
+    flyway("8").migrate();
+
+    assertFalse(tableExists("legacy_transactions"));
+    assertFalse(tableExists("legacy_transfers"));
+    assertEquals(3, count("movements"));
+    assertEquals(4, count("ledger_entries"));
+  }
+
+  @Test
   void failsWithoutApplyingAnythingWhenAStoredBalanceDoesNotMatchTheLedger() {
     insertV6Data(400_000, 999);
 
@@ -124,6 +165,30 @@ class LedgerMigrationTest {
   private List<Integer> entryAmounts(UUID movementId) {
     return jdbc.queryForList(
         "select amount from " + SCHEMA + ".ledger_entries where movement_id = ? order by amount", Integer.class, movementId);
+  }
+
+  /** Roda a consulta de docs/sql no schema do teste e devolve cada verificação com a quantidade. */
+  private Map<String, Long> legacyCheck() throws Exception {
+    String sql = Files.readString(Path.of("..", "docs", "sql", "conferir-legacy.sql"));
+    return jdbc.execute((java.sql.Connection connection) -> {
+      try (var statement = connection.createStatement()) {
+        statement.execute("set search_path to " + SCHEMA);
+        Map<String, Long> result = new LinkedHashMap<>();
+        try (ResultSet rows = statement.executeQuery(sql)) {
+          while (rows.next()) {
+            result.put(rows.getString("verificacao"), rows.getLong("quantidade"));
+          }
+        }
+        statement.execute("reset search_path");
+        return result;
+      }
+    });
+  }
+
+  private boolean tableExists(String table) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+        "select exists (select 1 from information_schema.tables where table_schema = ? and table_name = ?)",
+        Boolean.class, SCHEMA, table));
   }
 
   private Map<String, Object> row(String sql, UUID id) {

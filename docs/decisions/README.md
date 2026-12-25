@@ -27,6 +27,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0021: Saldo por conta ao longo do ano e lista unificada de movimentações](0021-saldo-por-conta-e-lista-unificada.md)
 - [ADR 0022: Tela de Contas com conta em foco, painel lateral e transferências na lista de Transações](0022-tela-de-contas-e-painel-lateral.md)
 - [ADR 0023: Remoção de `GET /api/v1/transactions`](0023-remocao-da-listagem-de-transacoes.md)
+- [ADR 0024: Remoção das tabelas `legacy_transactions` e `legacy_transfers`](0024-remocao-das-tabelas-legacy.md)
 
 ## Modelo para novas decisões
 

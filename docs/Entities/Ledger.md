@@ -64,7 +64,7 @@ A resposta traz `items`, `page`, `size`, `totalElements`, `totalPages`, `revenue
 
 ## Migração dos dados
 
-A V7 copiou `transactions` e `transfers` para o livro-razão com os mesmos ids e conferiu cada saldo guardado contra o saldo inicial mais as linhas; se alguma conta não batesse, nada seria aplicado. As tabelas antigas ficaram como `legacy_transactions` e `legacy_transfers`, sem uso e sem chaves estrangeiras, até uma migração posterior apagá-las.
+A V7 copiou `transactions` e `transfers` para o livro-razão com os mesmos ids e conferiu cada saldo guardado contra o saldo inicial mais as linhas; se alguma conta não batesse, nada seria aplicado. As tabelas antigas ficaram como `legacy_transactions` e `legacy_transfers`, sem uso e sem chaves estrangeiras, até a V8 apagá-las, depois da conferência em [`docs/sql/conferir-legacy.sql`](../sql/conferir-legacy.sql) ([ADR 0024](../decisions/0024-remocao-das-tabelas-legacy.md)).
 
 ## Persistência e código
 

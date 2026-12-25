@@ -183,6 +183,17 @@ A V7 compara o saldo guardado de cada conta com o saldo inicial mais as linhas d
 
 Se a V7 for aplicada, a revisão anterior deixa de funcionar, porque as tabelas que ela usava passam a se chamar `legacy_*`. Durante os segundos entre a migração e a troca de revisão, gravações podem falhar; prefira fazer o deploy num momento sem uso. Se a nova revisão falhar depois da migração, a solução é corrigir e fazer um novo deploy, não voltar à revisão anterior. O *branch* do passo 1 guarda os dados de antes.
 
+### Antes da V8: conferir as tabelas antigas
+
+A V8 ([ADR 0024](decisions/0024-remocao-das-tabelas-legacy.md)) apaga `legacy_transactions` e `legacy_transfers`. Antes de enviá-la para a `main`:
+
+1. No painel da Neon, abra **SQL Editor**, escolha o *branch* principal e rode o conteúdo de [`docs/sql/conferir-legacy.sql`](sql/conferir-legacy.sql). A consulta só lê.
+2. `conta_com_saldo_diferente_do_livro` deve ser 0. Se não for, não faça o deploy.
+3. As outras quatro contagens mostram itens antigos editados ou excluídos pela aplicação depois da V7. Se você não reconhecer esses números, investigue antes de seguir.
+4. Confira que o *branch* `antes-da-v7` ainda existe, se quiser guardar os dados de antes do livro-razão.
+
+Depois do deploy, procure nos logs `Migrating schema "public" to version "8 - drop legacy tables"`.
+
 ### 5. Limpar imagens antigas
 
 Cada deploy guarda uma imagem nova no repositório `cloud-run-source-deploy` do Artifact Registry, e a cota gratuita de armazenamento é pequena. Uma política de limpeza mantém só as duas mais recentes. Salve como `politica.json`:

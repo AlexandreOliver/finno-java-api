@@ -24,7 +24,7 @@ Até a V6, receitas e despesas ficavam em `transactions`, com uma conta, e trans
 - **`accounts.balance` continua guardado, como atalho**, e é sempre o saldo inicial mais a soma das linhas da conta. Toda gravação passa por `LedgerPosting`, que aplica as linhas nos saldos (ou as desfaz, antes de editar ou excluir) com as contas travadas na ordem do id, como antes.
 - **A API não muda nesta etapa.** `/transactions`, `/transfers` e `/summary` respondem no mesmo formato e com os mesmos ids. As rotas de transações só encontram receitas e despesas, e as de transferências só encontram transferências: o id de uma não funciona na outra (`404`).
 - **A migração V7 copia os dados**, com os mesmos ids, e confere que cada saldo guardado bate com o saldo inicial mais as linhas. Se alguma conta não bater, a migração falha e nada dela é aplicado.
-- **As tabelas antigas ficam guardadas como `legacy_transactions` e `legacy_transfers`**, sem uso e sem chaves estrangeiras, como caminho de volta enquanto a mudança é nova. Uma migração posterior as apaga, depois que os números forem conferidos em produção.
+- **As tabelas antigas ficam guardadas como `legacy_transactions` e `legacy_transfers`**, sem uso e sem chaves estrangeiras, como caminho de volta enquanto a mudança é nova. Uma migração posterior as apaga, depois que os números forem conferidos em produção. Feito na V8 ([ADR 0024](0024-remocao-das-tabelas-legacy.md)).
 
 ## Alternativas descartadas
 

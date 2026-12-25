@@ -6,6 +6,7 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 
 - [Roadmap](Roadmap.md): etapas sugeridas, sem datas ou compromissos implícitos.
 - [Ambientes e deploy](deploy.md): perfis local e de produção, variáveis de ambiente, banco na Neon, API no Cloud Run e frontend na Vercel.
+- [Consultas SQL](sql/): consultas só de leitura para rodar no banco de produção, como a conferência das tabelas antigas antes da V8 ([ADR 0024](decisions/0024-remocao-das-tabelas-legacy.md)).
 - [Fluxo de autenticacao](flows/authentication.md): registro, login e uso do token.
 - [Resumos do painel](flows/dashboard-summary.md): totais do mês, despesas por categoria, variação das contas, saldo total e saldo de cada conta ao longo do ano.
 - [Entidade User](Entities/User.md): atributos, regras e persistência.
