@@ -1,20 +1,10 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { formatAxis, niceCeil } from '../../../shared/lib/chart';
 import { formatBRL, formatMonthLabel, formatShortMonth } from '../../../shared/lib/format';
 import type { BalancePoint } from '../model/summary';
 
-const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 const WIDTH = 1200;
 const HEIGHT = 240;
-
-/** Arredonda para cima até um teto "bonito" (1; 1,5; 2; 2,5; 3; 4; 5; 6; 8 × 10^n). */
-function niceCeil(value: number): number {
-  if (value <= 0) {
-    return 1;
-  }
-  const magnitude = 10 ** Math.floor(Math.log10(value));
-  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(factor => factor * magnitude >= value) ?? 10;
-  return step * magnitude;
-}
 
 type BalanceChartProps = {
   points: BalancePoint[];
@@ -86,8 +76,8 @@ export default function BalanceChart({ points, selectedMonth, currentMonth }: Ba
       </div>
       <div className="grid grid-cols-[44px_minmax(0,1fr)] gap-2">
         <div aria-hidden="true" className="num flex h-56 flex-col justify-between text-right text-[11px] text-finno-muted">
-          <span>{compact.format(maxValue)}</span>
-          <span>{compact.format(maxValue / 2)}</span>
+          <span>{formatAxis(maxValue)}</span>
+          <span>{formatAxis(maxValue / 2)}</span>
           <span>0</span>
         </div>
         <div
