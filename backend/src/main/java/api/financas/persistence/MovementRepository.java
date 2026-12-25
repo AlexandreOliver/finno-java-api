@@ -17,7 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /** Cabeçalhos do livro-razão (ADR 0020). Somas de receitas e despesas saem daqui. */
-public interface MovementRepository extends JpaRepository<MovementEntity, UUID> {
+public interface MovementRepository extends JpaRepository<MovementEntity, UUID>, MovementSearch {
 
   /** Soma das receitas e das despesas do período, uma linha por tipo presente. Transferências ficam de fora. */
   @Query("""

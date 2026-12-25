@@ -27,6 +27,8 @@ Representa uma movimentação financeira executada.
 
 ## Consulta pela API
 
+Para receitas, despesas e transferências na mesma lista, use `GET /api/v1/movements` ([livro-razão](./Ledger.md#lista-unificada)).
+
 `GET /api/v1/transactions` lista, em páginas, as movimentações das contas pertencentes ao
 usuário autenticado, das mais recentes para as mais antigas. Todos os parâmetros são opcionais e se combinam com "e":
 

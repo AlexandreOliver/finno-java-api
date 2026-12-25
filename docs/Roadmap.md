@@ -32,10 +32,11 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 ## Em andamento
 
 - [ ] Nova tela de Contas, sobre o livro-razão ([ADR 0020](decisions/0020-livro-razao.md)):
-  - [ ] Rota com o saldo de cada conta no fim de cada mês do ano.
-  - [ ] Lista de Transações com receitas, despesas e transferências na mesma paginação.
+  - [x] Rota com o saldo de cada conta no fim de cada mês do ano ([ADR 0021](decisions/0021-saldo-por-conta-e-lista-unificada.md)).
+  - [x] Lista com receitas, despesas e transferências na mesma paginação, em `GET /api/v1/movements` ([ADR 0021](decisions/0021-saldo-por-conta-e-lista-unificada.md)).
   - [ ] Tela de Contas com lista e conta em foco, gráfico do saldo por mês, seletor de ano e menu de ações; formulários num painel lateral; transferências na tela de Transações.
 - [ ] Apagar `legacy_transactions` e `legacy_transfers` numa nova migração, depois de conferir os números em produção.
+- [ ] Remover `GET /api/v1/transactions` depois que o frontend usar `GET /api/v1/movements`.
 
 
 ## Proposto

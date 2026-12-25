@@ -1,5 +1,6 @@
 package api.financas.controllers;
 
+import api.financas.dtos.response.AccountBalanceHistoryResponse;
 import api.financas.dtos.response.BalanceHistoryResponse;
 import api.financas.dtos.response.MonthlySummaryResponse;
 import api.financas.entity.UserEntity;
@@ -35,5 +36,14 @@ public class SummaryController {
       @RequestParam(required = false) String timeZone
   ) {
     return summaryService.balanceHistory(owner, year, timeZone);
+  }
+
+  @GetMapping("/account-balance-history")
+  public AccountBalanceHistoryResponse accountBalanceHistory(
+      @AuthenticationPrincipal UserEntity owner,
+      @RequestParam(required = false) Integer year,
+      @RequestParam(required = false) String timeZone
+  ) {
+    return summaryService.accountBalanceHistory(owner, year, timeZone);
   }
 }

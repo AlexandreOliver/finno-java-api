@@ -7,13 +7,13 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 - [Roadmap](Roadmap.md): etapas sugeridas, sem datas ou compromissos implícitos.
 - [Ambientes e deploy](deploy.md): perfis local e de produção, variáveis de ambiente, banco na Neon, API no Cloud Run e frontend na Vercel.
 - [Fluxo de autenticacao](flows/authentication.md): registro, login e uso do token.
-- [Resumos do painel](flows/dashboard-summary.md): totais do mês, despesas por categoria, variação das contas e saldo ao longo do ano.
+- [Resumos do painel](flows/dashboard-summary.md): totais do mês, despesas por categoria, variação das contas, saldo total e saldo de cada conta ao longo do ano.
 - [Entidade User](Entities/User.md): atributos, regras e persistência.
 - [Entidade Account](Entities/Account.md): atributos, regras e persistência.
 - [Entidade Category](Entities/Category.md): atributos e relacionamento com movimentações.
 - [Entidade Transaction](Entities/Transaction.md): atributos e regras definidas para movimentações.
 - [Entidade Transfer](Entities/Transfer.md): transferências entre locais de dinheiro, que não alteram o total.
-- [Livro-razão](Entities/Ledger.md): como receitas, despesas e transferências são gravadas, em cabeçalhos (`movements`) e linhas por conta (`ledger_entries`).
+- [Livro-razão](Entities/Ledger.md): como receitas, despesas e transferências são gravadas, em cabeçalhos (`movements`) e linhas por conta (`ledger_entries`), e a lista unificada `GET /api/v1/movements`.
 - [Decisoes de arquitetura](decisions/README.md): ADRs (registros de decisões).
 - [Rotas e dados pendentes para o frontend](api/rotas-pendentes.md): registro do que o frontend precisou da API para deixar os dados de exemplo (concluído; veja a ADR 0016).
 

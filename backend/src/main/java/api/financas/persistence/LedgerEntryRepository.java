@@ -1,6 +1,7 @@
 package api.financas.persistence;
 
 import api.financas.entity.LedgerEntryEntity;
+import api.financas.persistence.summary.AccountMonthTotal;
 import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
 import api.financas.persistence.summary.SummaryProjections.MonthNet;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -57,6 +58,33 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       group by extract(year from entry.occurredAt), extract(month from entry.occurredAt)
       """)
   List<MonthNet> sumNetByMonthSince(
+      @Param("ownerId") UUID ownerId,
+      @Param("fromAt") LocalDateTime fromAt
+  );
+
+  /**
+   * Somas de cada conta em cada mês a partir de {@code fromAt}, pela data local de cada linha,
+   * separadas em receitas, despesas e transferências. Só pares de conta e mês com linhas aparecem.
+   */
+  @Query("""
+      select new api.financas.persistence.summary.AccountMonthTotal(
+          entry.account.id,
+          extract(year from entry.occurredAt),
+          extract(month from entry.occurredAt),
+          sum(entry.amount),
+          sum(case when movement.kind = api.financas.enums.MovementKind.ENTRADA then entry.amount else 0 end),
+          sum(case when movement.kind = api.financas.enums.MovementKind.SAIDA then -entry.amount else 0 end),
+          sum(case when movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA and entry.amount > 0
+                   then entry.amount else 0 end),
+          sum(case when movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA and entry.amount < 0
+                   then -entry.amount else 0 end))
+      from LedgerEntryEntity entry
+      join entry.movement movement
+      where movement.owner.id = :ownerId
+        and entry.occurredAt >= :fromAt
+      group by entry.account.id, extract(year from entry.occurredAt), extract(month from entry.occurredAt)
+      """)
+  List<AccountMonthTotal> sumByAccountAndMonthSince(
       @Param("ownerId") UUID ownerId,
       @Param("fromAt") LocalDateTime fromAt
   );

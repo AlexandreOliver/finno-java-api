@@ -45,6 +45,21 @@ As rotas não mudaram: a API continua expondo receitas e despesas como [Transact
 - Uma conta com qualquer linha não pode ser excluída ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)); uma categoria usada por algum cabeçalho também não ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 - Não há restrição de uma linha por conta em cada movimentação: tipos futuros, como compras parceladas, poderão ter várias linhas na mesma conta, em datas diferentes.
 
+## Lista unificada
+
+`GET /api/v1/movements` lista receitas, despesas e transferências numa só paginação, com os filtros de `/transactions` e o tipo `TRANSFERENCIA`. Cada item traz `type`, `description`, `amountCents`, `occurredAt` e `timeZone`; receitas e despesas preenchem `accountId`, `accountLabel`, `accountType`, `categoryId` e `categoryLabel`, e transferências preenchem `sourceAccount*` e `targetAccount*`, com `null` nos campos do outro tipo.
+
+| Parâmetro | Efeito |
+|---|---|
+| `from`, `to` | Datas `YYYY-MM-DD`, inclusivas, comparadas com a data local. |
+| `type` | `ENTRADA`, `SAIDA` ou `TRANSFERENCIA`. |
+| `accountId` | Movimentações com linha nessa conta; numa transferência, origem ou destino. |
+| `categoryId` | Só receitas e despesas dessa categoria; nunca transferências. |
+| `q` | Trecho da descrição; em transferências, também do nome da conta de origem ou de destino. |
+| `page`, `size` | Como em `/transactions`: página a partir de `0`, de `1` a `100` itens (padrão `50`). |
+
+A resposta traz `items`, `page`, `size`, `totalElements`, `totalPages`, `revenueCents`, `expenseCents` e `transfersCents`, todos do filtro inteiro. Transferências não entram em receitas nem em despesas. O motivo e as alternativas estão na [ADR 0021](../decisions/0021-saldo-por-conta-e-lista-unificada.md).
+
 ## Migração dos dados
 
 A V7 copiou `transactions` e `transfers` para o livro-razão com os mesmos ids e conferiu cada saldo guardado contra o saldo inicial mais as linhas; se alguma conta não batesse, nada seria aplicado. As tabelas antigas ficaram como `legacy_transactions` e `legacy_transfers`, sem uso e sem chaves estrangeiras, até uma migração posterior apagá-las.
@@ -55,4 +70,5 @@ A V7 copiou `transactions` e `transfers` para o livro-razão com os mesmos ids e
 - Entidades: `backend/src/main/java/api/financas/entity/MovementEntity.java` e `LedgerEntryEntity.java`; tipos em `enums/MovementKind.java`.
 - Consultas: `MovementRepository`, `LedgerEntryRepository` e a busca de transações em `TransactionSearchImpl` (`backend/src/main/java/api/financas/persistence/`).
 - Saldos: `backend/src/main/java/api/financas/services/LedgerPosting.java`.
-- Testes: `backend/src/test/java/api/financas/LedgerMigrationTest.java` e os testes dos serviços.
+- Lista unificada: `MovementController`, `MovementService` e `MovementSearchImpl`.
+- Testes: `backend/src/test/java/api/financas/LedgerMigrationTest.java`, `MovementSearchIntegrationTest.java` e os testes dos serviços.

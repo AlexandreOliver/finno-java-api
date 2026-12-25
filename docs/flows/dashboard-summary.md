@@ -48,9 +48,33 @@ As duas rotas exigem `Authorization: Bearer <accessToken>` e consideram só as c
 - O cálculo parte do saldo atual, desconta o que as movimentações mudaram depois de cada mês e tira o saldo inicial das contas abertas depois dele ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)). As duas linhas de uma transferência se anulam, então ela não muda o total.
 - Uma conta aberta em 15 de junho com R$ 1.000 entra com esses R$ 1.000 a partir de junho. Lançamentos dela com data anterior à abertura contam na própria data.
 
+## `GET /api/v1/summary/account-balance-history?year=YYYY&timeZone=…`
+
+O saldo de cada conta no fim de cada mês do ano, com o que entrou e saiu dela no mês. Alimenta a tela de Contas. O motivo e as alternativas estão na [ADR 0021](../decisions/0021-saldo-por-conta-e-lista-unificada.md). Os parâmetros e os erros são os mesmos de `balance-history`.
+
+```json
+{
+  "year": 2026,
+  "accounts": [
+    {
+      "accountId": "…", "label": "Conta principal", "type": "BANK", "institutionName": "Banco Aurora",
+      "openedOn": "2026-10-01",
+      "points": [
+        { "month": "2026-12", "balanceCents": 774220, "revenueCents": 480000, "expenseCents": 211300,
+          "transfersInCents": 0, "transfersOutCents": 15000 }
+      ]
+    }
+  ]
+}
+```
+
+- As contas vêm na ordem de cadastro, cada uma com um ponto por mês, como em `balance-history`. Para anos futuros, `accounts` vem vazio.
+- `balanceCents` é o saldo no fim do mês; no mês corrente, o saldo de agora. `revenueCents`, `expenseCents`, `transfersInCents` e `transfersOutCents` são do próprio mês, todos positivos.
+- Meses que terminam antes de `openedOn` não contam o saldo inicial, então, em cada mês, a soma das contas é o ponto do mesmo mês em `balance-history`. Sem lançamentos antes da abertura, esses meses têm saldo zero.
+
 ## Código
 
 - Controller: `backend/src/main/java/api/financas/controllers/SummaryController.java`
 - Serviço: `backend/src/main/java/api/financas/services/SummaryService.java`
-- Consultas: `MovementRepository` (receitas, despesas e categorias) e `LedgerEntryRepository` (variação por conta e saldo por mês), em `backend/src/main/java/api/financas/persistence/`
+- Consultas: `MovementRepository` (receitas, despesas e categorias) e `LedgerEntryRepository` (variação por conta, saldo por mês e somas por conta e mês), em `backend/src/main/java/api/financas/persistence/`
 - Índices: `idx_movements_owner_occurred_at` e `idx_ledger_entries_account_occurred_at`, em `backend/src/main/resources/db/migration/V7__ledger.sql`

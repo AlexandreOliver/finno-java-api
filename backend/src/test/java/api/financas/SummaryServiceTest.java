@@ -7,6 +7,7 @@ import api.financas.enums.MovementKind;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.LedgerEntryRepository;
 import api.financas.persistence.MovementRepository;
+import api.financas.persistence.summary.AccountMonthTotal;
 import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
 import api.financas.persistence.summary.SummaryProjections.CategoryTotal;
 import api.financas.persistence.summary.SummaryProjections.KindTotal;
@@ -201,6 +202,73 @@ class SummaryServiceTest {
     assertThrows(ResponseStatusException.class, () -> summaryService.balanceHistory(owner(), 2026, null));
     assertThrows(ResponseStatusException.class, () -> summaryService.balanceHistory(owner(), 2026, "-03:00"));
     verifyNoInteractions(ledgerEntryRepository, accountRepository);
+  }
+
+  @Test
+  void walksBackEachAccountAndAddsUpToTheTotalHistory() {
+    UserEntity owner = owner();
+    int year = YearMonth.now(ZoneId.of(TIME_ZONE)).getYear() - 1;
+    // Banco aberto em 15 de junho com 1.000: salário de 5.000 em julho, transferência de 2.000 para a
+    // carteira em agosto e +3.000 em fevereiro do ano seguinte. Carteira: gasto de 500 em agosto.
+    AccountEntity bank = account(owner, "Conta", AccountType.BANK, 700_000, 100_000, LocalDate.of(year, 6, 15));
+    AccountEntity cash = account(owner, "Carteira", AccountType.CASH, 150_000);
+    when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())).thenReturn(List.of(bank, cash));
+    when(ledgerEntryRepository.sumByAccountAndMonthSince(owner.getId(), LocalDate.of(year, 1, 1).atStartOfDay()))
+        .thenReturn(List.of(
+            new AccountMonthTotal(bank.getId(), year, 7, 500_000L, 500_000L, 0L, 0L, 0L),
+            new AccountMonthTotal(bank.getId(), year, 8, -200_000L, 0L, 0L, 0L, 200_000L),
+            new AccountMonthTotal(cash.getId(), year, 8, 150_000L, 0L, 50_000L, 200_000L, 0L),
+            new AccountMonthTotal(bank.getId(), year + 1, 2, 300_000L, 300_000L, 0L, 0L, 0L)
+        ));
+    when(ledgerEntryRepository.sumNetByMonthSince(owner.getId(), LocalDate.of(year, 1, 1).atStartOfDay()))
+        .thenReturn(List.of(
+            new MonthNet(year, 7, 500_000L),
+            new MonthNet(year, 8, -50_000L),
+            new MonthNet(year + 1, 2, 300_000L)
+        ));
+
+    var result = summaryService.accountBalanceHistory(owner, year, TIME_ZONE);
+    var total = summaryService.balanceHistory(owner, year, TIME_ZONE);
+
+    var bankPoints = result.accounts().get(0).points();
+    var cashPoints = result.accounts().get(1).points();
+    assertEquals(12, bankPoints.size());
+    assertEquals(400_000, bankPoints.get(11).balanceCents(), "dezembro: 7.000 de agora menos 3.000 de fevereiro");
+    assertEquals(400_000, bankPoints.get(7).balanceCents(), "agosto");
+    assertEquals(200_000, bankPoints.get(7).transfersOutCents());
+    assertEquals(600_000, bankPoints.get(6).balanceCents(), "julho");
+    assertEquals(500_000, bankPoints.get(6).revenueCents());
+    assertEquals(100_000, bankPoints.get(5).balanceCents(), "junho, mês da abertura");
+    assertEquals(0, bankPoints.get(4).balanceCents(), "maio, antes da abertura, sem o saldo inicial");
+    assertEquals(150_000, cashPoints.get(7).balanceCents());
+    assertEquals(50_000, cashPoints.get(7).expenseCents());
+    assertEquals(200_000, cashPoints.get(7).transfersInCents());
+    assertEquals(0, cashPoints.get(6).balanceCents());
+    assertEquals(LocalDate.of(year, 6, 15), result.accounts().get(0).openedOn());
+    for (int month = 0; month < 12; month++) {
+      assertEquals(
+          total.points().get(month).balanceCents(),
+          bankPoints.get(month).balanceCents() + cashPoints.get(month).balanceCents(),
+          "a soma das contas é o saldo total em " + total.points().get(month).month()
+      );
+    }
+  }
+
+  @Test
+  void accountHistoryStopsAtTheCurrentMonthAndIsEmptyForAFutureYear() {
+    UserEntity owner = owner();
+    YearMonth current = YearMonth.now(ZoneId.of(TIME_ZONE));
+    when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()))
+        .thenReturn(List.of(account(owner, "Conta", AccountType.BANK, 42_000)));
+    when(ledgerEntryRepository.sumByAccountAndMonthSince(any(), any())).thenReturn(List.of());
+
+    var result = summaryService.accountBalanceHistory(owner, current.getYear(), TIME_ZONE);
+
+    assertEquals(current.getMonthValue(), result.accounts().getFirst().points().size());
+    assertEquals(42_000, result.accounts().getFirst().points().getLast().balanceCents());
+    assertTrue(summaryService.accountBalanceHistory(owner, current.getYear() + 1, TIME_ZONE).accounts().isEmpty());
+    assertThrows(ResponseStatusException.class, () -> summaryService.accountBalanceHistory(owner, null, TIME_ZONE));
+    assertThrows(ResponseStatusException.class, () -> summaryService.accountBalanceHistory(owner, 2026, "-03:00"));
   }
 
   private static UserEntity owner() {

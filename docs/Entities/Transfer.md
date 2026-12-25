@@ -31,6 +31,7 @@ Representa dinheiro movido entre dois locais (`Account`) do mesmo usuário: um s
 Todas as rotas exigem `Authorization: Bearer <accessToken>`.
 
 - `GET /api/v1/transfers?from=YYYY-MM-DD&to=YYYY-MM-DD` lista as transferências do usuário, da mais recente para a mais antiga. Os limites são opcionais e inclusivos, comparados com a data local de cada transferência; `from` posterior a `to` retorna `400`.
+- As transferências também aparecem, paginadas e misturadas a receitas e despesas, em `GET /api/v1/movements` ([livro-razão](./Ledger.md#lista-unificada)).
 - `POST /api/v1/transfers` cria uma transferência e retorna `201 Created`. Corpo:
 
   ```json

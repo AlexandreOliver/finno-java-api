@@ -24,6 +24,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0018: Migrações consolidadas antes da produção](0018-migracoes-consolidadas.md)
 - [ADR 0019: API no Google Cloud Run](0019-api-no-cloud-run.md)
 - [ADR 0020: Livro-razão para movimentações e transferências](0020-livro-razao.md)
+- [ADR 0021: Saldo por conta ao longo do ano e lista unificada de movimentações](0021-saldo-por-conta-e-lista-unificada.md)
 
 ## Modelo para novas decisões
 

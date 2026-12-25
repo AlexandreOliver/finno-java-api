@@ -1,5 +1,6 @@
 package api.financas.services;
 
+import api.financas.dtos.response.AccountBalanceHistoryResponse;
 import api.financas.dtos.response.BalanceHistoryResponse;
 import api.financas.dtos.response.MonthlySummaryResponse;
 import api.financas.dtos.response.MonthlySummaryResponse.AccountChange;
@@ -11,6 +12,7 @@ import api.financas.enums.MovementKind;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.LedgerEntryRepository;
 import api.financas.persistence.MovementRepository;
+import api.financas.persistence.summary.AccountMonthTotal;
 import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
 import api.financas.persistence.summary.SummaryProjections.KindTotal;
 import api.financas.persistence.summary.SummaryProjections.MonthNet;
@@ -140,6 +142,81 @@ public class SummaryService {
     }
     Collections.reverse(points);
     return new BalanceHistoryResponse(year, points);
+  }
+
+  /**
+   * Saldo de cada conta no fim de cada mês do ano, com as receitas, despesas e transferências do
+   * mês (ADR 0021). Calculado como {@link #balanceHistory}, de trás para frente a partir do saldo
+   * atual de cada conta, numa só consulta agrupada por conta e mês. Meses que terminam antes da
+   * abertura não contam o saldo inicial (ADR 0014), então a soma das contas em cada mês é o saldo
+   * total do mesmo mês.
+   *
+   * @param timeZone fuso IANA de quem consulta, para saber qual é o mês corrente
+   */
+  @Transactional(readOnly = true)
+  public AccountBalanceHistoryResponse accountBalanceHistory(UserEntity owner, Integer year, String timeZone) {
+    if (year == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o ano, como 2026.");
+    }
+    requireYearInRange(year);
+    ZoneId zone = OccurrenceTime.zone(timeZone);
+    YearMonth currentMonth = YearMonth.from(LocalDate.now(zone));
+    if (year > currentMonth.getYear()) {
+      return new AccountBalanceHistoryResponse(year, List.of());
+    }
+    YearMonth lastMonth = year < currentMonth.getYear() ? YearMonth.of(year, 12) : currentMonth;
+
+    Map<UUID, Map<YearMonth, AccountMonthTotal>> totals = ledgerEntryRepository
+        .sumByAccountAndMonthSince(owner.getId(), startOf(YearMonth.of(year, 1)))
+        .stream()
+        .collect(Collectors.groupingBy(
+            AccountMonthTotal::accountId,
+            Collectors.toMap(row -> YearMonth.of(row.year(), row.month()), row -> row)
+        ));
+
+    List<AccountBalanceHistoryResponse.AccountHistory> accounts = accountRepository
+        .findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())
+        .stream()
+        .map(account -> accountHistory(account, totals.getOrDefault(account.getId(), Map.of()), year, lastMonth))
+        .toList();
+    return new AccountBalanceHistoryResponse(year, accounts);
+  }
+
+  private static AccountBalanceHistoryResponse.AccountHistory accountHistory(
+      AccountEntity account,
+      Map<YearMonth, AccountMonthTotal> byMonth,
+      int year,
+      YearMonth lastMonth
+  ) {
+    long changedAfterLastMonth = byMonth.entrySet().stream()
+        .filter(entry -> entry.getKey().isAfter(lastMonth))
+        .mapToLong(entry -> entry.getValue().netCents())
+        .sum();
+    long balance = account.getBalance() - changedAfterLastMonth;
+
+    List<AccountBalanceHistoryResponse.Point> points = new ArrayList<>();
+    for (YearMonth month = lastMonth; month.getYear() == year; month = month.minusMonths(1)) {
+      long openingNotYet = account.getOpenedOn().isAfter(month.atEndOfMonth()) ? account.getOpeningBalance() : 0;
+      AccountMonthTotal total = byMonth.get(month);
+      points.add(new AccountBalanceHistoryResponse.Point(
+          month.toString(),
+          balance - openingNotYet,
+          total == null ? 0 : total.revenueCents(),
+          total == null ? 0 : total.expenseCents(),
+          total == null ? 0 : total.transfersInCents(),
+          total == null ? 0 : total.transfersOutCents()
+      ));
+      balance -= total == null ? 0 : total.netCents();
+    }
+    Collections.reverse(points);
+    return new AccountBalanceHistoryResponse.AccountHistory(
+        account.getId(),
+        account.getLabel(),
+        account.getType(),
+        account.getInstitutionName(),
+        account.getOpenedOn(),
+        points
+    );
   }
 
   private MonthTotals totals(UUID ownerId, YearMonth month) {

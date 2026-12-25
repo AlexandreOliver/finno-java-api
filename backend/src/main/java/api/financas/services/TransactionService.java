@@ -54,8 +54,8 @@ public class TransactionService {
   @Transactional(readOnly = true)
   public TransactionPageResponse findPage(UserEntity owner, TransactionSearchRequest request) {
     OccurrenceTime.requireOrderedPeriod(request.from(), request.to());
-    int page = pageOf(request.page());
-    int size = sizeOf(request.size());
+    int page = SearchParams.pageOf(request.page());
+    int size = SearchParams.sizeOf(request.size());
     TransactionFilter filter = new TransactionFilter(
         owner.getId(),
         OccurrenceTime.startOf(request.from()),
@@ -63,7 +63,7 @@ public class TransactionService {
         request.type(),
         request.accountId(),
         request.categoryId(),
-        searchOf(request.q())
+        SearchParams.searchOf(request.q())
     );
 
     TransactionTotals totals = ledgerEntryRepository.summarize(filter);
@@ -84,41 +84,6 @@ public class TransactionService {
         totals.revenueCents(),
         totals.expenseCents()
     );
-  }
-
-  private static int pageOf(Integer page) {
-    if (page == null) {
-      return 0;
-    }
-    if (page < 0) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A página deve ser 0 ou maior.");
-    }
-    return page;
-  }
-
-  private static int sizeOf(Integer size) {
-    if (size == null) {
-      return TransactionSearchRequest.DEFAULT_SIZE;
-    }
-    if (size < 1 || size > TransactionSearchRequest.MAX_SIZE) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "O tamanho da página deve ficar entre 1 e " + TransactionSearchRequest.MAX_SIZE + "."
-      );
-    }
-    return size;
-  }
-
-  /** Busca vazia não filtra; espaços repetidos contam como um só. */
-  private static String searchOf(String q) {
-    String search = TextNormalizer.normalizeOptional(q);
-    if (search != null && search.length() > TransactionSearchRequest.MAX_QUERY_LENGTH) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "A busca deve ter no máximo " + TransactionSearchRequest.MAX_QUERY_LENGTH + " caracteres."
-      );
-    }
-    return search;
   }
 
   @Transactional
