@@ -91,7 +91,8 @@ class DemoDataInitializerTest {
     // Cada receita ou despesa tem uma linha, e o saldo de cada conta é a soma das suas linhas (ADR 0020).
     transactions.forEach(transaction -> {
       assertEquals(owner, transaction.getOwner());
-      assertEquals(transaction.getOccurredAt(), transaction.singleEntry().getOccurredAt());
+      assertEquals(1, transaction.getEntries().size());
+      assertEquals(transaction.getOccurredAt(), transaction.firstEntry().getOccurredAt());
     });
     assertEquals(80880, sumOfEntries(transactions, wallet));
 

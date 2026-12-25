@@ -1,6 +1,8 @@
 package api.financas.enums;
 
+/** Onde o dinheiro está (ADR 0009) ou, no cartão de crédito, o que se deve (ADR 0025). */
 public enum AccountType {
   CASH,
-  BANK
+  BANK,
+  CREDIT_CARD
 }

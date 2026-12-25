@@ -8,6 +8,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -28,19 +29,22 @@ public class MovementSearchImpl implements MovementSearch {
   private EntityManager entityManager;
 
   /**
-   * Pagina pelos cabeçalhos, que são um por movimentação, e depois carrega as linhas só da página.
-   * Buscar as linhas junto com a paginação faria o Hibernate paginar em memória.
+   * Pagina pelas linhas que representam cada item (ADR 0025): uma por parcela de receita ou despesa
+   * e, numa transferência, só a de origem. Depois carrega só os cabeçalhos da página, com todas as
+   * linhas. Buscar as linhas junto com a paginação faria o Hibernate paginar em memória.
    */
   @Override
-  public List<MovementEntity> findPage(MovementFilter filter, int offset, int limit) {
+  public List<LedgerEntryEntity> findPage(MovementFilter filter, int offset, int limit) {
     var criteriaBuilder = entityManager.getCriteriaBuilder();
     CriteriaQuery<UUID> query = criteriaBuilder.createQuery(UUID.class);
-    var movement = query.from(MovementEntity.class);
-    query.select(movement.get("id"))
-        .where(predicates(criteriaBuilder, query, movement, filter))
+    Root<LedgerEntryEntity> entry = query.from(LedgerEntryEntity.class);
+    Join<LedgerEntryEntity, MovementEntity> movement = entry.join("movement");
+    query.select(entry.get("id"))
+        .where(predicates(criteriaBuilder, query, entry, movement, filter))
         .orderBy(
-            criteriaBuilder.desc(movement.get("occurredAt")),
-            criteriaBuilder.desc(movement.get("id"))
+            criteriaBuilder.desc(entry.get("occurredAt")),
+            criteriaBuilder.desc(movement.get("id")),
+            criteriaBuilder.desc(entry.get("id"))
         );
     List<UUID> ids = entityManager.createQuery(query)
         .setFirstResult(offset)
@@ -50,17 +54,22 @@ public class MovementSearchImpl implements MovementSearch {
       return List.of();
     }
 
-    Map<UUID, MovementEntity> loaded = entityManager.createQuery("""
-            select movement from MovementEntity movement
+    List<UUID> movementIds = entityManager.createQuery(
+            "select entry.movement.id from LedgerEntryEntity entry where entry.id in :ids", UUID.class)
+        .setParameter("ids", ids)
+        .getResultList();
+    Map<UUID, LedgerEntryEntity> loaded = entityManager.createQuery("""
+            select distinct movement from MovementEntity movement
             left join fetch movement.category
             join fetch movement.entries entry
             join fetch entry.account
             where movement.id in :ids
             """, MovementEntity.class)
-        .setParameter("ids", ids)
+        .setParameter("ids", movementIds)
         .getResultList()
         .stream()
-        .collect(Collectors.toMap(MovementEntity::getId, Function.identity(), (first, second) -> first));
+        .flatMap(item -> item.getEntries().stream())
+        .collect(Collectors.toMap(LedgerEntryEntity::getId, Function.identity(), (first, second) -> first));
     return ids.stream().map(loaded::get).toList();
   }
 
@@ -68,15 +77,16 @@ public class MovementSearchImpl implements MovementSearch {
   public MovementTotals summarize(MovementFilter filter) {
     var criteriaBuilder = entityManager.getCriteriaBuilder();
     var query = criteriaBuilder.createTupleQuery();
-    var movement = query.from(MovementEntity.class);
+    Root<LedgerEntryEntity> entry = query.from(LedgerEntryEntity.class);
+    Join<LedgerEntryEntity, MovementEntity> movement = entry.join("movement");
 
     query.multiselect(
-            criteriaBuilder.count(movement),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, movement, MovementKind.ENTRADA)),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, movement, MovementKind.SAIDA)),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, movement, MovementKind.TRANSFERENCIA))
+            criteriaBuilder.count(entry),
+            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.ENTRADA)),
+            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.SAIDA)),
+            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.TRANSFERENCIA))
         )
-        .where(predicates(criteriaBuilder, query, movement, filter));
+        .where(predicates(criteriaBuilder, query, entry, movement, filter));
 
     var row = entityManager.createQuery(query).getSingleResult();
     return new MovementTotals(
@@ -90,24 +100,37 @@ public class MovementSearchImpl implements MovementSearch {
   private static Predicate[] predicates(
       CriteriaBuilder criteriaBuilder,
       CriteriaQuery<?> query,
-      Root<MovementEntity> movement,
+      Root<LedgerEntryEntity> entry,
+      Join<LedgerEntryEntity, MovementEntity> movement,
       MovementFilter filter
   ) {
     List<Predicate> predicates = new ArrayList<>();
     predicates.add(criteriaBuilder.equal(movement.get("owner").get("id"), filter.ownerId()));
-    predicates.add(criteriaBuilder.greaterThanOrEqualTo(movement.<LocalDateTime>get("occurredAt"), filter.fromAt()));
-    predicates.add(criteriaBuilder.lessThan(movement.<LocalDateTime>get("occurredAt"), filter.toExclusive()));
+    // Um item por parcela; a transferência aparece uma vez, pela linha de origem.
+    predicates.add(criteriaBuilder.or(
+        criteriaBuilder.notEqual(movement.get("kind"), MovementKind.TRANSFERENCIA),
+        criteriaBuilder.lessThan(entry.<Integer>get("amount"), 0)
+    ));
+    predicates.add(criteriaBuilder.greaterThanOrEqualTo(entry.<LocalDateTime>get("occurredAt"), filter.fromAt()));
+    predicates.add(criteriaBuilder.lessThan(entry.<LocalDateTime>get("occurredAt"), filter.toExclusive()));
     if (filter.kind() != null) {
       predicates.add(criteriaBuilder.equal(movement.get("kind"), filter.kind()));
     }
     if (filter.accountId() != null) {
+      // Numa transferência, vale a origem ou o destino; nos outros tipos, a conta da própria linha.
       Subquery<UUID> inAccount = query.subquery(UUID.class);
-      var entry = inAccount.from(LedgerEntryEntity.class);
-      inAccount.select(entry.get("id")).where(
-          criteriaBuilder.equal(entry.get("movement"), movement),
-          criteriaBuilder.equal(entry.get("account").get("id"), filter.accountId())
+      var other = inAccount.from(LedgerEntryEntity.class);
+      inAccount.select(other.get("id")).where(
+          criteriaBuilder.equal(other.get("movement"), movement),
+          criteriaBuilder.equal(other.get("account").get("id"), filter.accountId())
       );
-      predicates.add(criteriaBuilder.exists(inAccount));
+      predicates.add(criteriaBuilder.or(
+          criteriaBuilder.equal(entry.get("account").get("id"), filter.accountId()),
+          criteriaBuilder.and(
+              criteriaBuilder.equal(movement.get("kind"), MovementKind.TRANSFERENCIA),
+              criteriaBuilder.exists(inAccount)
+          )
+      ));
     }
     if (filter.categoryId() != null) {
       predicates.add(criteriaBuilder.equal(movement.get("category").get("id"), filter.categoryId()));
@@ -115,10 +138,10 @@ public class MovementSearchImpl implements MovementSearch {
     if (filter.search() != null) {
       String pattern = "%" + escapeLike(filter.search().toLowerCase(Locale.ROOT)) + "%";
       Subquery<UUID> accountNamed = query.subquery(UUID.class);
-      var entry = accountNamed.from(LedgerEntryEntity.class);
-      accountNamed.select(entry.get("id")).where(
-          criteriaBuilder.equal(entry.get("movement"), movement),
-          criteriaBuilder.like(criteriaBuilder.lower(entry.get("account").get("label")), pattern, LIKE_ESCAPE)
+      var other = accountNamed.from(LedgerEntryEntity.class);
+      accountNamed.select(other.get("id")).where(
+          criteriaBuilder.equal(other.get("movement"), movement),
+          criteriaBuilder.like(criteriaBuilder.lower(other.get("account").get("label")), pattern, LIKE_ESCAPE)
       );
       predicates.add(criteriaBuilder.or(
           criteriaBuilder.like(criteriaBuilder.lower(movement.get("description")), pattern, LIKE_ESCAPE),
@@ -131,13 +154,15 @@ public class MovementSearchImpl implements MovementSearch {
     return predicates.toArray(Predicate[]::new);
   }
 
+  /** O valor da linha, sem sinal, quando a movimentação é do tipo informado; zero quando não é. */
   private static Expression<Integer> amountOf(
       CriteriaBuilder criteriaBuilder,
-      Root<MovementEntity> movement,
+      Root<LedgerEntryEntity> entry,
+      Join<LedgerEntryEntity, MovementEntity> movement,
       MovementKind kind
   ) {
     return criteriaBuilder.<Integer>selectCase()
-        .when(criteriaBuilder.equal(movement.get("kind"), kind), movement.<Integer>get("amount"))
+        .when(criteriaBuilder.equal(movement.get("kind"), kind), criteriaBuilder.abs(entry.<Integer>get("amount")))
         .otherwise(0);
   }
 

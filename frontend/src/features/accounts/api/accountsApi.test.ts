@@ -15,8 +15,11 @@ const account = {
   type: 'BANK',
   institutionName: 'Banco Exemplo',
   balanceCents: 120000,
+  upcomingCents: 0,
   openingBalanceCents: 100000,
   openedOn: '2026-06-15',
+  closingDay: null,
+  dueDay: null,
 };
 
 afterEach(() => {
@@ -33,6 +36,8 @@ describe('accountsApi', () => {
       institutionName: 'Banco Exemplo',
       openingBalanceCents: 100000,
       openedOn: '2026-06-15',
+      closingDay: null,
+      dueDay: null,
     });
 
     const [, init] = authorizedFetchMock.mock.calls[0];
@@ -55,6 +60,8 @@ describe('accountsApi', () => {
       institutionName: 'Banco Exemplo',
       openingBalanceCents: 80000,
       openedOn: '2026-03-01',
+      closingDay: null,
+      dueDay: null,
     });
 
     const [path, init] = authorizedFetchMock.mock.calls[0];
@@ -65,6 +72,8 @@ describe('accountsApi', () => {
       institutionName: 'Banco Exemplo',
       openingBalanceCents: 80000,
       openedOn: '2026-03-01',
+      closingDay: null,
+      dueDay: null,
     });
     expect(result.label).toBe('Reserva de emergência');
   });

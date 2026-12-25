@@ -1,6 +1,6 @@
 package api.financas.persistence;
 
-import api.financas.entity.MovementEntity;
+import api.financas.entity.LedgerEntryEntity;
 
 import java.util.List;
 
@@ -8,9 +8,10 @@ import java.util.List;
 public interface MovementSearch {
   /**
    * Uma página do filtro, mais recentes primeiro; empates de data e hora são ordenados por id.
-   * Cada movimentação vem com as linhas, as contas e a categoria carregadas.
+   * Cada item é uma linha: uma por parcela de receita ou despesa e, numa transferência, a de origem
+   * (ADR 0025). A movimentação de cada linha vem com todas as linhas, as contas e a categoria.
    */
-  List<MovementEntity> findPage(MovementFilter filter, int offset, int limit);
+  List<LedgerEntryEntity> findPage(MovementFilter filter, int offset, int limit);
 
   /** Totais do filtro inteiro, sem paginação. */
   MovementTotals summarize(MovementFilter filter);

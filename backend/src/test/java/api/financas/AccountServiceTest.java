@@ -52,7 +52,9 @@ class AccountServiceTest {
         "  Conta   corrente  ",
         AccountType.BANK,
         "  Banco Finno  ",
-        125_075, OPENED_ON
+        125_075, OPENED_ON,
+        null,
+        null
     );
     when(accountRepository.saveAndFlush(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -80,10 +82,14 @@ class AccountServiceTest {
     LocalDate dayAfterTomorrowUtc = LocalDate.now(ZoneOffset.UTC).plusDays(2);
 
     assertThrows(ResponseStatusException.class, () -> accountService.create(owner, new CreateAccountRequest(
-        "Nubank", AccountType.BANK, null, 0, dayAfterTomorrowUtc
+        "Nubank", AccountType.BANK, null, 0, dayAfterTomorrowUtc,
+        null,
+        null
     )));
     assertThrows(ResponseStatusException.class, () -> accountService.create(owner, new CreateAccountRequest(
-        "Nubank", AccountType.BANK, null, 0, LocalDate.of(1969, 12, 31)
+        "Nubank", AccountType.BANK, null, 0, LocalDate.of(1969, 12, 31),
+        null,
+        null
     )));
     verify(accountRepository, never()).saveAndFlush(any());
   }
@@ -95,7 +101,9 @@ class AccountServiceTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     var response = accountService.create(owner, new CreateAccountRequest(
-        "Nubank", AccountType.BANK, null, 0, LocalDate.now(ZoneOffset.UTC).plusDays(1)
+        "Nubank", AccountType.BANK, null, 0, LocalDate.now(ZoneOffset.UTC).plusDays(1),
+        null,
+        null
     ));
 
     assertEquals(LocalDate.now(ZoneOffset.UTC).plusDays(1), response.openedOn());
@@ -109,7 +117,9 @@ class AccountServiceTest {
         "Carteira",
         AccountType.CASH,
         null,
-        -1550, OPENED_ON
+        -1550, OPENED_ON,
+        null,
+        null
     );
     when(accountRepository.saveAndFlush(any(AccountEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -131,7 +141,9 @@ class AccountServiceTest {
         "Nubank",
         AccountType.BANK,
         " ",
-        0, OPENED_ON
+        0, OPENED_ON,
+        null,
+        null
     ));
 
     assertEquals(AccountType.BANK, response.type());
@@ -146,7 +158,9 @@ class AccountServiceTest {
             "Espécie",
             AccountType.CASH,
             "Nubank",
-            0, OPENED_ON
+            0, OPENED_ON,
+            null,
+            null
         ))
     );
 
@@ -165,7 +179,9 @@ class AccountServiceTest {
             "  Reserva ",
             AccountType.BANK,
             "  Nubank ",
-            0, OPENED_ON
+            0, OPENED_ON,
+            null,
+            null
         ))
     );
 
@@ -186,7 +202,9 @@ class AccountServiceTest {
             "Espécie",
             AccountType.CASH,
             null,
-            0, OPENED_ON
+            0, OPENED_ON,
+            null,
+            null
         ))
     );
 
@@ -197,7 +215,7 @@ class AccountServiceTest {
   void rejectsLabelThatIsOnlySpaces() {
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> accountService.create(owner(), new CreateAccountRequest("   ", AccountType.CASH, null, 0, OPENED_ON))
+        () -> accountService.create(owner(), new CreateAccountRequest("   ", AccountType.CASH, null, 0, OPENED_ON, null, null))
     );
 
     assertEquals(400, exception.getStatusCode().value());
@@ -223,7 +241,9 @@ class AccountServiceTest {
     when(accountRepository.saveAndFlush(account)).thenReturn(account);
 
     var response = accountService.update(owner, account.getId(), new UpdateAccountRequest(
-        "  Reserva   de emergência ", " Banco Aurora ", 80_000, LocalDate.of(2025, 3, 1)
+        "  Reserva   de emergência ", " Banco Aurora ", 80_000, LocalDate.of(2025, 3, 1),
+        null,
+        null
     ));
 
     assertEquals("Reserva de emergência", response.label());
@@ -246,7 +266,7 @@ class AccountServiceTest {
         .thenReturn(true);
 
     var exception = assertThrows(ResponseStatusException.class, () -> accountService.update(
-        owner, account.getId(), new UpdateAccountRequest("Nubank", null, 0, OPENED_ON)
+        owner, account.getId(), new UpdateAccountRequest("Nubank", null, 0, OPENED_ON, null, null)
     ));
 
     assertEquals(409, exception.getStatusCode().value());
@@ -260,10 +280,10 @@ class AccountServiceTest {
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId())).thenReturn(Optional.of(account));
 
     assertThrows(ResponseStatusException.class, () -> accountService.update(
-        owner, account.getId(), new UpdateAccountRequest("Carteira", "Banco", 0, OPENED_ON)
+        owner, account.getId(), new UpdateAccountRequest("Carteira", "Banco", 0, OPENED_ON, null, null)
     ));
     assertThrows(ResponseStatusException.class, () -> accountService.update(
-        owner, account.getId(), new UpdateAccountRequest("Carteira", null, 0, LocalDate.now(ZoneOffset.UTC).plusDays(2))
+        owner, account.getId(), new UpdateAccountRequest("Carteira", null, 0, LocalDate.now(ZoneOffset.UTC).plusDays(2), null, null)
     ));
     verify(accountRepository, never()).saveAndFlush(any());
   }
@@ -275,7 +295,7 @@ class AccountServiceTest {
     when(accountRepository.findOwnedByIdForUpdate(account.getId(), owner.getId())).thenReturn(Optional.of(account));
 
     assertThrows(ResponseStatusException.class, () -> accountService.update(
-        owner, account.getId(), new UpdateAccountRequest("Conta", null, 100, OPENED_ON)
+        owner, account.getId(), new UpdateAccountRequest("Conta", null, 100, OPENED_ON, null, null)
     ));
     verify(accountRepository, never()).saveAndFlush(any());
   }
@@ -287,7 +307,7 @@ class AccountServiceTest {
     when(accountRepository.findOwnedByIdForUpdate(otherAccountId, owner.getId())).thenReturn(Optional.empty());
 
     var onUpdate = assertThrows(ResponseStatusException.class, () -> accountService.update(
-        owner, otherAccountId, new UpdateAccountRequest("Conta", null, 0, OPENED_ON)
+        owner, otherAccountId, new UpdateAccountRequest("Conta", null, 0, OPENED_ON, null, null)
     ));
     var onDelete = assertThrows(ResponseStatusException.class, () -> accountService.delete(owner, otherAccountId));
 

@@ -16,17 +16,24 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Cabeçalhos do livro-razão (ADR 0020). Somas de receitas e despesas saem daqui. */
+/**
+ * Cabeçalhos do livro-razão (ADR 0020). Somas de receitas e despesas saem daqui, pelas linhas:
+ * uma compra parcelada conta cada parcela no mês dela (ADR 0025).
+ */
 public interface MovementRepository extends JpaRepository<MovementEntity, UUID>, MovementSearch {
 
-  /** Soma das receitas e das despesas do período, uma linha por tipo presente. Transferências ficam de fora. */
+  /**
+   * Soma das receitas e das despesas do período, pela data de cada linha, uma linha por tipo
+   * presente. Transferências ficam de fora.
+   */
   @Query("""
-      select new api.financas.persistence.summary.SummaryProjections$KindTotal(movement.kind, sum(movement.amount))
-      from MovementEntity movement
+      select new api.financas.persistence.summary.SummaryProjections$KindTotal(movement.kind, sum(abs(entry.amount)))
+      from LedgerEntryEntity entry
+      join entry.movement movement
       where movement.owner.id = :ownerId
         and movement.kind in (api.financas.enums.MovementKind.ENTRADA, api.financas.enums.MovementKind.SAIDA)
-        and movement.occurredAt >= :fromAt
-        and movement.occurredAt < :toExclusive
+        and entry.occurredAt >= :fromAt
+        and entry.occurredAt < :toExclusive
       group by movement.kind
       """)
   List<KindTotal> sumRevenueAndExpense(
@@ -35,18 +42,19 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
       @Param("toExclusive") LocalDateTime toExclusive
   );
 
-  /** Soma por categoria das receitas ou despesas do período, da maior para a menor. */
+  /** Soma por categoria das receitas ou despesas do período, pela data de cada linha, da maior para a menor. */
   @Query("""
       select new api.financas.persistence.summary.SummaryProjections$CategoryTotal(
-          category.id, category.label, sum(movement.amount))
-      from MovementEntity movement
+          category.id, category.label, sum(abs(entry.amount)))
+      from LedgerEntryEntity entry
+      join entry.movement movement
       join movement.category category
       where movement.owner.id = :ownerId
         and movement.kind = :kind
-        and movement.occurredAt >= :fromAt
-        and movement.occurredAt < :toExclusive
+        and entry.occurredAt >= :fromAt
+        and entry.occurredAt < :toExclusive
       group by category.id, category.label
-      order by sum(movement.amount) desc, category.label
+      order by sum(abs(entry.amount)) desc, category.label
       """)
   List<CategoryTotal> sumByCategory(
       @Param("ownerId") UUID ownerId,

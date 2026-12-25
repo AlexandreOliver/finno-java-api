@@ -50,10 +50,16 @@ function createFakeApi() {
     account.openingBalanceCents
     + sum(state.transactions.filter(tx => tx.accountId === account.id), signed)
     + sum(state.transfers, t => (t.targetAccountId === account.id ? t.amountCents : 0) - (t.sourceAccountId === account.id ? t.amountCents : 0));
-  const accountJson = account => ({ ...account, balanceCents: balanceOf(account) });
+  const accountJson = account => ({
+    closingDay: null,
+    dueDay: null,
+    ...account,
+    balanceCents: balanceOf(account),
+    upcomingCents: 0,
+  });
   const transactionJson = tx => {
     const account = accountById(tx.accountId);
-    return { ...tx, accountLabel: account.label, accountType: account.type, categoryLabel: categoryLabel(tx.categoryId) };
+    return { installments: 1, ...tx, accountLabel: account.label, accountType: account.type, categoryLabel: categoryLabel(tx.categoryId) };
   };
   const transferJson = t => {
     const source = accountById(t.sourceAccountId);
@@ -681,6 +687,7 @@ describe('transactions', () => {
       accountId: 'acc-bank',
       paidAt: NOW,
       timeZone: TIME_ZONE,
+      installments: 1,
     });
     await waitFor(() => expect(within(tableRows()[0]).getByText('Bônus de fim de ano')).toBeInTheDocument());
     expect(within(tableRows()[0]).getByText(/\+\sR\$\s1\.200,50/)).toBeInTheDocument();
@@ -831,6 +838,8 @@ describe('accounts', () => {
       institutionName: 'Banco Teste',
       openingBalanceCents: -8000,
       openedOn: '2026-06-15',
+      closingDay: null,
+      dueDay: null,
     });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
     expect(within(within(list).getAllByRole('listitem')[2]).getByText('Banco · Banco Teste')).toBeInTheDocument();
@@ -855,6 +864,8 @@ describe('accounts', () => {
       institutionName: null,
       openingBalanceCents: 25000,
       openedOn: '2026-01-01',
+      closingDay: null,
+      dueDay: null,
     });
     // 250 iniciais − 100 da feira.
     await waitFor(() => expect(within(list).getAllByRole('listitem')[1]).toHaveTextContent(/R\$\s150,00/));

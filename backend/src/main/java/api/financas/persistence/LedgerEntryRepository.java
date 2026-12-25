@@ -20,6 +20,38 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
 
   boolean existsByAccount_Id(UUID accountId);
 
+  /**
+   * Soma, por conta, das linhas de meses futuros: parcelas já lançadas que ainda não entraram no
+   * saldo (ADR 0025). O mês de cada linha é o do fuso de quem lançou a movimentação. Contas sem
+   * parcelas futuras não aparecem.
+   */
+  @Query(value = """
+      select e.account_id as accountId, sum(e.amount) as totalCents
+      from ledger_entries e
+      join movements m on m.id = e.movement_id
+      where m.owner_id = :ownerId
+        and e.occurred_at >= date_trunc('month', now() at time zone m.time_zone) + interval '1 month'
+      group by e.account_id
+      """, nativeQuery = true)
+  List<AccountUpcomingTotal> sumUpcomingByAccount(@Param("ownerId") UUID ownerId);
+
+  /** Linha de {@link #sumUpcomingByAccount}. */
+  interface AccountUpcomingTotal {
+    UUID getAccountId();
+
+    Long getTotalCents();
+  }
+
+  /** Linhas de uma conta com a movimentação e a categoria, da mais antiga para a mais nova. */
+  @Query("""
+      select entry from LedgerEntryEntity entry
+      join fetch entry.movement movement
+      left join fetch movement.category
+      where entry.account.id = :accountId
+      order by entry.occurredAt, movement.id
+      """)
+  List<LedgerEntryEntity> findAllByAccountWithMovement(@Param("accountId") UUID accountId);
+
   /** Mudança de saldo de cada conta no período e a parte que veio de transferências; contas sem linhas não aparecem. */
   @Query("""
       select new api.financas.persistence.summary.SummaryProjections$AccountChangeTotal(

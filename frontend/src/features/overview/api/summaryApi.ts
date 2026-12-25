@@ -1,3 +1,4 @@
+import { isAccountType } from '../../accounts/model/account';
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
 import type { AccountBalanceHistory, BalanceHistory, MonthlySummary, MonthTotals } from '../model/summary';
@@ -27,7 +28,7 @@ function isMonthlySummary(value: unknown): value is MonthlySummary {
     && value.accounts.every(item => isRecord(item)
       && typeof item.accountId === 'string'
       && typeof item.label === 'string'
-      && (item.type === 'CASH' || item.type === 'BANK')
+      && isAccountType(item.type)
       && Number.isInteger(item.balanceCents)
       && Number.isInteger(item.changeCents));
 }
@@ -48,7 +49,7 @@ function isAccountBalanceHistory(value: unknown): value is AccountBalanceHistory
     && value.accounts.every(account => isRecord(account)
       && typeof account.accountId === 'string'
       && typeof account.label === 'string'
-      && (account.type === 'CASH' || account.type === 'BANK')
+      && isAccountType(account.type)
       && (account.institutionName === null || typeof account.institutionName === 'string')
       && typeof account.openedOn === 'string'
       && Array.isArray(account.points)

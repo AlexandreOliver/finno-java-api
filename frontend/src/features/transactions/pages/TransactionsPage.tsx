@@ -43,20 +43,25 @@ function signedTotal(cents: number): string {
   return cents === 0 ? formatBRL(0) : formatBRL(cents, { signed: true });
 }
 
-/** O formulário de transação edita no formato de `/transactions`. */
+/**
+ * O formulário de transação edita no formato de `/transactions`. Uma parcela abre a compra inteira:
+ * valor total, data da compra e número de parcelas (ADR 0025).
+ */
 function toTransaction(movement: Movement): Transaction {
+  const installment = movement.installment;
   return {
     id: movement.id,
     description: movement.description ?? '',
     type: movement.type === 'ENTRADA' ? 'ENTRADA' : 'SAIDA',
-    amountCents: movement.amountCents,
-    paidAt: movement.occurredAt,
+    amountCents: installment?.totalAmountCents ?? movement.amountCents,
+    paidAt: installment?.purchasedAt ?? movement.occurredAt,
     timeZone: movement.timeZone,
     accountId: movement.accountId ?? '',
     accountLabel: movement.accountLabel ?? '',
     accountType: movement.accountType ?? 'BANK',
     categoryId: movement.categoryId ?? '',
     categoryLabel: movement.categoryLabel ?? '',
+    installments: installment?.count ?? 1,
   };
 }
 

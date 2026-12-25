@@ -46,12 +46,12 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [ ] Definir as primeiras permissões do sistema e criar a tabela permissions no banco de dados
 - [ ] Criar estratégias de Transação Recorrente 
 - [ ] Criar Agendamento de Transações.
-- [ ] Cartão de crédito como tipo de conta, com fatura e pagamento da fatura como transferência.
-- [ ] Compras parceladas, com uma linha por parcela no livro-razão.
 - [ ] Planejamento financeiro e metas de gasto e de receita.
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Cartão de crédito como tipo de conta, com faturas calculadas e pagamento da fatura como transferência ([ADR 0025](decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
+- [x] Compras parceladas no cartão, com uma linha por parcela no livro-razão e cada parcela no seu mês ([ADR 0025](decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
 - [x] Editar contas (nome, instituição, saldo inicial e data de abertura) e excluir contas com saldo zero e sem lançamentos ([ADR 0015](decisions/0015-edicao-e-exclusao-de-contas.md)).
 - [x] Expor os dados do usuário autenticado em `GET /api/v1/users/me`.
 - [x] Guardar o saldo inicial e a data de abertura das contas, para o histórico de saldo não contar o saldo inicial antes da abertura ([ADR 0014](decisions/0014-saldo-inicial-e-data-de-abertura.md)).

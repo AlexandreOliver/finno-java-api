@@ -19,5 +19,7 @@ public record SaveTransactionRequest(
     /** Fuso IANA de quem registra, como "America/Sao_Paulo". */
     @NotBlank @Size(max = 64) String timeZone,
     @NotNull UUID accountId,
-    @NotNull UUID categoryId
+    @NotNull UUID categoryId,
+    /** Parcelas de uma despesa no cartão, de 1 a 48; nulo vale 1 (ADR 0025). */
+    Integer installments
 ) { }

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import type { Account } from '../../accounts/model/account';
-import { distinctInstitution } from '../../finance/model';
+import { accountTypeLabel, distinctInstitution } from '../../finance/model';
 import type { SaveTransferInput } from '../model/transfer';
 
 interface TransferFormProps {
@@ -15,6 +15,10 @@ interface TransferFormProps {
   onCancel: () => void;
   /** Conta de origem sugerida, como a conta em foco na tela de Contas. */
   initialSourceId?: string;
+  /** Destino, valor e descrição já preenchidos, como no pagamento de uma fatura (ADR 0025). */
+  initialTargetId?: string;
+  initialAmountCents?: number;
+  initialDescription?: string;
   /** Data e hora local de agora ("YYYY-MM-DDTHH:mm"); injetável para testes. */
   now?: string;
   /** Fuso IANA enviado com a transferência; por padrão, o do navegador. */
@@ -25,7 +29,7 @@ interface TransferFormProps {
 const MAX_AMOUNT_CENTS = 2_147_483_647;
 
 function accountOptionLabel(account: Account): string {
-  const kind = account.type === 'CASH' ? 'Espécie' : distinctInstitution(account) ?? 'Banco';
+  const kind = account.type === 'CASH' ? 'Espécie' : distinctInstitution(account) ?? accountTypeLabel[account.type];
   return `${account.label} (${kind}) · ${formatBRL(account.balanceCents)}`;
 }
 
@@ -41,15 +45,24 @@ export default function TransferForm({
   onSubmit,
   onCancel,
   initialSourceId,
+  initialTargetId,
+  initialAmountCents,
+  initialDescription,
   now = nowLocalDateTime(),
   timeZone = browserTimeZone(),
 }: TransferFormProps) {
   const source = accounts.find(account => account.id === initialSourceId) ?? accounts[0];
   const [sourceAccountId, setSourceAccountId] = useState(source?.id ?? '');
-  const [targetAccountId, setTargetAccountId] = useState(accounts.find(account => account !== source)?.id ?? '');
-  const [amount, setAmount] = useState('');
+  const [targetAccountId, setTargetAccountId] = useState(
+    accounts.find(account => account.id === initialTargetId && account !== source)?.id
+      ?? accounts.find(account => account !== source)?.id
+      ?? '',
+  );
+  const [amount, setAmount] = useState(
+    initialAmountCents ? (initialAmountCents / 100).toFixed(2).replace('.', ',') : '',
+  );
   const [executedAt, setExecutedAt] = useState(now);
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(initialDescription ?? '');
   const [localError, setLocalError] = useState('');
 
   function validate(amountCents: number | null): string {

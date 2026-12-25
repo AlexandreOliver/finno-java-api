@@ -21,5 +21,7 @@ public record TransactionResponse(
     String accountLabel,
     AccountType accountType,
     UUID categoryId,
-    String categoryLabel
+    String categoryLabel,
+    /** Número de parcelas; 1 quando não é parcelada (ADR 0025). */
+    int installments
 ) { }

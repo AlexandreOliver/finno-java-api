@@ -1,12 +1,11 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
+import { isAccountType } from '../../accounts/model/account';
 import type { Movement, MovementPage, MovementQuery } from '../model/movement';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
-
-const isAccountType = (value: unknown) => value === 'CASH' || value === 'BANK';
 
 /** Lado preenchido: id, nome e tipo da conta; lado vazio: os três `null`. */
 function side(value: Record<string, unknown>, prefix: string, filled: boolean): boolean {
@@ -40,7 +39,17 @@ function isMovement(value: unknown): value is Movement {
     && typeof value.categoryId === 'string'
     && typeof value.categoryLabel === 'string'
     && side(value, 'sourceAccount', false)
-    && side(value, 'targetAccount', false);
+    && side(value, 'targetAccount', false)
+    && isInstallment(value.installment);
+}
+
+/** Parcela de uma compra no cartão, ou nada quando não é parcelada (ADR 0025). */
+function isInstallment(value: unknown): boolean {
+  return value === null || value === undefined || (isRecord(value)
+    && Number.isInteger(value.number)
+    && Number.isInteger(value.count)
+    && Number.isInteger(value.totalAmountCents)
+    && typeof value.purchasedAt === 'string');
 }
 
 function isMovementPage(value: unknown): value is MovementPage {

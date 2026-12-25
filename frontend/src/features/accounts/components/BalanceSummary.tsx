@@ -11,11 +11,14 @@ function sumCents(accounts: Account[]): number {
 
 /**
  * Faixa com o total e como ele está dividido entre bancos e espécie, com uma barra de
- * proporção. Transferências mudam a divisão, nunca o total (ADR 0007).
+ * proporção. Transferências mudam a divisão, nunca o total (ADR 0007). Havendo cartões, a fatura
+ * devida até o mês corrente entra como dívida e desconta do total (ADR 0025).
  */
 export default function BalanceSummary({ accounts }: BalanceSummaryProps) {
   const cash = sumCents(accounts.filter(account => account.type === 'CASH'));
   const bank = sumCents(accounts.filter(account => account.type === 'BANK'));
+  const cards = accounts.filter(account => account.type === 'CREDIT_CARD');
+  const card = sumCents(cards);
   // Saldos negativos não ocupam espaço na barra.
   const positive = Math.max(bank, 0) + Math.max(cash, 0);
   const bankShare = positive === 0 ? 0 : (Math.max(bank, 0) / positive) * 100;
@@ -35,9 +38,17 @@ export default function BalanceSummary({ accounts }: BalanceSummaryProps) {
             <span aria-hidden="true" className="text-finno-yellow">● </span>{formatBRL(cash)}
           </dd>
         </div>
+        {cards.length > 0 && (
+          <div>
+            <dt className="text-xs text-finno-muted">No cartão</dt>
+            <dd className="num text-lg font-semibold">
+              <span aria-hidden="true" className="text-finno-red">● </span>{formatBRL(card)}
+            </dd>
+          </div>
+        )}
         <div className="ml-auto text-right">
           <dt className="text-xs text-finno-muted">Total</dt>
-          <dd className="num text-lg font-semibold">{formatBRL(cash + bank)}</dd>
+          <dd className="num text-lg font-semibold">{formatBRL(cash + bank + card)}</dd>
         </div>
       </dl>
       {positive > 0 && (

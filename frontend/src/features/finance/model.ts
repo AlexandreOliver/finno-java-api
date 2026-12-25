@@ -13,6 +13,7 @@ export type { SaveTransferInput, Transfer } from '../transfers/model/transfer';
 export const accountTypeLabel = {
   CASH: 'Espécie',
   BANK: 'Banco',
+  CREDIT_CARD: 'Cartão',
 } as const;
 
 type AccountNaming = { label: string; type: keyof typeof accountTypeLabel; institutionName: string | null };

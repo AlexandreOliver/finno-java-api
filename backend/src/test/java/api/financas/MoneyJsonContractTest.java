@@ -62,8 +62,8 @@ class MoneyJsonContractTest {
   @Test
   void writesCentsAsIntegers() {
     String json = jsonMapper.writeValueAsString(
-        new AccountResponse(UUID.fromString(ACCOUNT_ID), "Nubank", AccountType.BANK, null, -1550, 2000,
-            LocalDate.of(2026, 1, 15))
+        new AccountResponse(UUID.fromString(ACCOUNT_ID), "Nubank", AccountType.BANK, null, -1550, 0, 2000,
+            LocalDate.of(2026, 1, 15), null, null)
     );
 
     assertTrue(json.contains("\"balanceCents\":-1550"), json);

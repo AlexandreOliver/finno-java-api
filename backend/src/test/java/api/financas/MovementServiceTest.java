@@ -65,7 +65,7 @@ class MovementServiceTest {
         owner.getId(), from.atStartOfDay(), to.plusDays(1).atStartOfDay(), null, wallet.getId(), null, "a b"
     );
     when(movementRepository.summarize(filter)).thenReturn(new MovementTotals(2, 0, 4_200, 15_000));
-    when(movementRepository.findPage(filter, 0, 50)).thenReturn(List.of(expense, transfer));
+    when(movementRepository.findPage(filter, 0, 50)).thenReturn(List.of(expense.firstEntry(), transfer.firstEntry()));
 
     var result = movementService.findPage(owner, new MovementSearchRequest(from, to, null, wallet.getId(), null, "  a   b ", null, null));
 

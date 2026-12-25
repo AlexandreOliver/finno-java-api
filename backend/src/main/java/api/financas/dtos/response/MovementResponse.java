@@ -11,8 +11,11 @@ import java.util.UUID;
  * Um item da lista unificada (ADR 0021). Receitas e despesas preenchem a conta e a categoria;
  * transferências preenchem a origem e o destino. Os campos do outro tipo vêm {@code null}.
  *
- * @param amountCents valor nominal, positivo; o sentido vem de {@code type} e das contas
- * @param occurredAt  data e hora local, como {@code paidAt} e {@code executedAt} nas outras rotas
+ * @param amountCents valor nominal, positivo; o sentido vem de {@code type} e das contas. Numa compra
+ *                    parcelada, o valor desta parcela (ADR 0025)
+ * @param occurredAt  data e hora local, como {@code paidAt} e {@code executedAt} nas outras rotas.
+ *                    Numa compra parcelada, a data desta parcela
+ * @param installment parcela que este item representa; {@code null} quando não é parcelada
  */
 public record MovementResponse(
     UUID id,
@@ -32,5 +35,23 @@ public record MovementResponse(
     AccountType sourceAccountType,
     UUID targetAccountId,
     String targetAccountLabel,
-    AccountType targetAccountType
-) { }
+    AccountType targetAccountType,
+    Installment installment
+) {
+  /**
+   * Uma parcela de uma compra no cartão (ADR 0025). Editar ou excluir um item parcelado vale para a
+   * compra inteira, pelo {@code id} da movimentação.
+   *
+   * @param number           número da parcela, a partir de 1
+   * @param count            total de parcelas
+   * @param totalAmountCents valor da compra inteira
+   * @param purchasedAt      data e hora local da compra, que é a da primeira parcela
+   */
+  public record Installment(
+      int number,
+      int count,
+      int totalAmountCents,
+      @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm")
+      LocalDateTime purchasedAt
+  ) { }
+}

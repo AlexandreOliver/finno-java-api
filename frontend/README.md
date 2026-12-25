@@ -54,9 +54,12 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   "Nova transação" e "Transferir" abrem o painel lateral; a edição de uma
   transação também (data e hora, valor positivo, momento não futuro; a edição
   mantém o fuso original). Exclusão com confirmação; transferências são
-  excluídas e lançadas de novo.
-- **Contas:** faixa com os saldos em bancos e em espécie, o total e a proporção
-  entre eles. As contas ficam à esquerda, com o tipo e a instituição embaixo do
+  excluídas e lançadas de novo. Despesa num cartão pode ser parcelada (até 48x),
+  com o valor de cada parcela abaixo do seletor; cada parcela aparece no seu mês
+  com a marca "2/3", e editar ou excluir uma parcela vale para a compra inteira
+  ([ADR 0025](../docs/decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
+- **Contas:** faixa com os saldos em bancos e em espécie, o que se deve nos
+  cartões (quando houver), o total e a proporção entre bancos e espécie. As contas ficam à esquerda, com o tipo e a instituição embaixo do
   nome; a instituição some quando repete o nome (uma conta "Nubank" no Nubank
   aparece só como "Banco"), o que vale também na visão geral e na
   transferência. A escolhida aparece à direita com um
@@ -65,8 +68,13 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   gráfico de barras com a variação do saldo em cada mês (para cima quando subiu,
   para baixo quando caiu), em que cada barra escolhe o
   mês; meses antes da abertura aparecem como "—". Atalhos abrem Transações
-  filtrada pela conta e pelo mês. "Nova conta" (`Banco` ou `Espécie`, saldo
-  inicial e data de abertura), "Editar" e "Transferir" abrem o painel lateral; a
+  filtrada pela conta e pelo mês. Num cartão, acima dos números ficam as
+  faturas: a que falta pagar em destaque, com vencimento, situação e o botão
+  "Pagar fatura" (abre a transferência já preenchida), a lista das faturas com
+  as compras de cada uma, as futuras recolhidas, e o total das parcelas dos
+  próximos meses. "Nova conta" (`Banco`, `Espécie` ou `Cartão`, saldo
+  inicial e data de abertura; no cartão, valor devido e dias de fechamento e
+  vencimento), "Editar" e "Transferir" abrem o painel lateral; a
   exclusão pede confirmação, e a API só a aceita com saldo zero e sem lançamentos
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
 - **Categorias:** as padrão e as criadas pelo usuário, separadas em despesas e
@@ -101,7 +109,7 @@ npm run build
 - `src/features/overview/`: cliente dos resumos (`api/summaryApi.ts`), visão geral e seus painéis.
 - `src/features/transactions/`: cliente de `/api/v1/transactions` (só gravação), tela de transações e formulário de transações.
 - `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências, usada na tela de Transações e, sem a coluna de ações, na visão geral.
-- `src/features/accounts/`: cliente de `/api/v1/accounts`, tela de contas, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
+- `src/features/accounts/`: cliente de `/api/v1/accounts` (inclusive as faturas do cartão), tela de contas, faturas do cartão, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
 - `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.

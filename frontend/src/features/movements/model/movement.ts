@@ -29,6 +29,19 @@ export interface Movement {
   targetAccountId: string | null;
   targetAccountLabel: string | null;
   targetAccountType: AccountType | null;
+  /** Parcela que o item representa; `null` (ou ausente) quando não é parcelada (ADR 0025). */
+  installment?: MovementInstallment | null;
+}
+
+/** Uma parcela de compra no cartão. Editar ou excluir o item vale para a compra inteira. */
+export interface MovementInstallment {
+  /** Número da parcela, a partir de 1. */
+  number: number;
+  count: number;
+  /** Valor da compra inteira. */
+  totalAmountCents: number;
+  /** Data e hora local da compra, que é a da primeira parcela. */
+  purchasedAt: string;
 }
 
 /** Filtros de `GET /api/v1/movements`; todos opcionais. */

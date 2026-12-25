@@ -1,6 +1,6 @@
 # Local de dinheiro (`Account`)
 
-Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco. Os locais remontam o patrimônio líquido: quanto há e onde está. Cada local pertence a um usuário. A decisão está na [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md).
+Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou um cartão de crédito, onde ela deve ([ADR 0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)). Os locais remontam o patrimônio líquido: quanto há e onde está. Cada local pertence a um usuário. A decisão está na [ADR 0009](../decisions/0009-contas-como-locais-de-dinheiro.md).
 
 ## Atributos
 
@@ -8,12 +8,14 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco. Os
 |-------------------|-----------------|-----------------|---------------------------------------------------------|
 | `id`              | `UUID`          | `uuid`          | Gerado na persistência.                                 |
 | `label`           | `String`        | `varchar(100)`  | Nome livre, como "Nubank", "Itaú" ou "Espécie". Único por usuário junto com a instituição. |
-| `type`            | `AccountType`   | `varchar(20)`   | `CASH` (dinheiro físico) ou `BANK` (conta bancária).    |
-| `institutionName` | `String?`       | `varchar(120)`  | Instituição; opcional para `BANK`, sempre nula para `CASH`. |
+| `type`            | `AccountType`   | `varchar(20)`   | `CASH` (dinheiro físico), `BANK` (conta bancária) ou `CREDIT_CARD` (cartão de crédito). |
+| `institutionName` | `String?`       | `varchar(120)`  | Instituição; opcional para `BANK` e `CREDIT_CARD`, sempre nula para `CASH`. |
 | `ownerId`         | `UUID`          | `uuid`          | Usuário proprietário, definido a partir do JWT.         |
 | `balance`         | `Money`         | `Integer`       | Saldo atual em centavos; na API, `balanceCents` (inteiro). |
 | `openingBalance`  | `Money`         | `Integer`       | Saldo na data de abertura, em centavos; não muda depois do cadastro. Na API, `openingBalanceCents`. |
 | `openedOn`        | `LocalDate`     | `date`          | Data local de abertura: a partir dela o saldo inicial existe ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)). |
+| `closingDay`      | `Integer?`      | `integer`       | Dia de fechamento da fatura (1 a 31); obrigatório no cartão e nulo nos outros tipos. |
+| `dueDay`          | `Integer?`      | `integer`       | Dia de vencimento da fatura (1 a 31); obrigatório no cartão e nulo nos outros tipos. |
 | `createdAt`       | `Instant`       | `timestamp`     | Data de criação.                                        |
 | `updatedAt`       | `Instant`       | `timestamp`     | Data de atualização.                                    |
 
@@ -29,20 +31,29 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco. Os
 - Uma pessoa pode ter várias carteiras e contas bancárias.
 - Nome e instituição são normalizados (sem espaços nas pontas e sem espaços repetidos); instituição em branco vira nula.
 - A combinação nome e instituição, sem diferenciar maiúsculas, não se repete entre os locais do usuário (`409`). "Reserva" do Nubank e "Reserva" do Itaú podem coexistir; duas "Espécie" sem instituição, não.
-- Corrente ou poupança não são distinguidas: o tipo é só `CASH` ou `BANK`.
+- Corrente ou poupança não são distinguidas: o tipo é `CASH`, `BANK` ou `CREDIT_CARD`.
 - O saldo pode ser negativo, por exemplo, quando uma conta bancária usa limite.
 - A conta “Principal” criada junto com o usuário é uma carteira (`CASH`) com saldo zero, aberta no dia do cadastro em UTC. A migração classifica contas existentes como `CASH` sem apagar seus dados.
-- `GET /api/v1/accounts` lista os locais do usuário autenticado. `POST /api/v1/accounts` cria um local; nome, tipo, instituição (opcional, só para `BANK`), saldo inicial (`openingBalanceCents`) e data de abertura (`openedOn`) são informados no corpo. A resposta traz `balanceCents`, `openingBalanceCents` e `openedOn`.
-- `PUT /api/v1/accounts/{id}` edita nome, instituição, saldo inicial e data de abertura, com as mesmas validações do cadastro. O tipo não muda. O saldo atual muda pela mesma diferença do saldo inicial, porque é o saldo inicial mais os lançamentos ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)).
+- `GET /api/v1/accounts` lista os locais do usuário autenticado. `POST /api/v1/accounts` cria um local; nome, tipo, instituição (opcional, só para `BANK` e `CREDIT_CARD`), saldo inicial (`openingBalanceCents`), data de abertura (`openedOn`) e, no cartão, `closingDay` e `dueDay` são informados no corpo. A resposta traz `balanceCents`, `upcomingCents`, `openingBalanceCents`, `openedOn`, `closingDay` e `dueDay`.
+- `PUT /api/v1/accounts/{id}` edita nome, instituição, saldo inicial, data de abertura e, no cartão, os dias de fechamento e vencimento, com as mesmas validações do cadastro. O tipo não muda. O saldo atual muda pela mesma diferença do saldo inicial, porque é o saldo inicial mais os lançamentos ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)).
 - `DELETE /api/v1/accounts/{id}` exclui o local permanentemente, mas só com saldo zero e sem movimentações nem transferências, ou seja, sem nenhuma linha no livro-razão. Caso contrário, responde `409`. Local de outro usuário responde `404`.
 - Os endpoints exigem JWT Bearer. A API obtém o proprietário da identidade autenticada e não recebe `ownerId` do cliente.
-- Contas de investimento e cartões não fazem parte deste modelo inicial.
+- Contas de investimento não fazem parte deste modelo.
+
+### Cartão de crédito
+
+- O saldo do cartão é negativo: é o que se deve. Um saldo inicial negativo é uma dívida de antes da abertura ([ADR 0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
+- Despesas no cartão podem ser parceladas: uma linha por parcela no livro-razão, uma por mês a partir da data da compra ([Transaction](./Transaction.md)).
+- O saldo guardado conta todas as parcelas, inclusive as de meses futuros. Na API, `balanceCents` desconta as parcelas dos meses seguintes ao mês corrente, e `upcomingCents` traz essa soma (zero nas contas sem parcelas futuras).
+- `GET /api/v1/accounts/{id}/invoices?timeZone=` calcula as faturas: cada linha cai na fatura do mês dela se for antes do dia de fechamento, senão na do mês seguinte; transferências para o cartão são pagamentos e quitam as faturas mais antigas primeiro. Cada fatura traz `month`, `closingOn`, `dueOn`, `status` (`OPEN`, `FUTURE`, `CLOSED`, `OVERDUE` ou `PAID`), `totalCents`, `paidCents` e os itens (parcelas, compras, estornos e o saldo inicial devedor). Conta que não é cartão responde `400`.
+- Pagar a fatura é uma [transferência](./Transfer.md) de outra conta para o cartão.
 
 ## Persistência e codigo
 
-- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V3__accounts.sql`, com o tipo, a instituição, a unicidade, os `CHECK`, o saldo inicial e a data de abertura.
+- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V3__accounts.sql`, com o tipo, a instituição, a unicidade, os `CHECK`, o saldo inicial e a data de abertura. A `V9__credit_cards.sql` acrescenta `CREDIT_CARD` e os dias de fechamento e vencimento.
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/AccountDomain.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/AccountEntity.java`.
 - Tipo: `backend/src/main/java/api/financas/enums/AccountType.java`.
 - Serviço: `backend/src/main/java/api/financas/services/AccountService.java`.
-- Testes: `backend/src/test/java/api/financas/AccountServiceTest.java`.
+- Faturas: `backend/src/main/java/api/financas/services/CardInvoiceService.java`.
+- Testes: `backend/src/test/java/api/financas/AccountServiceTest.java` e `CreditCardIntegrationTest.java`.

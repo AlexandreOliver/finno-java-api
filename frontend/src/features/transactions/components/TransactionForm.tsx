@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
-import { parseAmountToCents } from '../../../shared/lib/format';
+import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import type { Account, Category, SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
 
 type TransactionFormProps = {
@@ -25,6 +25,16 @@ const MAX_AMOUNT_CENTS = 2_147_483_647;
 
 type Errors = Partial<Record<'amount' | 'description' | 'paidAt', string>>;
 
+/** Limite da API para parcelas (ADR 0025). */
+const MAX_INSTALLMENTS = 48;
+const installmentOptions = Array.from({ length: MAX_INSTALLMENTS }, (_, index) => index + 1);
+
+/** Valor de cada parcela, com os centavos que sobram na primeira, como faz a API. */
+function splitInstallments(totalCents: number, count: number): { first: number; others: number } {
+  const others = Math.floor(totalCents / count);
+  return { first: others + (totalCents - others * count), others };
+}
+
 const centsToInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
 export default function TransactionForm({
@@ -44,6 +54,10 @@ export default function TransactionForm({
   const [categoryId, setCategoryId] = useState(editing?.categoryId ?? firstCategory('SAIDA'));
   const [accountId, setAccountId] = useState(editing?.accountId ?? accounts[0]?.id ?? '');
   const [paidAt, setPaidAt] = useState(editing?.paidAt ?? now);
+  const [installments, setInstallments] = useState(editing?.installments ?? 1);
+  // Parcelar só vale para despesa no cartão; em outra conta ou tipo, a compra é à vista.
+  const canSplit = type === 'SAIDA' && accounts.find(account => account.id === accountId)?.type === 'CREDIT_CARD';
+  const effectiveInstallments = canSplit ? installments : 1;
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState('');
   const [submitError, setSubmitError] = useState('');
@@ -63,6 +77,8 @@ export default function TransactionForm({
     const nextErrors: Errors = {};
     if (amountCents === null || amountCents <= 0 || amountCents > MAX_AMOUNT_CENTS) {
       nextErrors.amount = 'Informe um valor maior que zero, como 49,90.';
+    } else if (amountCents < effectiveInstallments) {
+      nextErrors.amount = 'Cada parcela precisa ter pelo menos R$ 0,01.';
     }
     if (!description.trim()) {
       nextErrors.description = 'Descreva a transação.';
@@ -96,6 +112,7 @@ export default function TransactionForm({
       paidAt,
       // Na edição, a hora continua no fuso em que a transação foi registrada.
       timeZone: editing?.timeZone ?? timeZone,
+      installments: effectiveInstallments,
     });
     setSubmitting(false);
     if (error) {
@@ -105,6 +122,7 @@ export default function TransactionForm({
     if (!editing) {
       setAmount('');
       setDescription('');
+      setInstallments(1);
       setStatus('Transação registrada.');
     }
   }
@@ -196,8 +214,41 @@ export default function TransactionForm({
           </select>
         </label>
 
+        {canSplit && (
+          <label className="block text-xs text-finno-muted">
+            Parcelas
+            <select
+              className="field num mt-1"
+              name="installments"
+              onChange={event => setInstallments(Number(event.target.value))}
+              value={installments}
+            >
+              {installmentOptions.map(count => (
+                <option key={count} value={count}>{count === 1 ? 'À vista' : `${count}x`}</option>
+              ))}
+            </select>
+            {installments > 1 && (() => {
+              const cents = parseAmountToCents(amount);
+              if (cents === null || cents < installments) {
+                return null;
+              }
+              const { first, others } = splitInstallments(cents, installments);
+              return (
+                <span className="mt-1 block text-[11px]">
+                  <span className="num text-finno-ink">
+                    {first === others
+                      ? `${installments}x de ${formatBRL(others)}`
+                      : `1x de ${formatBRL(first)} + ${installments - 1}x de ${formatBRL(others)}`}
+                  </span>
+                  {' '}· uma parcela por mês, a partir da data da compra
+                </span>
+              );
+            })()}
+          </label>
+        )}
+
         <label className="block text-xs text-finno-muted">
-          Data e hora
+          {canSplit && installments > 1 ? 'Data e hora da compra' : 'Data e hora'}
           <input
             aria-describedby={errors.paidAt ? 'paidAt-error' : undefined}
             aria-invalid={Boolean(errors.paidAt)}

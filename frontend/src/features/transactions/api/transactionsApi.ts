@@ -1,5 +1,6 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
+import { isAccountType } from '../../accounts/model/account';
 import type { SaveTransactionInput, Transaction } from '../model/transaction';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -16,9 +17,10 @@ function isTransaction(value: unknown): value is Transaction {
     && typeof value.timeZone === 'string'
     && typeof value.accountId === 'string'
     && typeof value.accountLabel === 'string'
-    && (value.accountType === 'CASH' || value.accountType === 'BANK')
+    && isAccountType(value.accountType)
     && typeof value.categoryId === 'string'
-    && typeof value.categoryLabel === 'string';
+    && typeof value.categoryLabel === 'string'
+    && Number.isInteger(value.installments);
 }
 
 async function saveTransaction(path: string, method: 'POST' | 'PUT', input: SaveTransactionInput): Promise<Transaction> {

@@ -74,12 +74,21 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
             const category = movement.categoryId ? categoryById.get(movement.categoryId) : undefined;
             const signed = movement.type === 'ENTRADA' ? movement.amountCents : -movement.amountCents;
             return (
-              <tr className={rowTone} key={movement.id}>
+              // Cada parcela é um item com o id da compra; o número a distingue (ADR 0025).
+              <tr className={rowTone} key={`${movement.id}-${movement.installment?.number ?? 0}`}>
                 <td className={`${cell} num text-finno-muted`} title={formatLocalDateTime(movement.occurredAt)}>
                   {formatDayMonth(movement.occurredAt.slice(0, 10))}
                 </td>
                 <td className={`${baseCell} font-medium`}>
                   <span>{isTransfer ? transferRoute(movement) : movement.description}</span>
+                  {movement.installment && (
+                    <span
+                      className="num ml-2 rounded-full border border-finno-line px-1.5 py-0.5 text-[11px] font-normal text-finno-muted"
+                      title={`Parcela ${movement.installment.number} de ${movement.installment.count} de uma compra de ${formatBRL(movement.installment.totalAmountCents)}`}
+                    >
+                      {movement.installment.number}/{movement.installment.count}
+                    </span>
+                  )}
                   {isTransfer && movement.description && (
                     <span className="block text-xs font-normal text-finno-muted">{movement.description}</span>
                   )}

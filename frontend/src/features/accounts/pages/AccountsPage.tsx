@@ -13,6 +13,8 @@ import TransferForm from '../../transfers/components/TransferForm';
 import AccountBalanceBars from '../components/AccountBalanceBars';
 import AccountForm from '../components/AccountForm';
 import BalanceSummary from '../components/BalanceSummary';
+import CardInvoices from '../components/CardInvoices';
+import type { CardInvoice } from '../model/account';
 
 /** Filtros com que a tela de Transações abre a partir daqui. */
 export type TransactionsFilters = { month?: string; accountId?: string; type?: MovementType };
@@ -25,7 +27,10 @@ type AccountsPageProps = {
   onSeeTransactions?: (filters: TransactionsFilters) => void;
 };
 
-type Panel = { kind: 'create' } | { kind: 'edit'; account: Account } | { kind: 'transfer' };
+/** Transferência já preenchida para pagar uma fatura do cartão (ADR 0025). */
+type InvoicePayment = { sourceId?: string; targetId: string; amountCents: number; description: string };
+
+type Panel = { kind: 'create' } | { kind: 'edit'; account: Account } | { kind: 'transfer'; payment?: InvoicePayment };
 
 /** "2026-06-15" → "15/06/2026". */
 function formatDate(isoDate: string): string {
@@ -129,6 +134,19 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
     }
   }
 
+  function payInvoice(card: Account, invoice: CardInvoice) {
+    openPanel({
+      kind: 'transfer',
+      payment: {
+        sourceId: accounts.find(account => account.type === 'BANK')?.id
+          ?? accounts.find(account => account.type !== 'CREDIT_CARD')?.id,
+        targetId: card.id,
+        amountCents: invoice.totalCents - invoice.paidCents,
+        description: `Fatura de ${formatMonthLabel(invoice.month).toLowerCase()}`,
+      },
+    });
+  }
+
   function openPanel(next: Panel) {
     setNotice('');
     setTransferError('');
@@ -221,6 +239,16 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
                 </div>
               </div>
 
+              {selected.type === 'CREDIT_CARD' && (
+                <CardInvoices
+                  card={selected}
+                  key={selected.id}
+                  onPay={accounts.length >= 2 ? invoice => payInvoice(selected, invoice) : undefined}
+                  timeZone={timeZone}
+                  version={version}
+                />
+              )}
+
               {history.error && <ErrorNote message={history.error} onRetry={history.reload} />}
               {!accountHistory && history.loading && <LoadingNote>Carregando o histórico...</LoadingNote>}
               {history.data && history.data.year === year && !accountHistory && !history.loading && (
@@ -293,15 +321,20 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
       )}
       {panel?.kind === 'transfer' && (
         <SidePanel
-          description="Move dinheiro entre suas contas. Não conta como receita nem despesa e não muda o seu total."
+          description={panel.payment
+            ? 'Paga a fatura com uma transferência para o cartão. Não conta como despesa: as compras já contaram.'
+            : 'Move dinheiro entre suas contas. Não conta como receita nem despesa e não muda o seu total.'}
           onClose={() => setPanel(null)}
-          title="Nova transferência"
+          title={panel.payment ? 'Pagar fatura' : 'Nova transferência'}
         >
           <TransferForm
             accounts={accounts}
             feedback={transferError}
             feedbackType="error"
-            initialSourceId={selected?.id}
+            initialAmountCents={panel.payment?.amountCents}
+            initialDescription={panel.payment?.description}
+            initialSourceId={panel.payment ? panel.payment.sourceId : selected?.id}
+            initialTargetId={panel.payment?.targetId}
             isSubmitting={transferSubmitting}
             now={now}
             onCancel={() => setPanel(null)}

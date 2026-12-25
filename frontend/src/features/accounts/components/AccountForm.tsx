@@ -14,9 +14,9 @@ type AccountFormProps = {
   today?: string;
 };
 
-type Errors = Partial<Record<'label' | 'openingBalance' | 'openedOn', string>>;
+type Errors = Partial<Record<'label' | 'openingBalance' | 'openedOn' | 'cardDays', string>>;
 
-const types: AccountType[] = ['BANK', 'CASH'];
+const types: AccountType[] = ['BANK', 'CASH', 'CREDIT_CARD'];
 /** Limites da API: saldos são inteiros de 32 bits, em centavos. */
 const MAX_CENTS = 2_147_483_647;
 
@@ -34,6 +34,12 @@ function parseSignedAmount(input: string): number | null {
   return negative ? -cents : cents;
 }
 
+/** Dia do mês, de 1 a 31; vazio ou fora disso é inválido. */
+function parseDay(input: string): number | null {
+  const day = Number(input.trim());
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+}
+
 function centsToInput(cents: number): string {
   const text = (Math.abs(cents) / 100).toFixed(2).replace('.', ',');
   return cents < 0 ? `-${text}` : text;
@@ -42,13 +48,19 @@ function centsToInput(cents: number): string {
 /**
  * Cria ou edita uma conta (ADRs 0014 e 0015), dentro do painel lateral (ADR 0022). Na edição o
  * tipo não muda, e o saldo atual acompanha a diferença do saldo inicial. Quem abre o painel
- * fecha-o quando a gravação dá certo.
+ * fecha-o quando a gravação dá certo. No cartão (ADR 0025), o saldo inicial é o valor devido na
+ * abertura, digitado como positivo e gravado como negativo.
  */
 export default function AccountForm({ editing, onCreate, onUpdate, onCancel, today = todayISO() }: AccountFormProps) {
   const [label, setLabel] = useState(editing?.label ?? '');
   const [type, setType] = useState<AccountType>(editing?.type ?? 'BANK');
   const [institutionName, setInstitutionName] = useState(editing?.institutionName ?? '');
-  const [openingBalance, setOpeningBalance] = useState(editing ? centsToInput(editing.openingBalanceCents) : '');
+  const isCard = type === 'CREDIT_CARD';
+  const [openingBalance, setOpeningBalance] = useState(
+    editing ? centsToInput(editing.type === 'CREDIT_CARD' ? -editing.openingBalanceCents : editing.openingBalanceCents) : '',
+  );
+  const [closingDay, setClosingDay] = useState(editing?.closingDay ? String(editing.closingDay) : '');
+  const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : '');
   const [openedOn, setOpenedOn] = useState(editing?.openedOn ?? today);
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState('');
@@ -56,8 +68,14 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const openingBalanceCents = parseSignedAmount(openingBalance);
+    const typedBalance = parseSignedAmount(openingBalance);
+    const openingBalanceCents = typedBalance === null ? null : isCard ? -typedBalance : typedBalance;
+    const closing = parseDay(closingDay);
+    const due = parseDay(dueDay);
     const nextErrors: Errors = {};
+    if (isCard && (closing === null || due === null)) {
+      nextErrors.cardDays = 'Informe os dias de fechamento e de vencimento, de 1 a 31.';
+    }
     if (!label.trim()) {
       nextErrors.label = 'Dê um nome para a conta.';
     }
@@ -82,6 +100,8 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
       institutionName: type === 'CASH' ? null : institutionName.trim() || null,
       openingBalanceCents,
       openedOn,
+      closingDay: isCard ? closing : null,
+      dueDay: isCard ? due : null,
     };
     setSubmitting(true);
     const error = editing ? await onUpdate(editing.id, fields) : await onCreate({ ...fields, type });
@@ -116,7 +136,7 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
             Tipo: <span className="text-finno-ink">{accountTypeLabel[type]}</span> (não muda depois do cadastro)
           </p>
         ) : (
-          <div aria-label="Tipo da conta" className="grid grid-cols-2 gap-1 rounded-lg border border-finno-line bg-finno-field p-1" role="group">
+          <div aria-label="Tipo da conta" className="grid grid-cols-3 gap-1 rounded-lg border border-finno-line bg-finno-field p-1" role="group">
             {types.map(option => (
               <button
                 aria-pressed={type === option}
@@ -131,7 +151,7 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
           </div>
         )}
 
-        {type === 'BANK' && (
+        {type !== 'CASH' && (
           <label className="block text-xs text-finno-muted">
             Instituição (opcional)
             <input
@@ -145,9 +165,52 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
           </label>
         )}
 
+        {isCard && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs text-finno-muted">
+                Dia de fechamento
+                <input
+                  aria-describedby={errors.cardDays ? 'cardDays-error' : undefined}
+                  aria-invalid={Boolean(errors.cardDays)}
+                  className="field num mt-1"
+                  inputMode="numeric"
+                  max={31}
+                  min={1}
+                  name="closingDay"
+                  onChange={event => setClosingDay(event.target.value)}
+                  placeholder="Ex.: 6"
+                  type="number"
+                  value={closingDay}
+                />
+              </label>
+              <label className="block text-xs text-finno-muted">
+                Dia de vencimento
+                <input
+                  aria-describedby={errors.cardDays ? 'cardDays-error' : undefined}
+                  aria-invalid={Boolean(errors.cardDays)}
+                  className="field num mt-1"
+                  inputMode="numeric"
+                  max={31}
+                  min={1}
+                  name="dueDay"
+                  onChange={event => setDueDay(event.target.value)}
+                  placeholder="Ex.: 13"
+                  type="number"
+                  value={dueDay}
+                />
+              </label>
+            </div>
+            {errorText('cardDays')}
+            <p className="-mt-1 text-[11px] text-finno-muted">
+              Compras no dia do fechamento ou depois entram na fatura seguinte.
+            </p>
+          </>
+        )}
+
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
           <label className="block text-xs text-finno-muted">
-            Saldo inicial
+            {isCard ? 'Valor devido na abertura' : 'Saldo inicial'}
             <input
               aria-describedby={errors.openingBalance ? 'openingBalance-error' : undefined}
               aria-invalid={Boolean(errors.openingBalance)}
@@ -177,7 +240,9 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
         {errorText('openingBalance')}
         {errorText('openedOn')}
         <p className="-mt-1 text-[11px] text-finno-muted">
-          O saldo inicial é quanto havia na conta na data de abertura. Ele só entra no histórico a partir dessa data.
+          {isCard
+            ? 'Quanto você já devia no cartão na data de abertura, sem as compras que vai lançar aqui. Deixe 0 se for lançar tudo.'
+            : 'O saldo inicial é quanto havia na conta na data de abertura. Ele só entra no histórico a partir dessa data.'}
         </p>
 
         {submitError && <p className="text-xs text-finno-red" role="alert">{submitError}</p>}

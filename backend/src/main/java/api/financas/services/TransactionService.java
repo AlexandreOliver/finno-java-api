@@ -4,7 +4,6 @@ import api.financas.dtos.request.SaveTransactionRequest;
 import api.financas.dtos.response.TransactionResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
-import api.financas.entity.LedgerEntryEntity;
 import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.MovementKind;
@@ -46,47 +45,53 @@ public class TransactionService {
     Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, request.accountId());
     CategoryEntity category = findCategory(owner, request);
 
+    AccountEntity account = accounts.get(request.accountId());
+    int installments = Installments.countOf(request.installments(), request.type(), account, request.amountCents());
+
     MovementEntity movement = new MovementEntity();
     movement.setOwner(owner);
     movement.setCreatedAt(Instant.now());
     applyRequest(movement, request, zone, category);
-    movement.addEntry(accounts.get(request.accountId()), signedAmount(request.type(), request.amountCents()));
+    Installments.addEntries(movement, account, signedAmount(request.type(), request.amountCents()), installments);
     LedgerPosting.post(movement, accounts);
     accountRepository.saveAll(accounts.values());
 
-    return toResponse(movementRepository.save(movement).singleEntry());
+    return toResponse(movementRepository.save(movement));
   }
 
   @Transactional
   public TransactionResponse update(UserEntity owner, UUID transactionId, SaveTransactionRequest request) {
     ZoneId zone = validatePaidAt(request);
     MovementEntity movement = findTransactionForUpdate(owner, transactionId);
-    LedgerEntryEntity entry = movement.singleEntry();
-    Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, entry.getAccount().getId(), request.accountId());
+    Map<UUID, AccountEntity> accounts =
+        findAccountsForUpdate(owner, movement.firstEntry().getAccount().getId(), request.accountId());
+    AccountEntity account = accounts.get(request.accountId());
     CategoryEntity category = findCategory(owner, request);
+    int installments = Installments.countOf(request.installments(), request.type(), account, request.amountCents());
 
+    // As linhas são refeitas: o número de parcelas, a conta, o valor ou a data podem ter mudado.
     LedgerPosting.reverse(movement, accounts);
+    movement.getEntries().clear();
+    movementRepository.flush();
     applyRequest(movement, request, zone, category);
-    entry.setAccount(accounts.get(request.accountId()));
-    entry.setAmount(signedAmount(request.type(), request.amountCents()));
+    Installments.addEntries(movement, account, signedAmount(request.type(), request.amountCents()), installments);
     LedgerPosting.post(movement, accounts);
     accountRepository.saveAll(accounts.values());
 
-    return toResponse(movementRepository.save(movement).singleEntry());
+    return toResponse(movementRepository.save(movement));
   }
 
   @Transactional
   public void delete(UserEntity owner, UUID transactionId) {
     MovementEntity movement = findTransactionForUpdate(owner, transactionId);
-    Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, movement.singleEntry().getAccount().getId());
+    Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, movement.firstEntry().getAccount().getId());
     LedgerPosting.reverse(movement, accounts);
     accountRepository.saveAll(accounts.values());
     movementRepository.delete(movement);
   }
 
-  private static TransactionResponse toResponse(LedgerEntryEntity entry) {
-    MovementEntity movement = entry.getMovement();
-    AccountEntity account = entry.getAccount();
+  private static TransactionResponse toResponse(MovementEntity movement) {
+    AccountEntity account = movement.firstEntry().getAccount();
     CategoryEntity category = movement.getCategory();
     return new TransactionResponse(
         movement.getId(),
@@ -99,7 +104,8 @@ public class TransactionService {
         account.getLabel(),
         account.getType(),
         category.getId(),
-        category.getLabel()
+        category.getLabel(),
+        movement.installmentCount()
     );
   }
 

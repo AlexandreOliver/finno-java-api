@@ -62,6 +62,13 @@ public class SummaryService {
         .stream()
         .collect(Collectors.toMap(AccountChangeTotal::accountId, row -> row));
 
+    // O saldo de hoje não conta parcelas de meses futuros (ADR 0025).
+    Map<UUID, Long> upcoming = ledgerEntryRepository.sumUpcomingByAccount(ownerId)
+        .stream()
+        .collect(Collectors.toMap(
+            LedgerEntryRepository.AccountUpcomingTotal::getAccountId,
+            LedgerEntryRepository.AccountUpcomingTotal::getTotalCents
+        ));
     List<AccountChange> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(ownerId)
         .stream()
         .map(account -> {
@@ -71,7 +78,7 @@ public class SummaryService {
               account.getLabel(),
               account.getType(),
               account.getInstitutionName(),
-              account.getBalance(),
+              (int) (account.getBalance() - upcoming.getOrDefault(account.getId(), 0L)),
               change == null ? 0 : change.netCents(),
               change == null ? 0 : change.transfersInCents(),
               change == null ? 0 : change.transfersOutCents()

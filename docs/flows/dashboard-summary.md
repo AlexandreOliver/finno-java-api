@@ -1,6 +1,6 @@
 # Resumos do painel
 
-Rotas que alimentam a visão geral: os totais do mês, as despesas por categoria, a variação de cada conta e o saldo total ao longo do ano. São calculadas sob demanda a partir do [livro-razão](../Entities/Ledger.md), sem tabela de totais: receitas e despesas saem dos cabeçalhos, e tudo que é por conta sai das linhas ([ADR 0020](../decisions/0020-livro-razao.md)). O motivo e as alternativas estão na [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md).
+Rotas que alimentam a visão geral: os totais do mês, as despesas por categoria, a variação de cada conta e o saldo total ao longo do ano. São calculadas sob demanda a partir do [livro-razão](../Entities/Ledger.md), sem tabela de totais: tudo sai das linhas, pela data de cada linha, para que cada parcela de uma compra no cartão conte no seu mês ([ADRs 0020](../decisions/0020-livro-razao.md) e [0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)). O saldo de cada conta no resumo mensal desconta as parcelas de meses futuros. O motivo e as alternativas estão na [ADR 0013](../decisions/0013-resumos-calculados-sob-demanda.md).
 
 As duas rotas exigem `Authorization: Bearer <accessToken>` e consideram só as contas do usuário autenticado. Valores são centavos inteiros ([ADR 0010](../decisions/0010-valores-em-centavos-na-api.md)). Meses seguem a data local de cada lançamento ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)).
 

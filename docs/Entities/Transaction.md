@@ -23,7 +23,7 @@ Representa uma movimentação financeira executada.
 - A movimentação pertence a uma [Account](./Account.md).
 - `paidAt` representa uma transação executada e não pode estar no futuro: convertido para um instante no fuso `timeZone`, não pode passar do agora (com 5 minutos de folga). Veja a [ADR 0011](../decisions/0011-data-hora-local-com-fuso.md).
 - O livro-razão deve conter apenas transações executadas; agendamento não está incluído nessa decisão.
-- Desde a V7, a movimentação é gravada no [livro-razão](./Ledger.md): um cabeçalho em `movements` com uma única linha na conta, positiva para receita e negativa para despesa ([ADR 0020](../decisions/0020-livro-razao.md)). Os atributos acima continuam sendo os da API.
+- Desde a V7, a movimentação é gravada no [livro-razão](./Ledger.md): um cabeçalho em `movements` com uma linha na conta, positiva para receita e negativa para despesa ([ADR 0020](../decisions/0020-livro-razao.md)). Uma compra parcelada no cartão tem uma linha por parcela ([ADR 0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)). Os atributos acima continuam sendo os da API.
 
 ## Consulta pela API
 
@@ -35,8 +35,9 @@ Receitas e despesas são listadas, junto com as transferências, em `GET /api/v1
 - `PUT /api/v1/transactions/{id}` substitui os dados editáveis e retorna `200 OK`.
 - `DELETE /api/v1/transactions/{id}` exclui permanentemente e retorna `204 No Content`.
 - As três operações exigem autenticação JWT. A conta deve pertencer ao usuário autenticado; registros de outros usuários são tratados como inexistentes.
-- O corpo de criação/edição recebe `description`, `type` (`ENTRADA` ou `SAIDA`), `amountCents` (inteiro positivo, em centavos; decimais respondem `400`), `paidAt` como data e hora local (`"2026-12-20T14:35"`), `timeZone` com o nome IANA do fuso (`"America/Sao_Paulo"`), `accountId` e `categoryId`.
-- A data e hora não podem estar no futuro no fuso informado. Segundos são descartados, e fusos fora da base IANA (como `-03:00`) respondem `400`. A resposta devolve `paidAt` e `timeZone` no mesmo formato.
+- O corpo de criação/edição recebe `description`, `type` (`ENTRADA` ou `SAIDA`), `amountCents` (inteiro positivo, em centavos; decimais respondem `400`), `paidAt` como data e hora local (`"2026-12-20T14:35"`), `timeZone` com o nome IANA do fuso (`"America/Sao_Paulo"`), `accountId`, `categoryId` e, opcionalmente, `installments`.
+- A data e hora não podem estar no futuro no fuso informado. Segundos são descartados, e fusos fora da base IANA (como `-03:00`) respondem `400`. A resposta devolve `paidAt` e `timeZone` no mesmo formato, e `installments`.
+- `installments` (1 a 48; ausente é 1) só passa de 1 em despesa num cartão de crédito, com pelo menos R$ 0,01 por parcela; senão, `400`. A parcela *k* (a partir de 0) fica na data da compra mais *k* meses, com o dia ajustado ao fim do mês quando preciso, e os centavos que sobram vão para a primeira. Só a data da compra não pode ser futura; as parcelas seguintes ficam nos meses seguintes e só contam nos totais e na lista quando o mês delas chega. Editar ou excluir vale para a compra inteira ([ADR 0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
 - A categoria deve ser do sistema ou do próprio usuário (`404` caso contrário) e do mesmo tipo da movimentação (`400` caso contrário). A API não cria categorias implicitamente; veja a [entidade Category](./Category.md) e a [ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md).
 - Criar, editar ou excluir uma movimentação atualiza o saldo da conta na mesma transação de banco: receitas somam e despesas subtraem. Na edição, o efeito anterior é revertido antes de aplicar os novos dados.
 - Estas rotas só encontram receitas e despesas: o id de uma transferência responde `404` em `PUT` e `DELETE`.

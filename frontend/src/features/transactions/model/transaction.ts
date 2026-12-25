@@ -18,6 +18,8 @@ export interface Transaction {
   accountType: AccountType;
   categoryId: string;
   categoryLabel: string;
+  /** Número de parcelas; 1 quando não é parcelada (ADR 0025). */
+  installments: number;
 }
 
 export interface SaveTransactionInput {
@@ -32,4 +34,6 @@ export interface SaveTransactionInput {
   accountId: string;
   /** Categoria do sistema ou do usuário, do mesmo tipo da movimentação (ADR 0008). */
   categoryId: string;
+  /** Parcelas, de 1 a 48; mais de uma só em despesa no cartão (ADR 0025). */
+  installments: number;
 }

@@ -60,31 +60,47 @@ public class MovementEntity {
   private Instant createdAt;
 
   @OneToMany(mappedBy = "movement", cascade = CascadeType.ALL, orphanRemoval = true)
-  @OrderBy("amount")
+  /** Pela data, e na mesma data pelo valor: parcelas em ordem, e a origem antes do destino numa transferência. */
+  @OrderBy("occurredAt, amount")
   private List<LedgerEntryEntity> entries = new ArrayList<>();
 
   /** Acrescenta uma linha na conta, com a data local deste cabeçalho. */
   public LedgerEntryEntity addEntry(AccountEntity account, int signedAmount) {
+    return addEntry(account, signedAmount, occurredAt);
+  }
+
+  /** Acrescenta uma linha com data própria, como a parcela de um mês seguinte (ADR 0025). */
+  public LedgerEntryEntity addEntry(AccountEntity account, int signedAmount, LocalDateTime entryOccurredAt) {
     LedgerEntryEntity entry = new LedgerEntryEntity();
     entry.setMovement(this);
     entry.setAccount(account);
     entry.setAmount(signedAmount);
-    entry.setOccurredAt(occurredAt);
+    entry.setOccurredAt(entryOccurredAt);
     entries.add(entry);
     return entry;
   }
 
-  /** Muda a data local do cabeçalho e das linhas juntas. */
+  /**
+   * Muda a data local do cabeçalho. Quem tem uma linha só (transferências têm duas, na mesma data)
+   * acompanha a nova data; parcelas são refeitas por quem edita a compra.
+   */
   public void setOccurredAt(LocalDateTime occurredAt) {
     this.occurredAt = occurredAt;
-    entries.forEach(entry -> entry.setOccurredAt(occurredAt));
+    if (kind == MovementKind.TRANSFERENCIA || entries.size() <= 1) {
+      entries.forEach(entry -> entry.setOccurredAt(occurredAt));
+    }
   }
 
-  /** A única linha de uma receita ou despesa. */
-  public LedgerEntryEntity singleEntry() {
-    if (entries.size() != 1) {
-      throw new IllegalStateException("A movimentação " + id + " deveria ter uma linha e tem " + entries.size() + ".");
+  /** A linha da primeira parcela: numa receita ou despesa, todas as linhas são da mesma conta. */
+  public LedgerEntryEntity firstEntry() {
+    if (entries.isEmpty()) {
+      throw new IllegalStateException("A movimentação " + id + " não tem linhas.");
     }
     return entries.getFirst();
+  }
+
+  /** Número de parcelas de uma receita ou despesa: uma linha por parcela (ADR 0025). */
+  public int installmentCount() {
+    return kind == MovementKind.TRANSFERENCIA ? 1 : entries.size();
   }
 }

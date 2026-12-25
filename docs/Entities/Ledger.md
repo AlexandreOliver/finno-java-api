@@ -43,7 +43,8 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 - Receitas, despesas e despesas por categoria saem dos cabeçalhos, sempre filtrando o tipo, nas consultas do `MovementRepository`.
 - As rotas de transações só encontram cabeçalhos `ENTRADA` e `SAIDA`; as de transferências, só `TRANSFERENCIA`. O id de uma não funciona na outra (`404`).
 - Uma conta com qualquer linha não pode ser excluída ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)); uma categoria usada por algum cabeçalho também não ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
-- Não há restrição de uma linha por conta em cada movimentação: tipos futuros, como compras parceladas, poderão ter várias linhas na mesma conta, em datas diferentes.
+- Não há restrição de uma linha por conta em cada movimentação: uma compra parcelada no cartão tem uma linha por parcela, cada uma no seu mês, e as linhas de meses futuros já entram no saldo guardado ([ADR 0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)). O saldo mostrado pela API as desconta (`upcomingCents`).
+- Os totais mensais (receitas, despesas e despesas por categoria) somam as linhas pela data de cada linha, e a lista unificada mostra um item por linha (a transferência, uma vez, pela linha de origem), nunca depois do fim do mês corrente.
 
 ## Lista unificada
 

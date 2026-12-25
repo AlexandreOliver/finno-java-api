@@ -3,6 +3,7 @@ package api.financas;
 import api.financas.dtos.request.SaveTransactionRequest;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
+import api.financas.entity.LedgerEntryEntity;
 import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
@@ -117,9 +118,10 @@ class TransactionServiceTest {
     assertEquals(MovementKind.SAIDA, movement.getKind());
     assertEquals(owner, movement.getOwner());
     assertEquals(2350, movement.getAmount());
-    assertEquals(account, movement.singleEntry().getAccount());
-    assertEquals(-2350, movement.singleEntry().getAmount());
-    assertEquals(movement.getOccurredAt(), movement.singleEntry().getOccurredAt());
+    assertEquals(1, movement.getEntries().size());
+    assertEquals(account, movement.firstEntry().getAccount());
+    assertEquals(-2350, movement.firstEntry().getAmount());
+    assertEquals(movement.getOccurredAt(), movement.firstEntry().getOccurredAt());
   }
 
   @Test
@@ -152,9 +154,9 @@ class TransactionServiceTest {
     assertEquals(category.getId(), response.categoryId());
     assertEquals(2_025, transaction.getAmount());
     // A única linha passa para a conta nova, com o sinal e a data novos.
-    assertEquals(nextAccount, transaction.singleEntry().getAccount());
-    assertEquals(2_025, transaction.singleEntry().getAmount());
-    assertEquals(transaction.getOccurredAt(), transaction.singleEntry().getOccurredAt());
+    assertEquals(nextAccount, transaction.firstEntry().getAccount());
+    assertEquals(2_025, transaction.firstEntry().getAmount());
+    assertEquals(transaction.getOccurredAt(), transaction.firstEntry().getOccurredAt());
     verify(accountRepository).saveAll(any());
   }
 
@@ -220,7 +222,8 @@ class TransactionServiceTest {
         LocalDateTime.now(ZONE).plusDays(1),
         TIME_ZONE,
         UUID.randomUUID(),
-        UUID.randomUUID()
+        UUID.randomUUID(),
+        null
     );
 
     assertThrows(ResponseStatusException.class, () -> transactionService.create(owner, request));
@@ -363,6 +366,86 @@ class TransactionServiceTest {
     verify(movementRepository, never()).save(any());
   }
 
+  @Test
+  void splitsACardPurchaseIntoOneEntryPerMonthWithTheRemainderInTheFirst() {
+    UserEntity owner = owner();
+    AccountEntity card = card(owner);
+    CategoryEntity category = category("Eletrônicos", TransactionType.SAIDA);
+    when(accountRepository.findOwnedByIdForUpdate(card.getId(), owner.getId())).thenReturn(Optional.of(card));
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
+    when(movementRepository.save(any(MovementEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    LocalDateTime purchasedAt = LocalDateTime.of(2026, 10, 31, 20, 15);
+
+    var response = transactionService.create(owner, installmentPurchase(card.getId(), category.getId(), 60_001, 3, purchasedAt));
+
+    var captor = org.mockito.ArgumentCaptor.forClass(MovementEntity.class);
+    verify(movementRepository).save(captor.capture());
+    MovementEntity movement = captor.getValue();
+    assertEquals(60_001, movement.getAmount());
+    assertEquals(List.of(-20_001, -20_000, -20_000), movement.getEntries().stream().map(LedgerEntryEntity::getAmount).toList());
+    // 31 de outubro + 1 mês = 30 de novembro; + 2 meses = 31 de dezembro.
+    assertEquals(
+        List.of(purchasedAt, LocalDateTime.of(2026, 11, 30, 20, 15), LocalDateTime.of(2026, 12, 31, 20, 15)),
+        movement.getEntries().stream().map(LedgerEntryEntity::getOccurredAt).toList()
+    );
+    // O saldo guardado conta todas as parcelas (ADR 0020); o mostrado desconta as futuras (ADR 0025).
+    assertEquals(-60_001, card.getBalance());
+    assertEquals(3, response.installments());
+  }
+
+  @Test
+  void onlyCardExpensesCanBeSplit() {
+    UserEntity owner = owner();
+    AccountEntity bank = account(owner, 0);
+    AccountEntity card = card(owner);
+    CategoryEntity expense = category("Eletrônicos", TransactionType.SAIDA);
+    CategoryEntity income = category("Reembolso", TransactionType.ENTRADA);
+    when(accountRepository.findOwnedByIdForUpdate(bank.getId(), owner.getId())).thenReturn(Optional.of(bank));
+    when(accountRepository.findOwnedByIdForUpdate(card.getId(), owner.getId())).thenReturn(Optional.of(card));
+    when(categoryRepository.findVisibleById(expense.getId(), owner.getId())).thenReturn(Optional.of(expense));
+    when(categoryRepository.findVisibleById(income.getId(), owner.getId())).thenReturn(Optional.of(income));
+    LocalDateTime at = LocalDateTime.now(ZONE).minusHours(1);
+
+    assertThrows(ResponseStatusException.class,
+        () -> transactionService.create(owner, installmentPurchase(bank.getId(), expense.getId(), 30_000, 3, at)));
+    assertThrows(ResponseStatusException.class, () -> transactionService.create(owner, new SaveTransactionRequest(
+        "Estorno", TransactionType.ENTRADA, 30_000, at, TIME_ZONE, card.getId(), income.getId(), 2)));
+    assertThrows(ResponseStatusException.class,
+        () -> transactionService.create(owner, installmentPurchase(card.getId(), expense.getId(), 2, 3, at)));
+    assertThrows(ResponseStatusException.class,
+        () -> transactionService.create(owner, installmentPurchase(card.getId(), expense.getId(), 30_000, 49, at)));
+    verify(movementRepository, never()).save(any());
+    assertEquals(0, card.getBalance());
+  }
+
+  @Test
+  void editingAPurchaseRebuildsTheInstallmentsAndTheBalance() {
+    UserEntity owner = owner();
+    AccountEntity card = card(owner);
+    CategoryEntity category = category("Eletrônicos", TransactionType.SAIDA);
+    when(accountRepository.findOwnedByIdForUpdate(card.getId(), owner.getId())).thenReturn(Optional.of(card));
+    when(categoryRepository.findVisibleById(category.getId(), owner.getId())).thenReturn(Optional.of(category));
+    when(movementRepository.save(any(MovementEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    LocalDateTime purchasedAt = LocalDateTime.of(2026, 9, 10, 12, 0);
+    transactionService.create(owner, installmentPurchase(card.getId(), category.getId(), 90_000, 3, purchasedAt));
+    var captor = org.mockito.ArgumentCaptor.forClass(MovementEntity.class);
+    verify(movementRepository).save(captor.capture());
+    MovementEntity movement = captor.getValue();
+    movement.setId(UUID.randomUUID());
+    when(movementRepository.findOwnedByIdForUpdate(movement.getId(), owner.getId(), TRANSACTION_KINDS))
+        .thenReturn(Optional.of(movement));
+
+    var response = transactionService.update(owner, movement.getId(),
+        installmentPurchase(card.getId(), category.getId(), 50_000, 2, purchasedAt));
+
+    assertEquals(List.of(-25_000, -25_000), movement.getEntries().stream().map(LedgerEntryEntity::getAmount).toList());
+    assertEquals(-50_000, card.getBalance());
+    assertEquals(2, response.installments());
+
+    transactionService.delete(owner, movement.getId());
+    assertEquals(0, card.getBalance());
+  }
+
   private static SaveTransactionRequest request(
       TransactionType type,
       int amountCents,
@@ -376,12 +459,30 @@ class TransactionServiceTest {
         LocalDateTime.now(ZONE).minusHours(1),
         TIME_ZONE,
         accountId,
-        categoryId
+        categoryId,
+        null
     );
   }
 
   private static SaveTransactionRequest requestAt(LocalDateTime paidAt, String timeZone, UUID accountId, UUID categoryId) {
-    return new SaveTransactionRequest("Compra", TransactionType.SAIDA, 1000, paidAt, timeZone, accountId, categoryId);
+    return new SaveTransactionRequest("Compra", TransactionType.SAIDA, 1000, paidAt, timeZone, accountId, categoryId, null);
+  }
+
+  private static SaveTransactionRequest installmentPurchase(
+      UUID accountId, UUID categoryId, int amountCents, int installments, LocalDateTime paidAt) {
+    return new SaveTransactionRequest("Fone", TransactionType.SAIDA, amountCents, paidAt, TIME_ZONE, accountId, categoryId, installments);
+  }
+
+  private static AccountEntity card(UserEntity owner) {
+    AccountEntity card = new AccountEntity();
+    card.setId(UUID.randomUUID());
+    card.setLabel("Cartão Nubank");
+    card.setType(AccountType.CREDIT_CARD);
+    card.setClosingDay(6);
+    card.setDueDay(13);
+    card.setBalance(0);
+    card.setOwner(owner);
+    return card;
   }
 
   private static UserEntity owner() {

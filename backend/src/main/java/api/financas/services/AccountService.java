@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -32,10 +34,24 @@ public class AccountService {
 
   @Transactional(readOnly = true)
   public List<AccountResponse> findAll(UserEntity owner) {
+    Map<UUID, Long> upcoming = upcomingByAccount(owner.getId());
     return accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())
         .stream()
-        .map(AccountService::toResponse)
+        .map(account -> toResponse(account, upcoming.getOrDefault(account.getId(), 0L)))
         .toList();
+  }
+
+  /**
+   * Parcelas de meses futuros por conta (ADR 0025). O saldo guardado conta todas as linhas, para a
+   * regra do livro-razão continuar valendo (ADR 0020); o saldo mostrado desconta estas.
+   */
+  Map<UUID, Long> upcomingByAccount(UUID ownerId) {
+    return ledgerEntryRepository.sumUpcomingByAccount(ownerId)
+        .stream()
+        .collect(Collectors.toMap(
+            LedgerEntryRepository.AccountUpcomingTotal::getAccountId,
+            LedgerEntryRepository.AccountUpcomingTotal::getTotalCents
+        ));
   }
 
   @Transactional
@@ -46,6 +62,7 @@ public class AccountService {
     }
     String institutionName = normalizeInstitutionName(request.type(), request.institutionName());
     requireValidOpeningDate(request.openedOn());
+    requireCardDays(request.type(), request.closingDay(), request.dueDay());
     if (accountRepository.existsWithLabelAndInstitution(
         owner.getId(), label, institutionName == null ? "" : institutionName)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
@@ -59,13 +76,15 @@ public class AccountService {
     account.setBalance(request.openingBalanceCents());
     account.setOpeningBalance(request.openingBalanceCents());
     account.setOpenedOn(request.openedOn());
+    account.setClosingDay(request.closingDay());
+    account.setDueDay(request.dueDay());
     account.setCreatedAt(now);
     account.setUpdatedAt(now);
     account.setOwner(owner);
 
     try {
       // saveAndFlush faz o índice único agir aqui, caso outra requisição crie o mesmo local.
-      return toResponse(accountRepository.saveAndFlush(account));
+      return toResponse(accountRepository.saveAndFlush(account), 0);
     } catch (DataIntegrityViolationException exception) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
     }
@@ -85,6 +104,7 @@ public class AccountService {
     }
     String institutionName = normalizeInstitutionName(account.getType(), request.institutionName());
     requireValidOpeningDate(request.openedOn());
+    requireCardDays(account.getType(), request.closingDay(), request.dueDay());
     if (accountRepository.existsWithLabelAndInstitutionExcept(
         owner.getId(), accountId, label, institutionName == null ? "" : institutionName)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
@@ -102,11 +122,14 @@ public class AccountService {
     account.setInstitutionName(institutionName);
     account.setOpeningBalance(request.openingBalanceCents());
     account.setOpenedOn(request.openedOn());
+    account.setClosingDay(request.closingDay());
+    account.setDueDay(request.dueDay());
     account.setBalance(balance);
     account.setUpdatedAt(Instant.now());
 
     try {
-      return toResponse(accountRepository.saveAndFlush(account));
+      AccountEntity saved = accountRepository.saveAndFlush(account);
+      return toResponse(saved, upcomingByAccount(owner.getId()).getOrDefault(saved.getId(), 0L));
     } catch (DataIntegrityViolationException exception) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
     }
@@ -152,6 +175,22 @@ public class AccountService {
     return institutionName;
   }
 
+  /** O cartão precisa dos dias de fechamento e de vencimento, de 1 a 31; os outros tipos, não os têm (ADR 0025). */
+  private static void requireCardDays(AccountType type, Integer closingDay, Integer dueDay) {
+    if (type != AccountType.CREDIT_CARD) {
+      if (closingDay != null || dueDay != null) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Só o cartão de crédito tem fechamento e vencimento.");
+      }
+      return;
+    }
+    if (closingDay == null || dueDay == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe os dias de fechamento e de vencimento do cartão.");
+    }
+    if (closingDay < 1 || closingDay > 31 || dueDay < 1 || dueDay > 31) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Os dias de fechamento e de vencimento vão de 1 a 31.");
+    }
+  }
+
   /**
    * A abertura não pode ser futura. Sem o fuso de quem cadastra, o limite é o dia seguinte em UTC,
    * que é a data mais adiantada possível em qualquer fuso.
@@ -165,15 +204,18 @@ public class AccountService {
     }
   }
 
-  private static AccountResponse toResponse(AccountEntity account) {
+  private static AccountResponse toResponse(AccountEntity account, long upcomingCents) {
     return new AccountResponse(
         account.getId(),
         account.getLabel(),
         account.getType(),
         account.getInstitutionName(),
-        account.getBalance(),
+        (int) (account.getBalance() - upcomingCents),
+        (int) upcomingCents,
         account.getOpeningBalance(),
-        account.getOpenedOn()
+        account.getOpenedOn(),
+        account.getClosingDay(),
+        account.getDueDay()
     );
   }
 }

@@ -51,6 +51,14 @@ public class AccountEntity {
   @Column(name = "opened_on", nullable = false)
   private LocalDate openedOn;
 
+  /** Dia do mês em que a fatura do cartão fecha; só em {@code CREDIT_CARD} (ADR 0025). */
+  @Column(name = "closing_day")
+  private Integer closingDay;
+
+  /** Dia do mês em que a fatura do cartão vence; só em {@code CREDIT_CARD} (ADR 0025). */
+  @Column(name = "due_day")
+  private Integer dueDay;
+
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 

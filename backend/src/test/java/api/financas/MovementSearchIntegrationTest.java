@@ -2,6 +2,7 @@ package api.financas;
 
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
+import api.financas.entity.LedgerEntryEntity;
 import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
@@ -83,10 +84,12 @@ class MovementSearchIntegrationTest {
 
   @Test
   void listsEveryKindNewestFirstWithItsEntriesLoaded() {
-    List<MovementEntity> page = movementRepository.findPage(filter(null, null, null, null), 0, 10);
+    List<LedgerEntryEntity> page = movementRepository.findPage(filter(null, null, null, null), 0, 10);
 
     assertEquals(List.of(withdrawal.getId(), expense.getId(), income.getId()), ids(page));
-    assertEquals(2, page.getFirst().getEntries().size());
+    // A transferência aparece pela linha de origem, com as duas linhas carregadas.
+    assertEquals(-20_000, page.getFirst().getAmount());
+    assertEquals(2, page.getFirst().getMovement().getEntries().size());
     assertEquals(new MovementTotals(3, 500_000, 30_000, 20_000), movementRepository.summarize(filter(null, null, null, null)));
   }
 
@@ -110,7 +113,7 @@ class MovementSearchIntegrationTest {
   }
 
   @Test
-  void paginatesByHeaderNotByEntry() {
+  void paginatesByItemCountingATransferOnce() {
     assertEquals(List.of(withdrawal.getId()), ids(movementRepository.findPage(filter(null, null, null, null), 0, 1)));
     assertEquals(List.of(expense.getId()), ids(movementRepository.findPage(filter(null, null, null, null), 1, 1)));
   }
@@ -137,8 +140,8 @@ class MovementSearchIntegrationTest {
     return new MovementFilter(owner.getId(), FROM, TO, kind, accountId, categoryId, search);
   }
 
-  private static List<UUID> ids(List<MovementEntity> movements) {
-    return movements.stream().map(MovementEntity::getId).toList();
+  private static List<UUID> ids(List<LedgerEntryEntity> movements) {
+    return movements.stream().map(entry -> entry.getMovement().getId()).toList();
   }
 
   private AccountEntity account(String label, AccountType type) {

@@ -11,11 +11,16 @@ import java.time.LocalDate;
  * @param openingBalanceCents saldo na data de abertura, em centavos (ADR 0010); pode ser negativo.
  * @param openedOn            data local de abertura, como "2026-01-15": o dia a partir do qual o
  *                            saldo inicial existe (ADR 0014). Não pode ser futura.
+ * @param closingDay          dia de fechamento da fatura, de 1 a 31; obrigatório no cartão e
+ *                            proibido nos outros tipos (ADR 0025)
+ * @param dueDay              dia de vencimento da fatura, de 1 a 31; como {@code closingDay}
  */
 public record CreateAccountRequest(
     @NotBlank @Size(max = 100) String label,
     @NotNull AccountType type,
     @Size(max = 120) String institutionName,
     @NotNull Integer openingBalanceCents,
-    @NotNull LocalDate openedOn
+    @NotNull LocalDate openedOn,
+    Integer closingDay,
+    Integer dueDay
 ) { }

@@ -1,13 +1,10 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
+import { isAccountType } from '../../accounts/model/account';
 import { authorizedFetch } from '../../auth/api/authApi';
 import type { SaveTransferInput, Transfer } from '../model/transfer';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-function isAccountType(value: unknown): boolean {
-  return value === 'CASH' || value === 'BANK';
 }
 
 function isTransfer(value: unknown): value is Transfer {
