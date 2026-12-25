@@ -37,7 +37,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
 - **Visão geral:** abre no mês atual, e as setas trocam o mês de todos os
   blocos: indicadores (receitas, despesas, resultado e taxa de poupança, com
   variação contra o mês anterior; nos meses passados, o saldo no fim do mês),
-  despesas por categoria, variação de cada conta e os cinco últimos lançamentos
+  despesas por categoria (as 10 maiores e as demais somadas em "Outros"), variação de cada conta e os cinco últimos lançamentos
   do mês (transferências incluídas, vindos de `/api/v1/movements`), com "Ver todas" abrindo a tela de transações no mesmo mês. O gráfico
   de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
   o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do
