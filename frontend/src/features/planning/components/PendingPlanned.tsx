@@ -21,7 +21,7 @@ type PendingPlannedProps = {
 export default function PendingPlanned({ month, timeZone, now, onOpenPlanning }: PendingPlannedProps) {
   const { version } = useFinanceData();
   const occurrences = useAsync(
-    () => fetchOccurrences(addMonths(month, -3), month, timeZone),
+    () => fetchOccurrences(addMonths(month, -12), month, timeZone),
     [month, timeZone, version],
     'Não foi possível carregar os planejados.',
   );

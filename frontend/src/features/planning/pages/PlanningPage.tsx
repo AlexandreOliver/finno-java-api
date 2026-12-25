@@ -23,7 +23,7 @@ type Panel = { kind: 'create' } | { kind: 'edit'; item: PlannedItem };
 /** Quantos meses, a partir do atual, a tela mostra. */
 const MONTHS_AHEAD = 3;
 /** Até quantos meses para trás as atrasadas aparecem. */
-const MONTHS_BACK = 3;
+const MONTHS_BACK = 12;
 
 /** "2026-12" + 2 → "2027-02". */
 export function addMonths(yearMonth: string, months: number): string {

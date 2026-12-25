@@ -23,7 +23,7 @@ As ocorrências são calculadas. `planned_occurrences` guarda só as lançadas (
 ## Regras
 
 - Mensal: todo mês no dia de `startsOn`, ou no último dia de meses mais curtos. Anual: no dia e no mês de `startsOn`.
-- Ocorrências antes do dia do cadastro não aparecem; uma pendente com data anterior a hoje é atrasada (`overdue`).
+- As ocorrências começam em `startsOn`, mesmo antes do dia do cadastro (lançamento retroativo); uma pendente com data anterior a hoje é atrasada (`overdue`).
 - Lançar cria uma receita ou despesa comum com os dados enviados, que podem diferir do previsto; o tipo deve ser o do planejado. Excluir o lançamento devolve a ocorrência para pendente.
 - Editar muda as pendentes; puladas que deixam de existir são esquecidas, lançadas continuam. Excluir o planejado mantém os lançamentos.
 - Conta ou categoria usada por um planejado não pode ser excluída (`409`).

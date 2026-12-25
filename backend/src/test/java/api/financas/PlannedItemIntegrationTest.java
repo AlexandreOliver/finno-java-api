@@ -126,18 +126,21 @@ class PlannedItemIntegrationTest {
   }
 
   @Test
-  void datesBeforeTheItemWasCreatedDoNotShowUpAndPastPendingOnesAreOverdue() {
-    PlannedItemResponse item = plannedItemService.create(owner, monthlySalary(thisMonth.minusMonths(4).atDay(1)));
-    assertTrue(occurrences(thisMonth.minusMonths(4), thisMonth.minusMonths(1)).isEmpty());
-
-    // Como se tivesse sido cadastrado três meses atrás.
-    plannedItemRepository.findById(item.id()).orElseThrow()
-        .setCreatedAt(thisMonth.minusMonths(3).atDay(1).atStartOfDay(ZONE).toInstant());
-    entityManager.flush();
+  void aRetroactiveItemShowsItsPastOccurrencesAsOverdueAndTheyCanBeRealized() {
+    // Cadastrado hoje com início no passado: as ocorrências desde o início aparecem, atrasadas.
+    LocalDate start = thisMonth.minusMonths(4).atDay(1);
+    PlannedItemResponse item = plannedItemService.create(owner, monthlySalary(start));
+    assertTrue(occurrences(thisMonth.minusMonths(6), thisMonth.minusMonths(5)).isEmpty());
 
     List<PlannedOccurrenceResponse> past = occurrences(thisMonth.minusMonths(4), thisMonth.minusMonths(1));
-    assertEquals(3, past.size());
+    assertEquals(4, past.size());
+    assertEquals(start, past.getFirst().dueOn());
     assertTrue(past.stream().allMatch(PlannedOccurrenceResponse::overdue));
+
+    PlannedOccurrenceResponse realized = plannedItemService.realize(
+        owner, item.id(), start, TIME_ZONE, salaryTransaction(480_000));
+    assertEquals(OccurrenceStatus.REALIZED, realized.status());
+    assertFalse(realized.overdue());
   }
 
   @Test

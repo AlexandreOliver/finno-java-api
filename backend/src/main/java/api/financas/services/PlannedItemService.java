@@ -117,8 +117,8 @@ public class PlannedItemService {
     List<PlannedOccurrenceResponse> result = new ArrayList<>();
     for (PlannedItemEntity item : plannedItemRepository.findAllOwned(owner.getId())) {
       Map<LocalDate, PlannedOccurrenceEntity> byDate = records.getOrDefault(item.getId(), Map.of());
-      LocalDate visibleFrom = firstVisibleDay(item, zone);
-      List<LocalDate> dates = new ArrayList<>(PlannedSchedule.between(item, start.isBefore(visibleFrom) ? visibleFrom : start, end));
+      // Desde o início, mesmo antes do cadastro: lançamentos retroativos (ADR 0026).
+      List<LocalDate> dates = new ArrayList<>(PlannedSchedule.between(item, start, end));
       // Uma lançada continua aparecendo mesmo que a regra tenha mudado depois.
       byDate.keySet().stream().filter(date -> !dates.contains(date)).forEach(dates::add);
       for (LocalDate date : dates) {
@@ -180,19 +180,13 @@ public class PlannedItemService {
   }
 
   private void requirePendingOccurrence(PlannedItemEntity item, LocalDate dueOn, String timeZone) {
-    ZoneId zone = OccurrenceTime.zone(timeZone);
-    if (dueOn.isBefore(firstVisibleDay(item, zone)) || !PlannedSchedule.occursOn(item, dueOn)) {
+    OccurrenceTime.zone(timeZone);
+    if (!PlannedSchedule.occursOn(item, dueOn)) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Este planejado não tem ocorrência nesta data.");
     }
     if (occurrenceRepository.findByPlannedItem_IdAndDueOn(item.getId(), dueOn).isPresent()) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta ocorrência já foi lançada ou pulada.");
     }
-  }
-
-  /** O dia do cadastro, no fuso de quem consulta, ou o início, se for depois. */
-  private static LocalDate firstVisibleDay(PlannedItemEntity item, ZoneId zone) {
-    LocalDate created = LocalDate.ofInstant(item.getCreatedAt(), zone);
-    return item.getStartsOn().isAfter(created) ? item.getStartsOn() : created;
   }
 
   private void apply(UserEntity owner, PlannedItemEntity item, SavePlannedItemRequest request) {
