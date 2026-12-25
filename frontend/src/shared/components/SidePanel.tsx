@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useModalFocus } from '../lib/useModalFocus';
 
 type SidePanelProps = {
   title: string;
@@ -9,8 +10,6 @@ type SidePanelProps = {
   children: ReactNode;
 };
 
-const FOCUSABLE = 'input, select, textarea, button, [href], [tabindex]:not([tabindex="-1"])';
-
 /**
  * Painel que entra pela direita, por cima da tela, para formulários (ADR 0022). Fecha com Esc,
  * com o botão de fechar ou clicando fora. Ao abrir, leva o foco ao primeiro campo; ao fechar,
@@ -18,45 +17,7 @@ const FOCUSABLE = 'input, select, textarea, button, [href], [tabindex]:not([tabi
  */
 export default function SidePanel({ title, description, onClose, children }: SidePanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const panel = panelRef.current;
-    const firstField = panel?.querySelector<HTMLElement>('input, select, textarea');
-    (firstField ?? panel)?.focus();
-
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || !panel) {
-        return;
-      }
-      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(item => !item.hasAttribute('disabled'));
-      if (items.length === 0) {
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('keydown', handleKey);
-      opener?.focus?.();
-    };
-  }, []);
+  useModalFocus(panelRef, onClose);
 
   return (
     <div className="fixed inset-0 z-40">

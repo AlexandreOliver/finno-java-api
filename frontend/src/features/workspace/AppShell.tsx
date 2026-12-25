@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react';
-import { ArrowLeftRight, CalendarClock, ChartNoAxesCombined, LayoutDashboard, LogOut, Tags, Wallet } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import {
+  ArrowLeftRight, CalendarClock, ChartNoAxesCombined, LayoutDashboard, LogOut, Menu, SquarePercent, Tags, Wallet, X,
+} from 'lucide-react';
 import Logo from '../../shared/components/Logo';
+import { useModalFocus } from '../../shared/lib/useModalFocus';
 
-export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'planning' | 'analysis' | 'categories';
+export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'planning' | 'simulator' | 'analysis' | 'categories';
 
 type AppShellProps = {
   current: WorkspacePage;
@@ -15,66 +18,130 @@ type AppShellProps = {
   children: ReactNode;
 };
 
-const navItems: { page: WorkspacePage; label: string; shortLabel?: string; icon: ReactNode }[] = [
+const navItems: { page: WorkspacePage; label: string; icon: ReactNode }[] = [
   { page: 'overview', label: 'Visão geral', icon: <LayoutDashboard aria-hidden="true" size={17} /> },
   { page: 'transactions', label: 'Transações', icon: <ArrowLeftRight aria-hidden="true" size={17} /> },
   { page: 'accounts', label: 'Contas', icon: <Wallet aria-hidden="true" size={17} /> },
-  { page: 'planning', label: 'Planejamento', shortLabel: 'Planejar', icon: <CalendarClock aria-hidden="true" size={17} /> },
-  { page: 'analysis', label: 'Análise', icon: <ChartNoAxesCombined aria-hidden="true" size={17} /> },
+  { page: 'planning', label: 'Planejamento', icon: <CalendarClock aria-hidden="true" size={17} /> },
+  { page: 'simulator', label: 'Simulador', icon: <SquarePercent aria-hidden="true" size={17} /> },
+  { page: 'analysis', label: 'Análise financeira', icon: <ChartNoAxesCombined aria-hidden="true" size={17} /> },
   { page: 'categories', label: 'Categorias', icon: <Tags aria-hidden="true" size={17} /> },
 ];
 
-export default function AppShell({ current, onNavigate, onSignOut, totalBalance, signOutError, userName, children }: AppShellProps) {
-  const signOutButton = (className: string) => (
-    <button className={className} onClick={onSignOut} type="button">
-      <LogOut aria-hidden="true" size={17} />
-      Sair
-    </button>
+type SidebarProps = Pick<AppShellProps, 'current' | 'onNavigate' | 'onSignOut' | 'totalBalance' | 'userName'>;
+
+/** O conteúdo do menu: as seções, quem entrou, o saldo total e o botão de sair. */
+function Sidebar({ current, onNavigate, onSignOut, totalBalance, userName }: SidebarProps) {
+  return (
+    <>
+      <nav aria-label="Principal" className="flex flex-col gap-1">
+        {navItems.map(item => {
+          const active = item.page === current;
+          return (
+            <button
+              aria-current={active ? 'page' : undefined}
+              className={`flex h-10 items-center gap-2.5 rounded-lg px-3 text-left ${
+                active ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:bg-finno-raised/60 hover:text-finno-ink'
+              }`}
+              key={item.page}
+              onClick={() => onNavigate(item.page)}
+              type="button"
+            >
+              {item.icon}
+              <span className="truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+      {userName && <p className="truncate px-3 pt-3 text-xs text-finno-muted">Olá, <span className="text-finno-ink">{userName}</span></p>}
+      <div className="mt-4 rounded-[10px] border border-finno-line p-3">
+        <p className="text-xs text-finno-muted">Saldo total</p>
+        <p className="num mt-0.5 text-base font-semibold">{totalBalance}</p>
+      </div>
+      <button
+        className="mt-auto flex h-10 items-center gap-2.5 rounded-lg px-3 text-finno-muted hover:bg-finno-raised/60 hover:text-finno-ink"
+        onClick={onSignOut}
+        type="button"
+      >
+        <LogOut aria-hidden="true" size={17} />
+        Sair
+      </button>
+    </>
   );
+}
+
+/** No celular, o mesmo menu num painel que entra pela esquerda. Fecha com Esc, com o "×" ou clicando fora. */
+function MobileMenu({ onClose, ...props }: SidebarProps & { onClose: () => void }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalFocus(panelRef, onClose, '[aria-current="page"]');
 
   return (
-    <div className="flex min-h-screen flex-wrap bg-finno-bg text-sm">
-      <aside className="flex max-w-full flex-[1_1_200px] flex-col gap-1 border-finno-line-soft px-3 py-4 lg:min-h-screen lg:max-w-56 lg:border-r">
+    <div className="fixed inset-0 z-40 lg:hidden">
+      <div aria-hidden="true" className="absolute inset-0 bg-[rgba(5,8,7,0.62)]" data-testid="menu-backdrop" onClick={onClose} />
+      <div
+        aria-label="Menu"
+        aria-modal="true"
+        className="absolute inset-y-0 left-0 flex w-[min(280px,85vw)] flex-col gap-1 overflow-y-auto border-r border-finno-line bg-finno-panel px-3 py-4 shadow-[24px_0_48px_rgba(0,0,0,0.4)] outline-none"
+        ref={panelRef}
+        role="dialog"
+        tabIndex={-1}
+      >
         <div className="flex items-center justify-between px-3 pb-4">
           <Logo />
-          {signOutButton('flex h-10 items-center gap-2 rounded-lg px-2 text-finno-muted hover:text-finno-ink lg:hidden')}
+          <button
+            aria-label="Fechar o menu"
+            className="grid size-9 place-items-center rounded-lg bg-finno-raised text-finno-muted hover:text-finno-ink"
+            onClick={onClose}
+            type="button"
+          >
+            <X aria-hidden="true" size={18} />
+          </button>
         </div>
-        {/* No celular, as cinco seções cabem numa linha, com o ícone acima do nome. */}
-        <nav aria-label="Principal" className="grid grid-cols-6 gap-0.5 lg:flex lg:flex-col lg:gap-1">
-          {navItems.map(item => {
-            const active = item.page === current;
-            return (
-              <button
-                aria-current={active ? 'page' : undefined}
-                className={`flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 text-[10px] min-[420px]:text-[11px] lg:h-10 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-3 lg:text-left lg:text-sm ${
-                  active ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:bg-finno-raised/60 hover:text-finno-ink'
-                }`}
-                key={item.page}
-                onClick={() => onNavigate(item.page)}
-                type="button"
-              >
-                {item.icon}
-                {item.shortLabel ? (
-                  <>
-                    <span aria-hidden="true" className="max-w-full truncate lg:hidden">{item.shortLabel}</span>
-                    <span className="max-w-full truncate max-lg:sr-only">{item.label}</span>
-                  </>
-                ) : (
-                  <span className="max-w-full truncate">{item.label}</span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-        {userName && <p className="hidden truncate px-3 pt-3 text-xs text-finno-muted lg:block">Olá, <span className="text-finno-ink">{userName}</span></p>}
-        <div className="mt-4 hidden rounded-[10px] border border-finno-line p-3 lg:block">
-          <p className="text-xs text-finno-muted">Saldo total</p>
-          <p className="num mt-0.5 text-base font-semibold">{totalBalance}</p>
-        </div>
-        {signOutButton('mt-auto hidden h-10 items-center gap-2.5 rounded-lg px-3 text-finno-muted hover:bg-finno-raised/60 hover:text-finno-ink lg:flex')}
+        <Sidebar {...props} />
+      </div>
+    </div>
+  );
+}
+
+export default function AppShell({ current, onNavigate, onSignOut, totalBalance, signOutError, userName, children }: AppShellProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const currentLabel = navItems.find(item => item.page === current)?.label ?? '';
+  const sidebar = { current, onSignOut, totalBalance, userName };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-finno-bg text-sm lg:flex-row">
+      {/* No computador, o menu fica sempre à esquerda. */}
+      <aside className="hidden w-56 shrink-0 flex-col gap-1 border-r border-finno-line-soft px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-screen">
+        <div className="px-3 pb-4"><Logo /></div>
+        <Sidebar {...sidebar} onNavigate={onNavigate} />
       </aside>
 
-      <div className="flex min-w-0 flex-[999_1_640px] flex-col">
+      {/* No celular, uma barra com o botão do menu, a marca e a seção atual. */}
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-finno-line-soft bg-finno-bg/95 px-3 backdrop-blur lg:hidden">
+        <button
+          aria-expanded={menuOpen}
+          aria-label="Abrir o menu"
+          className="grid size-10 place-items-center rounded-lg text-finno-ink hover:bg-finno-raised"
+          onClick={() => setMenuOpen(true)}
+          type="button"
+        >
+          <Menu aria-hidden="true" size={20} />
+        </button>
+        <Logo />
+        <span className="ml-auto truncate text-xs text-finno-muted">{currentLabel}</span>
+      </header>
+      {menuOpen && (
+        <MobileMenu
+          {...sidebar}
+          onClose={() => setMenuOpen(false)}
+          onNavigate={page => {
+            setMenuOpen(false);
+            onNavigate(page);
+          }}
+        />
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
         {signOutError && (
           <p className="px-4 pt-3 text-sm text-finno-red sm:px-6" role="alert">{signOutError}</p>
         )}

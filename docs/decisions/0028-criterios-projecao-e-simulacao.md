@@ -29,6 +29,7 @@ Um critério é uma regra testada mês a mês. É de um **tipo pronto**, com par
 
 - Um critério de cada tipo por usuário; o teto da fatura, um por cartão (`409` se repetir). Parâmetros que não cabem no tipo respondem `400`.
 - Editar muda o peso e os parâmetros; o tipo e o cartão não mudam.
+- Os critérios são **globais**: valem do mesmo jeito em todos os meses, sem vigência. O que muda de um mês para outro são as metas, que têm vigência própria, e os números do mês.
 - O teto da fatura é excluído junto com o cartão.
 - Os critérios de meta usam as metas da [ADR 0027](0027-metas-de-gasto-e-receita.md), cada uma com o valor que vale no mês. Uma meta anual compara o ano inteiro em que o mês está. Um critério de meta sem metas no mês passa.
 
@@ -62,7 +63,8 @@ Um único motor (`AnalysisEngine`, sem acesso ao banco) avalia os critérios em 
 
 ### Telas
 
-- **Análise** (nova seção): o simulador e a projeção dos 12 meses à esquerda, e os critérios à direita (no celular, por último). Cada mês da projeção mostra a sobra, o patrimônio e quantos critérios falham de cada peso; clicar abre as contas e cada critério. Cada opção do simulador mostra a parcela, o menor patrimônio e a situação (recomendada, cumpre tudo, desejáveis que falham, descartada); clicar mostra as falhas novas.
+- **Simulador** (nova seção, "Simulador de parcelas"): o simulador à esquerda e os critérios à direita (no celular, por último), porque são eles que decidem a recomendação. Cada opção mostra a parcela, o menor patrimônio e a situação (recomendada, cumpre tudo, desejáveis que falham, descartada); clicar mostra as falhas novas.
+- **Análise financeira** (nova seção): a projeção dos 12 meses. Cada mês mostra a sobra, o patrimônio e quantos critérios falham de cada peso; clicar abre as contas e cada critério. Um botão leva aos critérios, no Simulador. O que mais entra nesta tela ainda será discutido.
 - **Visão geral:** o bloco **Critérios do mês** com o resultado no mês escolhido. Some quando não há critérios.
 - Gravar um critério, um lançamento ou um planejado recarrega a projeção e refaz a última simulação.
 
@@ -74,6 +76,8 @@ Um único motor (`AnalysisEngine`, sem acesso ao banco) avalia os critérios em 
 - **Contar todas as falhas, inclusive as que já existiam.** Um mês já negativo descartaria todas as opções, sem dizer qual é melhor.
 - **Prever o saldo de cada conta**, com o pagamento da fatura saindo da conta do banco. Exigiria escolher a conta e o dia de cada pagamento; o patrimônio total responde à pergunta do usuário sem isso.
 - **Reserva em meses pela despesa média dos meses pedidos.** O mesmo mês teria limites diferentes na visão geral e na projeção.
+- **Critérios com vigência por mês**, como as metas. Os critérios são regras de saúde financeira que valem sempre; o que varia mês a mês já está nas metas, que os critérios de meta usam.
+- **Simulador, projeção e critérios numa tela só.** Foi a primeira versão, antes do merge; o usuário achou a tela carregada e pediu duas.
 - **Guardar as simulações.** Não foi pedido; a compra, quando feita, é lançada como qualquer outra.
 - **Juros no parcelamento.** O usuário compra sem juros; o preço à vista com desconto cobre a diferença mais comum.
 

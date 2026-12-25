@@ -5,6 +5,7 @@ import { browserTimeZone, nowLocalDateTime } from '../../shared/lib/dateTime';
 import { formatBRL } from '../../shared/lib/format';
 import { useAsync } from '../../shared/lib/useAsync';
 import AnalysisPage from '../analysis/pages/AnalysisPage';
+import SimulatorPage from '../analysis/pages/SimulatorPage';
 import AccountsPage, { type TransactionsFilters } from '../accounts/pages/AccountsPage';
 import CategoriesPage from '../categories/pages/CategoriesPage';
 import { fetchCurrentUser } from '../auth/api/userApi';
@@ -97,7 +98,8 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
             />
           )}
           {page === 'planning' && <PlanningPage now={now} timeZone={timeZone} />}
-          {page === 'analysis' && <AnalysisPage now={now} timeZone={timeZone} />}
+          {page === 'simulator' && <SimulatorPage now={now} timeZone={timeZone} />}
+          {page === 'analysis' && <AnalysisPage now={now} onManageCriteria={() => setPage('simulator')} timeZone={timeZone} />}
           {page === 'categories' && <CategoriesPage />}
         </>
       )}

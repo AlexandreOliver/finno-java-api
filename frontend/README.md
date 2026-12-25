@@ -30,7 +30,7 @@ O login e o cadastro usam a API (`/api/v1/auth/*`). O access token JWT é mantid
 somente em memória; o refresh token não fica acessível ao JavaScript.
 
 Depois de entrar, o espaço financeiro tem seis seções: **Visão geral**,
-**Transações**, **Contas**, **Planejamento**, **Análise** e **Categorias**. Todas leem e gravam pela API autenticada; não há
+**Transações**, **Contas**, **Planejamento**, **Simulador**, **Análise financeira** e **Categorias**. Todas leem e gravam pela API autenticada; não há
 dados de exemplo. Como os dados são carregados e atualizados está na
 [ADR 0016](../docs/decisions/0016-frontend-ligado-a-api.md).
 
@@ -95,14 +95,15 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   clara, um traço no valor da meta e a situação (dentro da meta, em risco,
   estourada; atingida, no caminho, abaixo)
   ([ADR 0027](../docs/decisions/0027-metas-de-gasto-e-receita.md)).
-- **Análise:** à esquerda, o simulador de compra (o que é, valor total, local,
-  categoria, data e, no cartão, "testar até" N parcelas e o preço à vista) e a
-  projeção dos próximos 12 meses; à direita (no celular, por último), os
-  critérios, cada um obrigatório ou desejável, criados e editados no painel
-  lateral. O simulador destaca a opção recomendada e mostra, para cada número de
-  parcelas, o valor da parcela, o menor patrimônio e as falhas novas. Cada mês da
-  projeção mostra a sobra, o patrimônio e quantos critérios falham; clicar abre
-  as contas do mês e cada critério. Na visão geral, o bloco **Critérios do mês**
+- **Simulador:** à esquerda, o simulador de compra (o que é, valor total, local,
+  categoria, data e, no cartão, "testar até" N parcelas e o preço à vista); à
+  direita (no celular, por último), os critérios, cada um obrigatório ou
+  desejável, criados e editados no painel lateral. O simulador destaca a opção
+  recomendada e mostra, para cada número de parcelas, o valor da parcela, o menor
+  patrimônio e as falhas novas.
+- **Análise financeira:** a projeção dos próximos 12 meses. Cada mês mostra a
+  sobra, o patrimônio e quantos critérios falham; clicar abre as contas do mês e
+  cada critério. "Editar critérios" leva ao Simulador. Na visão geral, o bloco **Critérios do mês**
   mostra o resultado no mês escolhido
   ([ADR 0028](../docs/decisions/0028-criterios-projecao-e-simulacao.md)).
 - **Categorias:** as padrão e as criadas pelo usuário, separadas em despesas e
@@ -114,7 +115,9 @@ dados de exemplo. Como os dados são carregados e atualizados está na
 Os formulários abrem num painel lateral, que fecha com Esc, com o "×" ou
 clicando fora, e devolve o foco a quem o abriu.
 
-No celular, as seis seções ficam numa linha só (Planejamento aparece como "Planejar"), com o ícone acima do nome, e
+No celular, uma barra no topo tem o botão ☰, que abre o mesmo menu do computador
+num painel pela esquerda (fecha com Esc, com o "×", clicando fora ou ao escolher a
+seção; [ADR 0029](../docs/decisions/0029-menu-lateral-no-celular.md)), e
 o mês da visão geral fica centralizado, numa fonte menor, com as setas ao lado e,
 nos meses passados, um ícone para voltar ao mês atual na mesma linha.
 
@@ -140,7 +143,7 @@ npm run build
 - `src/features/accounts/`: cliente de `/api/v1/accounts` (inclusive as faturas do cartão), tela de contas, faturas do cartão, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
 - `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
 - `src/features/goals/`: cliente de `/api/v1/goals`, formulário de meta, lista de metas do Planejamento e progresso na visão geral.
-- `src/features/analysis/`: cliente de `/api/v1/criteria` e `/api/v1/analysis`, tela de Análise, simulador, projeção, lista e formulário de critérios e o bloco de critérios da visão geral.
+- `src/features/analysis/`: cliente de `/api/v1/criteria` e `/api/v1/analysis`, telas de Simulador e de Análise financeira, simulador, projeção, lista e formulário de critérios e o bloco de critérios da visão geral.
 - `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.

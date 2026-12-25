@@ -4,6 +4,7 @@ import type { Account, Category } from '../finance/model';
 import { FinanceDataProvider } from '../finance/FinanceDataContext';
 import CriterionForm from './components/CriterionForm';
 import AnalysisPage from './pages/AnalysisPage';
+import SimulatorPage from './pages/SimulatorPage';
 import { describeCriterion, describeItem, type Criterion, type Projection, type SimulationResult } from './model/analysis';
 
 vi.mock('../auth/api/authApi', () => ({ authorizedFetch: vi.fn() }));
@@ -75,7 +76,7 @@ describe('análise', () => {
     }));
   });
 
-  test('a tela mostra a projeção, simula uma compra e destaca a opção recomendada', async () => {
+  test('o simulador e a análise mostram a projeção, simulam uma compra e destacam a opção recomendada', async () => {
     const projection: Projection = {
       today: '2026-12-25',
       months: [
@@ -122,7 +123,12 @@ describe('análise', () => {
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
 
-    render(<FinanceDataProvider><AnalysisPage now="2026-12-25T10:00" timeZone="America/Sao_Paulo" /></FinanceDataProvider>);
+    render(
+      <FinanceDataProvider>
+        <SimulatorPage now="2026-12-25T10:00" timeZone="America/Sao_Paulo" />
+        <AnalysisPage now="2026-12-25T10:00" timeZone="America/Sao_Paulo" />
+      </FinanceDataProvider>,
+    );
 
     const criteria = await screen.findByRole('list', { name: 'Critérios' });
     expect(criteria.textContent).toMatch(/Sobra mínima no mês.*Obrigatório/);

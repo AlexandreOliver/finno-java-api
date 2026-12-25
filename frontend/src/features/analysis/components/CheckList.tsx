@@ -5,7 +5,7 @@ import { criterionTitle, describeItem } from '../model/analysis';
 /** Resultado de cada critério num mês, com o que foi comparado em cada item. */
 export default function CheckList({ checks, criteria }: { checks: Check[]; criteria: Criterion[] }) {
   if (checks.length === 0) {
-    return <p className="text-xs text-finno-muted">Nenhum critério para avaliar. Crie um ao lado.</p>;
+    return <p className="text-xs text-finno-muted">Nenhum critério para avaliar. Crie um no Simulador.</p>;
   }
   return (
     <ul className="flex flex-col gap-1.5">

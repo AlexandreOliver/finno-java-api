@@ -543,6 +543,24 @@ describe('workspace', () => {
     expect(screen.getByRole('heading', { name: 'Transações' })).toBeInTheDocument();
     await screen.findByRole('table', { name: /transações filtradas/i });
   });
+
+  test('no celular, o menu abre num painel lateral e fecha ao escolher a seção', async () => {
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir o menu' }));
+    const menu = screen.getByRole('dialog', { name: 'Menu' });
+    expect(within(menu).getByRole('button', { name: 'Visão geral' })).toHaveAttribute('aria-current', 'page');
+    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: 'Visão geral' }));
+    fireEvent.click(within(menu).getByRole('button', { name: 'Contas' }));
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Contas' })).toBeInTheDocument();
+
+    const opener = screen.getByRole('button', { name: 'Abrir o menu' });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(opener);
+  });
 });
 
 describe('transactions', () => {

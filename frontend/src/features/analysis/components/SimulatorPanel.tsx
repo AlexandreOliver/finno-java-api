@@ -126,7 +126,7 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
     <section aria-labelledby="simulator-title" className="panel flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-2.5">
         <h2 className="text-sm font-semibold" id="simulator-title">Simular uma compra</h2>
-        <span className="text-xs text-finno-muted">em quantas vezes cabe nas suas contas? Nada é gravado.</span>
+        <span className="text-xs text-finno-muted">o valor, onde e até quantas parcelas testar</span>
       </div>
       <form aria-busy={running} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3" noValidate onSubmit={handleSubmit}>
         <label className="block text-xs text-finno-muted">
