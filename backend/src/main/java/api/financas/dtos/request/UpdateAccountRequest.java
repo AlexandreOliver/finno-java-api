@@ -8,11 +8,12 @@ import java.time.LocalDate;
 
 /**
  * Corpo de {@code PUT /api/v1/accounts/{id}}: substitui os campos editáveis (ADR 0015).
- * O tipo ({@code CASH}, {@code BANK} ou {@code CREDIT_CARD}) não muda; o saldo atual é recalculado
+ * O tipo ({@code CASH}, {@code BANK}, {@code INVESTMENT} ou {@code CREDIT_CARD}) não muda; o saldo atual é recalculado
  * a partir do saldo inicial. Fechamento e vencimento só existem no cartão (ADR 0025).
  *
  * @param openingBalanceCents novo saldo na data de abertura, em centavos; pode ser negativo
  * @param openedOn            nova data local de abertura; não pode ser futura
+ * @param emergencyReserve    faz parte da reserva de emergência (ADR 0030); nulo mantém como está
  */
 public record UpdateAccountRequest(
     @NotBlank @Size(max = 100) String label,
@@ -20,5 +21,6 @@ public record UpdateAccountRequest(
     @NotNull Integer openingBalanceCents,
     @NotNull LocalDate openedOn,
     Integer closingDay,
-    Integer dueDay
+    Integer dueDay,
+    Boolean emergencyReserve
 ) { }

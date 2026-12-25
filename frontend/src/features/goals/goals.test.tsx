@@ -5,7 +5,7 @@ import { FinanceDataProvider } from '../finance/FinanceDataContext';
 import GoalForm from './components/GoalForm';
 import GoalsPanel from './components/GoalsPanel';
 import GoalProgressList from './components/GoalProgressList';
-import { describeGoal, describeValidity, type GoalProgress } from './model/goal';
+import { describeGoal, describeTarget, describeValidity, type GoalProgress } from './model/goal';
 
 vi.mock('../auth/api/authApi', () => ({ authorizedFetch: vi.fn() }));
 const { authorizedFetch } = await import('../auth/api/authApi');
@@ -22,7 +22,9 @@ const categories: Category[] = [
 
 const progress = (overrides: Partial<GoalProgress>): GoalProgress => ({
   goalId: 'g1', type: 'SAIDA', categoryId: 'cat-food', categoryLabel: 'Alimentação', period: 'MONTHLY', amountCents: 100000,
-  periodStart: '2026-12-01', periodEnd: '2026-12-31', realizedCents: 30000, pendingCents: 0, status: 'WITHIN', ...overrides,
+  percent: null, months: null, targetCents: overrides.amountCents ?? 100000, baseCents: null,
+  periodStart: '2026-12-01', periodEnd: '2026-12-31', realizedCents: 30000, pendingCents: 0, status: 'WITHIN',
+  usesReserveAccounts: false, estimatedCompletion: null, ...overrides,
 });
 
 afterEach(() => {
@@ -45,7 +47,7 @@ describe('metas', () => {
     fireEvent.change(screen.getByLabelText(/gastar no máximo/i), { target: { value: '1.000,00' } });
     fireEvent.click(screen.getByRole('button', { name: /criar meta/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({
-      type: 'SAIDA', categoryId: 'cat-food', period: 'MONTHLY', amountCents: 100000, month: '2026-12', onlyThisPeriod: false,
+      type: 'SAIDA', categoryId: 'cat-food', period: 'MONTHLY', amountCents: 100000, percent: null, months: null, month: '2026-12', onlyThisPeriod: false,
     }));
     unmount();
 
@@ -58,7 +60,7 @@ describe('metas', () => {
     fireEvent.change(screen.getByLabelText(/receber pelo menos/i), { target: { value: '60000' } });
     fireEvent.click(screen.getByRole('button', { name: /criar meta/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({
-      type: 'ENTRADA', categoryId: null, period: 'YEARLY', amountCents: 6000000, month: '2026-12', onlyThisPeriod: true,
+      type: 'ENTRADA', categoryId: null, period: 'YEARLY', amountCents: 6000000, percent: null, months: null, month: '2026-12', onlyThisPeriod: true,
     }));
   });
 
@@ -66,16 +68,16 @@ describe('metas', () => {
     const onSubmit = vi.fn().mockResolvedValue('');
     const goal = {
       id: 'g1', type: 'SAIDA' as const, categoryId: 'cat-food', categoryLabel: 'Alimentação', period: 'MONTHLY' as const,
-      amountCents: 80000, startsOn: '2026-10', endsOn: null,
+      amountCents: 80000, percent: null, months: null, startsOn: '2026-10', endsOn: null,
     };
     render(<GoalForm categories={categories} editing={goal} month="2027-01" onCancel={vi.fn()} onSubmit={onSubmit} />);
-    expect(screen.getByText('Por mês, desde out/2026')).toBeTruthy();
+    expect(screen.getByText(/^No máximo R\$\s800,00 por mês, desde out\/2026$/)).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Tipo da meta' })).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/gastar no máximo/i), { target: { value: '1.200,00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Só em jan/2027' }));
     fireEvent.click(screen.getByRole('button', { name: /salvar alterações/i }));
-    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({ amountCents: 120000, month: '2027-01', scope: 'ONLY_THIS' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({ amountCents: 120000, percent: null, months: null, month: '2027-01', scope: 'ONLY_THIS' }));
   });
 
   test('descreve a vigência', () => {
@@ -83,6 +85,69 @@ describe('metas', () => {
     expect(describeValidity({ period: 'MONTHLY', startsOn: '2027-01', endsOn: '2027-01' })).toBe('só em jan/2027');
     expect(describeValidity({ period: 'MONTHLY', startsOn: '2026-12', endsOn: '2027-03' })).toBe('de dez/2026 a mar/2027');
     expect(describeValidity({ period: 'YEARLY', startsOn: '2026-01', endsOn: '2028-01' })).toBe('de 2026 a 2028');
+  });
+
+  test('cria uma meta de poupança em percentual do salário e uma de reserva em meses', async () => {
+    const onSubmit = vi.fn().mockResolvedValue('');
+    const { unmount } = render(<GoalForm categories={categories} month="2026-12" onCancel={vi.fn()} onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Poupança' }));
+    expect(screen.queryByRole('group', { name: 'Período' })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/sobre as receitas de/i), { target: { value: 'cat-salary' } });
+    fireEvent.change(screen.getByLabelText(/quantos %/i), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: /criar meta/i }));
+    expect(screen.getByText(/percentual inteiro de 1 a 100/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/quantos %/i), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: /criar meta/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({
+      type: 'SAVINGS', categoryId: 'cat-salary', period: 'MONTHLY', amountCents: null, percent: 30, months: null, month: '2026-12', onlyThisPeriod: false,
+    }));
+    unmount();
+
+    render(<GoalForm categories={categories} month="2026-12" onCancel={vi.fn()} onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reserva' }));
+    expect(screen.queryByLabelText(/categoria/i)).toBeNull();
+    expect((screen.getByLabelText(/quantos meses do gasto médio/i) as HTMLInputElement).value).toBe('6');
+    fireEvent.click(screen.getByRole('button', { name: /criar meta/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({
+      type: 'EMERGENCY_RESERVE', categoryId: null, period: 'MONTHLY', amountCents: null, percent: null, months: 6, month: '2026-12', onlyThisPeriod: false,
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Valor' }));
+    fireEvent.change(screen.getByLabelText(/ter guardado pelo menos/i), { target: { value: '15.000,00' } });
+    fireEvent.click(screen.getByRole('button', { name: /criar meta/i }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: 'EMERGENCY_RESERVE', amountCents: 1500000, months: null,
+    })));
+  });
+
+  test('mostra a base da poupança e a previsão da reserva', () => {
+    render(
+      <GoalProgressList
+        goals={[
+          progress({
+            goalId: 's', type: 'SAVINGS', categoryLabel: 'Salário', amountCents: null, percent: 30, targetCents: 150000,
+            baseCents: 500000, realizedCents: 100000, status: 'ON_TRACK', usesReserveAccounts: true,
+          }),
+          progress({
+            goalId: 'r', type: 'EMERGENCY_RESERVE', categoryId: null, categoryLabel: null, amountCents: null, months: 6,
+            targetCents: 1500000, baseCents: 250000, realizedCents: 900000, status: 'BELOW', usesReserveAccounts: false,
+            estimatedCompletion: '2027-06',
+          }),
+        ]}
+        label="Progresso"
+      />,
+    );
+    const items = within(screen.getByRole('list', { name: 'Progresso' })).getAllByRole('listitem');
+    expect(items[0].textContent).toMatch(/Poupança do Salário.*no mês.*R\$\s1\.000,00 de R\$\s1\.500,00.*faltam R\$\s500,00.*30% de R\$\s5\.000,00 de Salário/);
+    expect(items[1].textContent).toMatch(/Reserva de emergência.*Abaixo.*R\$\s9\.000,00 de R\$\s15\.000,00/);
+    expect(items[1].textContent).toMatch(/6 × gasto médio de R\$\s2\.500,00.*completa em jun\/2027.*usa o patrimônio total/);
+  });
+
+  test('descreve o alvo de cada tipo de meta', () => {
+    const base = { categoryLabel: null, period: 'MONTHLY' as const, amountCents: null, percent: null, months: null };
+    expect(describeTarget({ ...base, type: 'SAVINGS', percent: 30 })).toBe('Guardar 30% das receitas por mês');
+    expect(describeTarget({ ...base, type: 'SAVINGS', amountCents: 100000 })).toMatch(/^Guardar R\$\s1\.000,00 por mês$/);
+    expect(describeTarget({ ...base, type: 'EMERGENCY_RESERVE', months: 6 })).toBe('6 meses do gasto médio');
+    expect(describeGoal({ type: 'SAVINGS', categoryLabel: 'Salário' })).toBe('Poupança do Salário');
   });
 
   test('mostra quanto resta, quanto passou e o que está planejado', () => {
@@ -105,7 +170,7 @@ describe('metas', () => {
   test('no Planejamento, lista as metas do mês e tira uma só daquele mês', async () => {
     let goals = [{
       id: 'g1', type: 'SAIDA', categoryId: 'cat-food', categoryLabel: 'Alimentação', period: 'MONTHLY', amountCents: 80000,
-      startsOn: '2026-10', endsOn: null,
+      percent: null, months: null, startsOn: '2026-10', endsOn: null,
     }];
     authorizedFetchMock.mockImplementation(async (input, init) => {
       const url = String(input);

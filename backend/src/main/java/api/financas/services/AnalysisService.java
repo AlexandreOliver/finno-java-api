@@ -9,10 +9,12 @@ import api.financas.dtos.response.SimulationResponse;
 import api.financas.dtos.response.SimulationResponse.Failure;
 import api.financas.dtos.response.SimulationResponse.MonthSummary;
 import api.financas.dtos.response.SimulationResponse.Option;
+import api.financas.dtos.response.StatisticsResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
+import api.financas.enums.GoalKind;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
@@ -179,6 +181,93 @@ public class AnalysisService {
     return new SimulationResponse(range.getFirst().toString(), range.getLast().toString(), recommended, options);
   }
 
+  /**
+   * A reserva de emergência no fim do mês (ADR 0030), para a meta de reserva.
+   *
+   * @param realizedCents        o lançado até o fim do mês, nas contas de reserva (ou no total)
+   * @param pendingCents         os planejados pendentes dessas contas até o fim do mês
+   * @param averageExpenseCents  gasto médio dos {@value AnalysisEngine#AVERAGE_MONTHS} meses anteriores
+   * @param monthlyGrowthCents   quanto a reserva cresceu por mês, em média, nos 6 meses anteriores
+   *                             (transferências e rendimentos); zero sem histórico
+   */
+  public record ReserveStatus(boolean usesReserveAccounts, long realizedCents, long pendingCents,
+                              long averageExpenseCents, long monthlyGrowthCents) { }
+
+  /** A reserva de emergência no fim do mês, com o gasto médio e o ritmo de crescimento. */
+  @Transactional(readOnly = true)
+  public ReserveStatus reserveStatus(UserEntity owner, YearMonth month, String timeZone) {
+    LocalDate today = LocalDate.now(OccurrenceTime.zone(timeZone));
+    Data data = load(owner, List.of(month), today, timeZone);
+    long realized = AnalysisEngine.realizedReserveEnd(data, month);
+    long total = AnalysisEngine.reserveEnd(data, month);
+    YearMonth start = month.minusMonths(AnalysisEngine.AVERAGE_MONTHS + 1L);
+    if (data.firstMonth() != null && start.isBefore(data.firstMonth())) {
+      start = data.firstMonth();
+    }
+    YearMonth previous = month.minusMonths(1);
+    long span = start.until(previous, java.time.temporal.ChronoUnit.MONTHS);
+    long growth = span < 1 ? 0
+        : (AnalysisEngine.realizedReserveEnd(data, previous) - AnalysisEngine.realizedReserveEnd(data, start)) / span;
+    return new ReserveStatus(!data.reserveAccounts().isEmpty(), realized, total - realized,
+        AnalysisEngine.averageExpense(data, month, AnalysisEngine.AVERAGE_MONTHS).cents(), growth);
+  }
+
+  /** Indicadores em relação ao mês (o atual, quando nulo): gasto médio, gasto anual, reserva (ADR 0030). */
+  @Transactional(readOnly = true)
+  public StatisticsResponse statistics(UserEntity owner, YearMonth reference, String timeZone) {
+    LocalDate today = LocalDate.now(OccurrenceTime.zone(timeZone));
+    YearMonth month = reference == null ? YearMonth.from(today) : reference;
+    if (month.getYear() < 2000 || month.getYear() > 2100) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mês fora do intervalo aceito.");
+    }
+    YearMonth january = YearMonth.of(month.getYear() - 1, 1);
+    Data data = load(owner, monthsBetween(january, month), today, timeZone);
+    AnalysisEngine.Average average6 = AnalysisEngine.averageExpense(data, month, 6);
+    AnalysisEngine.Average average12 = AnalysisEngine.averageExpense(data, month, 12);
+    long revenue12 = 0;
+    long expense12 = 0;
+    int counted12 = 0;
+    for (int back = 1; back <= 12; back++) {
+      YearMonth previous = month.minusMonths(back);
+      if (data.firstMonth() != null && previous.isBefore(data.firstMonth())) {
+        continue;
+      }
+      counted12++;
+      revenue12 += AnalysisEngine.monthTotal(data, previous, TransactionType.ENTRADA);
+      expense12 += AnalysisEngine.monthTotal(data, previous, TransactionType.SAIDA);
+    }
+    long yearToDate = realizedExpense(data, YearMonth.of(month.getYear(), 1), month);
+    long previousYear = realizedExpense(data, YearMonth.of(month.getYear() - 1, 1), YearMonth.of(month.getYear() - 1, 12));
+    long reserve = AnalysisEngine.realizedReserveEnd(data, month);
+    return new StatisticsResponse(
+        month.toString(),
+        average6.cents(),
+        average6.months(),
+        average12.cents(),
+        average12.months(),
+        counted12 == 0 ? 0 : Math.round((double) revenue12 / counted12),
+        revenue12 == 0 ? null : (int) Math.round(100.0 * (revenue12 - expense12) / revenue12),
+        expense12,
+        yearToDate,
+        previousYear,
+        reserve,
+        !data.reserveAccounts().isEmpty(),
+        average6.cents() == 0 ? null : Math.round(10.0 * reserve / average6.cents()) / 10.0
+    );
+  }
+
+  /** Gasto lançado de {@code from} a {@code to}, sem os planejados. */
+  private static long realizedExpense(Data data, YearMonth from, YearMonth to) {
+    return data.flows().stream()
+        .filter(flow -> !flow.pending() && flow.type() == TransactionType.SAIDA)
+        .filter(flow -> {
+          YearMonth month = YearMonth.from(flow.date());
+          return !month.isBefore(from) && !month.isAfter(to);
+        })
+        .mapToLong(Flow::amountCents)
+        .sum();
+  }
+
   private interface FailureVisitor {
     void visit(Check check, Item item);
   }
@@ -200,41 +289,33 @@ public class AnalysisService {
 
   /**
    * Carrega os dados: as linhas do livro-razão e os planejados pendentes de janeiro do primeiro ano
-   * (ou do mês anterior ao primeiro, para a fatura do cartão) até dezembro do último ano, para as
-   * metas anuais, cobrindo pelo menos os 12 meses da despesa média da reserva; e o patrimônio no fim
-   * de cada mês com o que já foi lançado.
+   * (ou de 7 meses antes do primeiro, para o gasto médio e o ritmo da reserva, ADR 0030) até
+   * dezembro do último ano, para as metas anuais; e o patrimônio (total e da reserva) no fim de cada
+   * mês com o que já foi lançado.
    */
   private Data load(UserEntity owner, List<YearMonth> range, LocalDate today, String timeZone) {
     YearMonth first = range.getFirst();
-    // Até onde a reserva mínima olha a despesa média, mesmo quando a janela pedida é menor.
-    YearMonth baseLast = first.plusMonths(AnalysisEngine.RESERVE_BASE_MONTHS - 1L);
-    YearMonth last = range.getLast().isAfter(baseLast) ? range.getLast() : baseLast;
+    YearMonth last = range.getLast();
+    YearMonth earliest = first.minusMonths(AnalysisEngine.AVERAGE_MONTHS + 1L);
     LocalDate january = LocalDate.of(first.getYear(), 1, 1);
-    LocalDate previous = first.minusMonths(1).atDay(1);
-    LocalDate loadFrom = previous.isBefore(january) ? previous : january;
+    LocalDate loadFrom = earliest.atDay(1).isBefore(january) ? earliest.atDay(1) : january;
     LocalDate loadTo = LocalDate.of(last.getYear(), 12, 31);
     LocalDateTime toExclusive = loadTo.plusDays(1).atStartOfDay();
 
     List<AccountEntity> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
-    long total = accounts.stream().mapToLong(AccountEntity::getBalance).sum();
-    long afterWindow = ledgerEntryRepository.sumFrom(owner.getId(), toExclusive);
-    List<AnalysisEntry> entries = ledgerEntryRepository.findForAnalysis(owner.getId(), loadFrom.atStartOfDay(), toExclusive);
-
-    Map<YearMonth, Long> realizedEnd = new HashMap<>();
-    for (YearMonth month : range) {
-      LocalDate end = month.atEndOfMonth();
-      long later = afterWindow;
-      for (AnalysisEntry entry : entries) {
-        if (entry.occurredAt().toLocalDate().isAfter(end)) {
-          later += entry.amount();
-        }
+    Set<UUID> reserveAccounts = new HashSet<>();
+    for (AccountEntity account : accounts) {
+      if (account.isEmergencyReserve()) {
+        reserveAccounts.add(account.getId());
       }
-      long openedLater = accounts.stream()
-          .filter(account -> account.getOpenedOn().isAfter(end))
-          .mapToLong(AccountEntity::getOpeningBalance)
-          .sum();
-      realizedEnd.put(month, total - later - openedLater);
     }
+    List<AnalysisEntry> entries = ledgerEntryRepository.findForAnalysis(owner.getId(), loadFrom.atStartOfDay(), toExclusive);
+    Map<YearMonth, Long> realizedEnd = endBalances(accounts, entries, earliest, last,
+        ledgerEntryRepository.sumFrom(owner.getId(), toExclusive), account -> true);
+    Map<YearMonth, Long> realizedReserveEnd = reserveAccounts.isEmpty() ? Map.of()
+        : endBalances(accounts, entries, earliest, last,
+            ledgerEntryRepository.sumFromInAccounts(owner.getId(), reserveAccounts, toExclusive),
+            account -> reserveAccounts.contains(account.getId()));
 
     List<Flow> flows = new ArrayList<>();
     for (AnalysisEntry entry : entries) {
@@ -257,6 +338,7 @@ public class AnalysisService {
       }
     }
     List<GoalSpec> goals = goalRepository.findAllOwned(owner.getId()).stream()
+        .filter(goal -> goal.getKind() == GoalKind.SAIDA || goal.getKind() == GoalKind.ENTRADA)
         .map(goal -> new GoalSpec(goal.getKind(),
             goal.getCategory() == null ? null : goal.getCategory().getId(),
             goal.getCategory() == null ? null : goal.getCategory().getLabel(),
@@ -267,7 +349,47 @@ public class AnalysisService {
             criterion.getAmountCents(), criterion.getPercent(), criterion.getMonths(),
             criterion.getAccount() == null ? null : criterion.getAccount().getId()))
         .toList();
-    return new Data(today, flows, realizedEnd, cards, goals, criteria);
+    YearMonth firstMonth = accounts.stream()
+        .map(account -> YearMonth.from(account.getOpenedOn()))
+        .min(YearMonth::compareTo)
+        .orElse(null);
+    return new Data(today, flows, realizedEnd, cards, goals, criteria, reserveAccounts, realizedReserveEnd, firstMonth);
+  }
+
+  /**
+   * Saldo das contas escolhidas no fim de cada mês, só com o que já foi lançado: o saldo de hoje
+   * (que conta todas as linhas) menos as linhas depois do fim do mês e os saldos iniciais das contas
+   * abertas depois dele.
+   */
+  private static Map<YearMonth, Long> endBalances(List<AccountEntity> accounts, List<AnalysisEntry> entries,
+                                                  YearMonth from, YearMonth to, long afterWindow,
+                                                  java.util.function.Predicate<AccountEntity> include) {
+    Set<UUID> ids = new HashSet<>();
+    long total = 0;
+    for (AccountEntity account : accounts) {
+      if (include.test(account)) {
+        ids.add(account.getId());
+        total += account.getBalance();
+      }
+    }
+    Map<YearMonth, Long> result = new HashMap<>();
+    for (YearMonth month = from; !month.isAfter(to); month = month.plusMonths(1)) {
+      LocalDate end = month.atEndOfMonth();
+      long later = afterWindow;
+      for (AnalysisEntry entry : entries) {
+        if (ids.contains(entry.accountId()) && entry.occurredAt().toLocalDate().isAfter(end)) {
+          later += entry.amount();
+        }
+      }
+      long openedLater = 0;
+      for (AccountEntity account : accounts) {
+        if (ids.contains(account.getId()) && account.getOpenedOn().isAfter(end)) {
+          openedLater += account.getOpeningBalance();
+        }
+      }
+      result.put(month, total - later - openedLater);
+    }
+    return result;
   }
 
   private static List<YearMonth> monthsBetween(YearMonth first, YearMonth last) {

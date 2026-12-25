@@ -1,6 +1,6 @@
 # ADR 0028: Critérios, projeção e simulador de compras
 
-- Status: Adotada
+- Status: Adotada; a regra da reserva mínima foi alterada pela [ADR 0030](0030-reserva-de-emergencia-e-metas-de-poupanca.md)
 
 ## Contexto
 
@@ -40,7 +40,7 @@ Um único motor (`AnalysisEngine`, sem acesso ao banco) avalia os critérios em 
 - **Receitas, despesas e parcelas** do mês: as linhas do livro-razão com data no mês (cada parcela no mês dela, [ADR 0025](0025-cartao-de-credito-e-compras-parceladas.md)), mais os planejados pendentes com data no mês. Transferências, inclusive o pagamento da fatura, não contam.
 - **Patrimônio no fim do mês:** a soma dos saldos com o que foi lançado até o fim do mês, mais os planejados pendentes até lá. É o mesmo "saldo total" da visão geral; não se prevê de qual conta sai cada fatura. Como as parcelas futuras já estão no saldo da conta (ADR 0020), elas descem o patrimônio no mês de cada uma.
 - **Fatura do cartão:** a soma das compras do cartão pelo mês da fatura, conforme o dia de fechamento, como em `GET /accounts/{id}/invoices`.
-- **Reserva em meses:** N × a despesa média dos 12 meses a partir do primeiro mês avaliado. Assim o limite de um mês é o mesmo na visão geral (que pede 1 mês) e na projeção (que pede 12).
+- **Reserva em meses:** N × a despesa média dos 12 meses a partir do primeiro mês avaliado. (Substituído pela [ADR 0030](0030-reserva-de-emergencia-e-metas-de-poupanca.md): a reserva passa a usar as contas marcadas como reserva e o gasto médio dos 6 meses anteriores de cada mês.) Assim o limite de um mês é o mesmo na visão geral (que pede 1 mês) e na projeção (que pede 12).
 - A taxa de poupança e o peso das parcelas usam a receita do próprio mês.
 - Um critério passa no mês quando todos os seus itens passam (nos critérios de meta, um item por meta).
 

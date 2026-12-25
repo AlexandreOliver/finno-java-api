@@ -14,6 +14,8 @@ import java.time.LocalDate;
  * @param closingDay          dia de fechamento da fatura, de 1 a 31; obrigatório no cartão e
  *                            proibido nos outros tipos (ADR 0025)
  * @param dueDay              dia de vencimento da fatura, de 1 a 31; como {@code closingDay}
+ * @param emergencyReserve    faz parte da reserva de emergência (ADR 0030); opcional, falso por
+ *                            padrão, e proibido no cartão
  */
 public record CreateAccountRequest(
     @NotBlank @Size(max = 100) String label,
@@ -22,5 +24,6 @@ public record CreateAccountRequest(
     @NotNull Integer openingBalanceCents,
     @NotNull LocalDate openedOn,
     Integer closingDay,
-    Integer dueDay
+    Integer dueDay,
+    Boolean emergencyReserve
 ) { }

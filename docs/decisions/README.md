@@ -33,6 +33,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0027: Metas de gasto e de receita](0027-metas-de-gasto-e-receita.md)
 - [ADR 0028: Critérios, projeção e simulador de compras](0028-criterios-projecao-e-simulacao.md)
 - [ADR 0029: Menu lateral no celular](0029-menu-lateral-no-celular.md)
+- [ADR 0030: Reserva de emergência, metas de poupança e indicadores](0030-reserva-de-emergencia-e-metas-de-poupanca.md)
 
 ## Modelo para novas decisões
 

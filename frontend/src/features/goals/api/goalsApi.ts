@@ -1,6 +1,6 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
-import type { Goal, GoalChangeScope, GoalProgress, SaveGoalInput, UpdateGoalInput } from '../model/goal';
+import { GOAL_KINDS, type Goal, type GoalChangeScope, type GoalKind, type GoalProgress, type SaveGoalInput, type UpdateGoalInput } from '../model/goal';
 
 const BASE = '/api/v1/goals';
 const STATUSES = ['WITHIN', 'AT_RISK', 'EXCEEDED', 'REACHED', 'ON_TRACK', 'BELOW'];
@@ -9,12 +9,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+const intOrNull = (value: unknown) => value === null || Number.isInteger(value);
+
 function hasGoalFields(value: Record<string, unknown>): boolean {
-  return (value.type === 'ENTRADA' || value.type === 'SAIDA')
+  return GOAL_KINDS.includes(value.type as GoalKind)
     && (value.categoryId === null || typeof value.categoryId === 'string')
     && (value.categoryLabel === null || typeof value.categoryLabel === 'string')
     && (value.period === 'MONTHLY' || value.period === 'YEARLY')
-    && Number.isInteger(value.amountCents);
+    && intOrNull(value.amountCents)
+    && intOrNull(value.percent)
+    && intOrNull(value.months);
 }
 
 function isGoal(value: unknown): value is Goal {
@@ -33,6 +37,10 @@ function isProgress(value: unknown): value is GoalProgress {
     && typeof value.periodEnd === 'string'
     && Number.isInteger(value.realizedCents)
     && Number.isInteger(value.pendingCents)
+    && Number.isInteger(value.targetCents)
+    && intOrNull(value.baseCents)
+    && typeof value.usesReserveAccounts === 'boolean'
+    && (value.estimatedCompletion === null || typeof value.estimatedCompletion === 'string')
     && STATUSES.includes(value.status as string);
 }
 

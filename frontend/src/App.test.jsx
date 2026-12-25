@@ -51,7 +51,7 @@ function createFakeApi() {
     + sum(state.transactions.filter(tx => tx.accountId === account.id), signed)
     + sum(state.transfers, t => (t.targetAccountId === account.id ? t.amountCents : 0) - (t.sourceAccountId === account.id ? t.amountCents : 0));
   const accountJson = account => ({
-    closingDay: null,
+    emergencyReserve: false, closingDay: null,
     dueDay: null,
     ...account,
     balanceCents: balanceOf(account),
@@ -279,6 +279,14 @@ function createFakeApi() {
     }
     if (method === 'GET' && pathname === '/api/v1/analysis/projection') {
       return json({ today: '2026-12-21', months: [] });
+    }
+    if (method === 'GET' && pathname === '/api/v1/statistics') {
+      return json({
+        month: '2026-12', averageMonthlyExpense6Cents: 250000, averageMonths6: 6, averageMonthlyExpense12Cents: 240000,
+        averageMonths12: 12, averageMonthlyRevenue12Cents: 500000, averageSavingsRate12Percent: 52,
+        last12MonthsExpenseCents: 2880000, yearToDateExpenseCents: 2700000, previousYearExpenseCents: 3000000,
+        reserveCents: 900000, usesReserveAccounts: true, reserveMonths: 3.6,
+      });
     }
 
     throw new Error(`Unexpected request: ${method} ${pathname}`);
@@ -871,7 +879,7 @@ describe('accounts', () => {
       institutionName: 'Banco Teste',
       openingBalanceCents: -8000,
       openedOn: '2026-06-15',
-      closingDay: null,
+      emergencyReserve: false, closingDay: null,
       dueDay: null,
     });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
@@ -897,7 +905,7 @@ describe('accounts', () => {
       institutionName: null,
       openingBalanceCents: 25000,
       openedOn: '2026-01-01',
-      closingDay: null,
+      emergencyReserve: false, closingDay: null,
       dueDay: null,
     });
     // 250 iniciais − 100 da feira.

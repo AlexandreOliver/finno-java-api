@@ -14,6 +14,7 @@ import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.enums.GoalChangeScope;
+import api.financas.enums.GoalKind;
 import api.financas.enums.GoalPeriod;
 import api.financas.enums.GoalStatus;
 import api.financas.enums.PlannedFrequency;
@@ -80,17 +81,17 @@ class GoalIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = thisMonth.minusMonths(6).atDay(1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null));
-    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null));
+    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null));
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
   }
 
   @Test
   void aSpendingGoalCountsWhatWasSpentAndWhatIsStillPlanned() {
-    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(TransactionType.SAIDA, food.getId(), GoalPeriod.MONTHLY, 100_000, thisMonth, null));
+    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(GoalKind.SAIDA, food.getId(), GoalPeriod.MONTHLY, 100_000, null, null, thisMonth, null));
     assertEquals("Alimentação", goal.categoryLabel());
-    goalService.create(owner, new SaveGoalRequest(TransactionType.SAIDA, null, GoalPeriod.MONTHLY, 500_000, thisMonth, null));
+    goalService.create(owner, new SaveGoalRequest(GoalKind.SAIDA, null, GoalPeriod.MONTHLY, 500_000, null, null, thisMonth, null));
 
     spend(food, 30_000, bank, null);
     GoalProgressResponse progress = progressOf(goal.id(), thisMonth);
@@ -119,7 +120,7 @@ class GoalIntegrationTest {
 
   @Test
   void cardInstallmentsCountInTheirOwnMonths() {
-    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(TransactionType.SAIDA, food.getId(), GoalPeriod.MONTHLY, 50_000, thisMonth, null));
+    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(GoalKind.SAIDA, food.getId(), GoalPeriod.MONTHLY, 50_000, null, null, thisMonth, null));
     spend(food, 30_000, card, 3);
     plannedItemService.create(owner, new SavePlannedItemRequest(
         "Relógio", TransactionType.SAIDA, 50_000, card.id(), food.getId(), PlannedFrequency.ONCE, today, null, 5, null));
@@ -135,7 +136,7 @@ class GoalIntegrationTest {
 
   @Test
   void aYearlyRevenueGoalLooksAtTheWholeYear() {
-    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(TransactionType.ENTRADA, null, GoalPeriod.YEARLY, 1_000_000, thisMonth, null));
+    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(GoalKind.ENTRADA, null, GoalPeriod.YEARLY, 1_000_000, null, null, thisMonth, null));
     transactionService.create(owner, new SaveTransactionRequest(
         "Salário", TransactionType.ENTRADA, 480_000, now(), TIME_ZONE, bank.id(), salary.getId(), null));
 
@@ -157,18 +158,18 @@ class GoalIntegrationTest {
 
   @Test
   void validatesGoalsAndProtectsTheirCategories() {
-    goalService.create(owner, new SaveGoalRequest(TransactionType.SAIDA, food.getId(), GoalPeriod.MONTHLY, 100_000, thisMonth, null));
+    goalService.create(owner, new SaveGoalRequest(GoalKind.SAIDA, food.getId(), GoalPeriod.MONTHLY, 100_000, null, null, thisMonth, null));
     ResponseStatusException duplicated = assertThrows(ResponseStatusException.class, () -> goalService.create(
-        owner, new SaveGoalRequest(TransactionType.SAIDA, food.getId(), GoalPeriod.MONTHLY, 1, thisMonth, null)));
+        owner, new SaveGoalRequest(GoalKind.SAIDA, food.getId(), GoalPeriod.MONTHLY, 1, null, null, thisMonth, null)));
     assertEquals(HttpStatus.CONFLICT, duplicated.getStatusCode());
     // A mesma categoria com outro período é outra meta.
-    goalService.create(owner, new SaveGoalRequest(TransactionType.SAIDA, food.getId(), GoalPeriod.YEARLY, 1_000_000, thisMonth, null));
+    goalService.create(owner, new SaveGoalRequest(GoalKind.SAIDA, food.getId(), GoalPeriod.YEARLY, 1_000_000, null, null, thisMonth, null));
     ResponseStatusException wrongType = assertThrows(ResponseStatusException.class, () -> goalService.create(
-        owner, new SaveGoalRequest(TransactionType.ENTRADA, food.getId(), GoalPeriod.MONTHLY, 1, thisMonth, null)));
+        owner, new SaveGoalRequest(GoalKind.ENTRADA, food.getId(), GoalPeriod.MONTHLY, 1, null, null, thisMonth, null)));
     assertEquals(HttpStatus.BAD_REQUEST, wrongType.getStatusCode());
 
     CategoryResponse custom = categoryService.create(owner, new CreateCategoryRequest("Pets", "Ração e veterinário", TransactionType.SAIDA));
-    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(TransactionType.SAIDA, custom.id(), GoalPeriod.MONTHLY, 20_000, thisMonth, null));
+    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(GoalKind.SAIDA, custom.id(), GoalPeriod.MONTHLY, 20_000, null, null, thisMonth, null));
     ResponseStatusException inUse = assertThrows(ResponseStatusException.class, () -> categoryService.delete(owner, custom.id()));
     assertEquals(HttpStatus.CONFLICT, inUse.getStatusCode());
     goalService.delete(owner, goal.id(), null, null);
@@ -178,7 +179,7 @@ class GoalIntegrationTest {
 
   @Test
   void goalsHaveValidityAndChangesSplitIt() {
-    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(TransactionType.SAIDA, food.getId(), GoalPeriod.MONTHLY, 80_000, thisMonth, null));
+    GoalResponse goal = goalService.create(owner, new SaveGoalRequest(GoalKind.SAIDA, food.getId(), GoalPeriod.MONTHLY, 80_000, null, null, thisMonth, null));
     assertEquals(thisMonth, goal.startsOn());
     assertNull(goal.endsOn());
     assertTrue(goalService.findAll(owner, thisMonth.minusMonths(1)).isEmpty());
@@ -186,14 +187,14 @@ class GoalIntegrationTest {
 
     // Só no mês que vem: os outros meses continuam com o valor antigo.
     YearMonth next = thisMonth.plusMonths(1);
-    goalService.update(owner, goal.id(), new UpdateGoalRequest(120_000, next, GoalChangeScope.ONLY_THIS));
+    goalService.update(owner, goal.id(), new UpdateGoalRequest(120_000, null, null, next, GoalChangeScope.ONLY_THIS));
     assertEquals(80_000, amountIn(thisMonth));
     assertEquals(120_000, amountIn(next));
     assertEquals(80_000, amountIn(next.plusMonths(1)));
 
     // Daqui a três meses em diante, outro valor; os meses anteriores não mudam.
     YearMonth later = thisMonth.plusMonths(3);
-    goalService.update(owner, idIn(later), new UpdateGoalRequest(60_000, later, GoalChangeScope.FROM_THIS));
+    goalService.update(owner, idIn(later), new UpdateGoalRequest(60_000, null, null, later, GoalChangeScope.FROM_THIS));
     assertEquals(80_000, amountIn(later.minusMonths(1)));
     assertEquals(60_000, amountIn(later));
     assertEquals(60_000, amountIn(later.plusMonths(12)));
@@ -208,15 +209,15 @@ class GoalIntegrationTest {
 
     // Uma meta nova no buraco vale só até a próxima vigência.
     GoalResponse filler = goalService.create(owner, new SaveGoalRequest(
-        TransactionType.SAIDA, food.getId(), GoalPeriod.MONTHLY, 70_000, thisMonth.plusMonths(2), null));
+        GoalKind.SAIDA, food.getId(), GoalPeriod.MONTHLY, 70_000, null, null, thisMonth.plusMonths(2), null));
     assertEquals(thisMonth.plusMonths(2), filler.endsOn());
     ResponseStatusException taken = assertThrows(ResponseStatusException.class, () -> goalService.create(owner, new SaveGoalRequest(
-        TransactionType.SAIDA, food.getId(), GoalPeriod.MONTHLY, 1, later, null)));
+        GoalKind.SAIDA, food.getId(), GoalPeriod.MONTHLY, 1, null, null, later, null)));
     assertEquals(HttpStatus.CONFLICT, taken.getStatusCode());
 
     // A meta anual vale por ano; "só neste ano" termina no mesmo ano.
     GoalResponse yearly = goalService.create(owner, new SaveGoalRequest(
-        TransactionType.ENTRADA, null, GoalPeriod.YEARLY, 1_000_000, thisMonth, true));
+        GoalKind.ENTRADA, null, GoalPeriod.YEARLY, 1_000_000, null, null, thisMonth, true));
     assertEquals(YearMonth.of(today.getYear(), 1), yearly.startsOn());
     assertEquals(YearMonth.of(today.getYear(), 1), yearly.endsOn());
     assertTrue(goalService.findAll(owner, thisMonth.plusYears(1)).stream().noneMatch(row -> row.period() == GoalPeriod.YEARLY));

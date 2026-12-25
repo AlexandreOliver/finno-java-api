@@ -20,11 +20,11 @@ const NOW = '2026-12-20T10:00';
 
 const bank: Account = {
   id: 'bank', label: 'Conta', type: 'BANK', institutionName: null, balanceCents: 100000, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', closingDay: null, dueDay: null,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: null, dueDay: null,
 };
 const card: Account = {
   id: 'card', label: 'Cartão', type: 'CREDIT_CARD', institutionName: null, balanceCents: 0, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', closingDay: 6, dueDay: 13,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
   { id: 'cat-home', label: 'Moradia', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },

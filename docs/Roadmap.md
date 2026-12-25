@@ -49,6 +49,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Contas de investimento e reserva de emergência, metas de poupança (percentual ou valor, por transferência para a reserva) e de reserva (meses do gasto médio, com previsão), e indicadores em `GET /api/v1/statistics` na Análise financeira ([ADR 0030](decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
 - [x] Critérios configuráveis (obrigatórios ou desejáveis), projeção dos próximos 12 meses e simulador de compras parceladas, na tela Análise ([ADR 0028](decisions/0028-criterios-projecao-e-simulacao.md)).
 - [x] Metas de gasto e de receita, por categoria ou total, mensais ou anuais, com progresso na visão geral ([ADR 0027](decisions/0027-metas-de-gasto-e-receita.md)).
 - [x] Receitas e despesas planejadas (uma vez, mensal e anual), lançadas com um clique, e a tela Planejamento ([ADR 0026](decisions/0026-receitas-e-despesas-planejadas.md)).

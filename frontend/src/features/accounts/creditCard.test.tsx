@@ -20,11 +20,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const bank: Account = {
   id: 'bank', label: 'Conta', type: 'BANK', institutionName: 'Nubank', balanceCents: 300000, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', closingDay: null, dueDay: null,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: null, dueDay: null,
 };
 const card: Account = {
   id: 'card', label: 'Cartão', type: 'CREDIT_CARD', institutionName: 'Nubank', balanceCents: -20000, upcomingCents: -10000,
-  openingBalanceCents: 0, openedOn: '2026-01-01', closingDay: 6, dueDay: 13,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
   { id: 'cat-tech', label: 'Eletrônicos', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
@@ -60,6 +60,31 @@ describe('cartão de crédito', () => {
       openedOn: '2026-12-20',
       closingDay: 6,
       dueDay: 13,
+      emergencyReserve: false,
+    }));
+    expect(screen.queryByLabelText(/reserva de emergência/i)).toBeNull();
+  });
+
+  test('cria uma conta de investimento marcada como reserva de emergência', async () => {
+    const onCreate = vi.fn().mockResolvedValue('');
+    render(<AccountForm onCancel={vi.fn()} onCreate={onCreate} onUpdate={vi.fn()} today="2026-12-20" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Investimento' }));
+    fireEvent.change(screen.getByLabelText(/^nome$/i), { target: { value: 'CDB liquidez diária' } });
+    fireEvent.change(screen.getByLabelText(/instituição/i), { target: { value: 'Banco Exemplo' } });
+    fireEvent.change(screen.getByLabelText(/saldo inicial/i), { target: { value: '5.000,00' } });
+    fireEvent.click(screen.getByLabelText(/é reserva de emergência/i));
+    fireEvent.click(screen.getByRole('button', { name: /criar conta/i }));
+
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith({
+      label: 'CDB liquidez diária',
+      type: 'INVESTMENT',
+      institutionName: 'Banco Exemplo',
+      openingBalanceCents: 500000,
+      openedOn: '2026-12-20',
+      closingDay: null,
+      dueDay: null,
+      emergencyReserve: true,
     }));
   });
 

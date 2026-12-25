@@ -1,7 +1,7 @@
 package api.financas.entity;
 
 import api.financas.enums.GoalPeriod;
-import api.financas.enums.TransactionType;
+import api.financas.enums.GoalKind;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -31,12 +31,15 @@ public class GoalEntity {
   @JoinColumn(name = "owner_id", nullable = false)
   private UserEntity owner;
 
-  /** {@code SAIDA}: meta de gasto, um teto; {@code ENTRADA}: meta de receita, um mínimo. */
+  /**
+   * {@code SAIDA}: meta de gasto, um teto; {@code ENTRADA}: meta de receita, um mínimo;
+   * {@code SAVINGS}: poupança do mês; {@code EMERGENCY_RESERVE}: reserva de emergência (ADR 0030).
+   */
   @Enumerated(EnumType.STRING)
-  @Column(nullable = false, length = 20)
-  private TransactionType kind;
+  @Column(nullable = false, length = 30)
+  private GoalKind kind;
 
-  /** Categoria da meta; nula quando a meta é do total. */
+  /** Categoria da meta; nula quando a meta é do total. Na poupança, a categoria de receita da base. */
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "category_id")
   private CategoryEntity category;
@@ -45,9 +48,14 @@ public class GoalEntity {
   @Column(nullable = false, length = 20)
   private GoalPeriod period;
 
-  /** Valor da meta, positivo, em centavos. */
-  @Column(nullable = false)
+  /** Valor da meta, positivo, em centavos; nulo na poupança em percentual e na reserva em meses. */
   private Integer amount;
+
+  /** Poupança: percentual das receitas, de 1 a 100. */
+  private Integer percent;
+
+  /** Reserva: quantos meses do gasto médio, de 1 a 24. */
+  private Integer months;
 
   /** Primeiro dia do primeiro mês (ou ano) em que a meta vale. */
   @Column(name = "starts_on", nullable = false)

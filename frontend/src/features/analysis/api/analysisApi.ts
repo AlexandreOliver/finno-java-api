@@ -7,6 +7,7 @@ import {
   type SaveCriterionInput,
   type SimulationInput,
   type SimulationResult,
+  type Statistics,
 } from '../model/analysis';
 
 const CRITERIA = '/api/v1/criteria';
@@ -126,4 +127,24 @@ export async function simulate(input: SimulationInput, timeZone: string): Promis
     return throwResponseError(response, 'Não foi possível simular a compra.');
   }
   return readJson(response, isSimulation, 'A API retornou uma simulação inválida.');
+}
+
+function isStatistics(value: unknown): value is Statistics {
+  return isRecord(value)
+    && typeof value.month === 'string'
+    && ['averageMonthlyExpense6Cents', 'averageMonths6', 'averageMonthlyExpense12Cents', 'averageMonths12',
+      'averageMonthlyRevenue12Cents', 'last12MonthsExpenseCents', 'yearToDateExpenseCents', 'previousYearExpenseCents',
+      'reserveCents'].every(key => isInt(value[key]))
+    && isIntOrNull(value.averageSavingsRate12Percent)
+    && typeof value.usesReserveAccounts === 'boolean'
+    && (value.reserveMonths === null || typeof value.reserveMonths === 'number');
+}
+
+/** Indicadores em relação ao mês ("2026-12"): gasto médio, gasto no ano, reserva (ADR 0030). */
+export async function fetchStatistics(month: string, timeZone: string): Promise<Statistics> {
+  const response = await authorizedFetch(`/api/v1/statistics?${new URLSearchParams({ month, timeZone }).toString()}`);
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível carregar os indicadores.');
+  }
+  return readJson(response, isStatistics, 'A API retornou indicadores inválidos.');
 }

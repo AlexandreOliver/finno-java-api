@@ -17,11 +17,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const bank: Account = {
   id: 'bank', label: 'Conta', type: 'BANK', institutionName: null, balanceCents: 100000, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', closingDay: null, dueDay: null,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: null, dueDay: null,
 };
 const card: Account = {
   id: 'card', label: 'Nubank', type: 'CREDIT_CARD', institutionName: null, balanceCents: 0, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', closingDay: 6, dueDay: 13,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
   { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
@@ -39,7 +39,7 @@ afterEach(() => {
 describe('análise', () => {
   test('descreve os critérios e as comparações', () => {
     expect(describeCriterion(criterion({}))).toMatch(/Receitas − despesas ≥ R\$\s0,00/);
-    expect(describeCriterion(criterion({ kind: 'MIN_RESERVE', amountCents: null, months: 3 }))).toBe('Patrimônio ≥ 3 meses de despesa');
+    expect(describeCriterion(criterion({ kind: 'MIN_RESERVE', amountCents: null, months: 3 }))).toBe('Reserva ≥ 3 meses do gasto médio');
     expect(describeCriterion(criterion({ kind: 'MAX_INSTALLMENT_LOAD', amountCents: null, percent: 30 }))).toBe('Parcelas ≤ 30% da receita');
     expect(describeCriterion(criterion({ kind: 'CARD_INVOICE_CEILING', amountCents: 150000, accountLabel: 'Nubank' }))).toMatch(/Fatura do Nubank ≤ R\$\s1\.500,00/);
     expect(describeItem('MIN_SURPLUS', { actualCents: -1000, limitCents: 0 })).toMatch(/[−-]R\$\s10,00 de no mínimo R\$\s0,00/);
@@ -112,6 +112,12 @@ describe('análise', () => {
         months: [],
       })),
     };
+    const statistics = {
+      month: '2026-12', averageMonthlyExpense6Cents: 250000, averageMonths6: 6, averageMonthlyExpense12Cents: 240000,
+      averageMonths12: 12, averageMonthlyRevenue12Cents: 500000, averageSavingsRate12Percent: 52,
+      last12MonthsExpenseCents: 2880000, yearToDateExpenseCents: 2700000, previousYearExpenseCents: 3000000,
+      reserveCents: 900000, usesReserveAccounts: true, reserveMonths: 3.6,
+    };
     authorizedFetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
       const method = init?.method ?? 'GET';
@@ -119,6 +125,7 @@ describe('análise', () => {
       if (url === '/api/v1/categories') return jsonResponse(categories.map(({ color: _color, ...rest }) => rest));
       if (url === '/api/v1/criteria') return jsonResponse([criterion({})]);
       if (url.startsWith('/api/v1/analysis/projection?')) return jsonResponse(projection);
+      if (url.startsWith('/api/v1/statistics?')) return jsonResponse(statistics);
       if (method === 'POST' && url.startsWith('/api/v1/analysis/simulation?')) return jsonResponse(simulation);
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
@@ -136,6 +143,11 @@ describe('análise', () => {
     expect(months.textContent).toMatch(/Dezembro de 2026.*Tudo certo.*Janeiro de 2027.*1 obrigatório falha/);
     expect(String(authorizedFetchMock.mock.calls.find(([url]) => String(url).includes('projection'))?.[0]))
       .toBe('/api/v1/analysis/projection?from=2026-12&months=12&timeZone=America%2FSao_Paulo');
+    const kpis = await screen.findByRole('region', { name: 'Indicadores' });
+    expect(kpis.textContent).toMatch(/Gasto médio \(6 meses\)R\$\s2\.500,00os 6 meses anteriores/);
+    expect(kpis.textContent).toMatch(/Gasto em 2026R\$\s27\.000,00R\$\s30\.000,00 em 2025/);
+    expect(kpis.textContent).toMatch(/Taxa de poupança52%/);
+    expect(kpis.textContent).toMatch(/Reserva de emergênciaR\$\s9\.000,00cobre 3,6 meses de gasto/);
     fireEvent.click(within(months).getByRole('button', { name: /Janeiro de 2027/ }));
     expect(months.textContent).toMatch(/[−-]R\$\s200,00 de no mínimo R\$\s0,00/);
 

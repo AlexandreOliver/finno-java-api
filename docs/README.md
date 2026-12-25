@@ -15,8 +15,8 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 - [Entidade Transaction](Entities/Transaction.md): atributos e regras definidas para movimentações.
 - [Entidade Transfer](Entities/Transfer.md): transferências entre locais de dinheiro, que não alteram o total.
 - [Planejados](Entities/PlannedItem.md): receitas e despesas esperadas, com ocorrências calculadas, lançar e pular ([ADR 0026](decisions/0026-receitas-e-despesas-planejadas.md)).
-- [Metas](Entities/Goal.md): tetos de gasto e mínimos de receita, por categoria ou no total, mensais ou anuais, com progresso calculado ([ADR 0027](decisions/0027-metas-de-gasto-e-receita.md)).
-- [Critérios e análise](Entities/Criterion.md): regras obrigatórias ou desejáveis testadas mês a mês, a projeção dos próximos meses e o simulador de compras parceladas ([ADR 0028](decisions/0028-criterios-projecao-e-simulacao.md)).
+- [Metas](Entities/Goal.md): tetos de gasto e mínimos de receita, por categoria ou no total, mensais ou anuais, com progresso calculado ([ADR 0027](decisions/0027-metas-de-gasto-e-receita.md)), e metas de poupança e de reserva de emergência ([ADR 0030](decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
+- [Critérios e análise](Entities/Criterion.md): regras obrigatórias ou desejáveis testadas mês a mês, a projeção dos próximos meses e o simulador de compras parceladas ([ADR 0028](decisions/0028-criterios-projecao-e-simulacao.md)), e os indicadores de `GET /api/v1/statistics` ([ADR 0030](decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
 - [Livro-razão](Entities/Ledger.md): como receitas, despesas e transferências são gravadas, em cabeçalhos (`movements`) e linhas por conta (`ledger_entries`), e a lista unificada `GET /api/v1/movements`.
 - [Decisoes de arquitetura](decisions/README.md): ADRs (registros de decisões).
 - [Rotas e dados pendentes para o frontend](api/rotas-pendentes.md): registro do que o frontend precisou da API para deixar os dados de exemplo (concluído; veja a ADR 0016).

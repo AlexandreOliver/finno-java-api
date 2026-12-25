@@ -3,15 +3,14 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import MonthNavigator from '../../../shared/components/MonthNavigator';
 import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
-import { formatBRL } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { createGoal, deleteGoal, fetchGoalProgress, fetchGoals, updateGoal } from '../api/goalsApi';
 import {
   describeGoal,
+  describeTarget,
   describeValidity,
   formatGoalUnit,
-  periodLabel,
   type Goal,
   type GoalChangeScope,
   type SaveGoalInput,
@@ -129,7 +128,7 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
                 open={menuId === goal.id}
               >
                 <p className="px-2 pb-1.5 pt-0.5 text-[11px] text-finno-muted">
-                  {goal.type === 'SAIDA' ? 'No máximo' : 'Pelo menos'} {formatBRL(goal.amountCents)} {periodLabel(goal.period)}, {describeValidity(goal)}
+                  {describeTarget(goal)}, {describeValidity(goal)}
                 </p>
                 <button
                   className={menuItem}

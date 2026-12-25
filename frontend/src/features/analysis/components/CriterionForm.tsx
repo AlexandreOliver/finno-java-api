@@ -158,7 +158,7 @@ export default function CriterionForm({ criteria, cards, editing, onSubmit, onCa
       {kind === 'MIN_RESERVE' && (
         <div aria-label="Reserva em" className={toggle} role="group">
           <button aria-pressed={reserveInMonths} className={option(reserveInMonths)} onClick={() => setReserveInMonths(true)} type="button">
-            Meses de despesa
+            Meses do gasto médio
           </button>
           <button aria-pressed={!reserveInMonths} className={option(!reserveInMonths)} onClick={() => setReserveInMonths(false)} type="button">
             Valor em reais
@@ -168,7 +168,7 @@ export default function CriterionForm({ criteria, cards, editing, onSubmit, onCa
 
       {usesAmount && (
         <label className="block text-xs text-finno-muted">
-          {kind === 'MIN_SURPLUS' ? 'Sobra de pelo menos' : kind === 'MIN_RESERVE' ? 'Patrimônio de pelo menos' : 'Fatura de no máximo'}
+          {kind === 'MIN_SURPLUS' ? 'Sobra de pelo menos' : kind === 'MIN_RESERVE' ? 'Reserva de pelo menos' : 'Fatura de no máximo'}
           <input
             aria-invalid={Boolean(fieldError)}
             className="field num mt-1 h-12 text-lg font-semibold"

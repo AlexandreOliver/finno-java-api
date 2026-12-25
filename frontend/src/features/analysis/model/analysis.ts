@@ -104,7 +104,7 @@ export const criterionTitle: Record<CriterionKind, string> = {
 /** O que cada tipo testa, para quem escolhe um critério novo. */
 export const criterionHint: Record<CriterionKind, string> = {
   MIN_SURPLUS: 'Receitas menos despesas do mês ficam pelo menos neste valor.',
-  MIN_RESERVE: 'O patrimônio no fim do mês fica acima de um valor ou de alguns meses de despesa.',
+  MIN_RESERVE: 'A reserva de emergência no fim do mês cobre um valor ou alguns meses do gasto médio (6 meses anteriores). Sem contas de reserva, vale o patrimônio total.',
   CATEGORY_GOALS: 'Nenhuma meta de gasto por categoria passa do teto.',
   TOTAL_SPENDING_GOALS: 'A meta de gasto total, mensal ou anual, não passa do teto.',
   REVENUE_GOALS: 'As metas de receita chegam ao mínimo.',
@@ -121,8 +121,8 @@ export function describeCriterion(criterion: Pick<Criterion, 'kind' | 'amountCen
       return `Receitas − despesas ≥ ${amount}`;
     case 'MIN_RESERVE':
       return criterion.months !== null
-        ? `Patrimônio ≥ ${criterion.months} ${criterion.months === 1 ? 'mês' : 'meses'} de despesa`
-        : `Patrimônio ≥ ${amount}`;
+        ? `Reserva ≥ ${criterion.months} ${criterion.months === 1 ? 'mês' : 'meses'} do gasto médio`
+        : `Reserva ≥ ${amount}`;
     case 'CATEGORY_GOALS':
       return 'Nenhuma meta de categoria estourada';
     case 'TOTAL_SPENDING_GOALS':
@@ -146,4 +146,26 @@ export function isMinimum(kind: CriterionKind): boolean {
 /** Comparação de um item: "R$ 900,00 de no máximo R$ 800,00". */
 export function describeItem(kind: CriterionKind, item: Pick<CheckItem, 'actualCents' | 'limitCents'>): string {
   return `${formatBRL(item.actualCents)} ${isMinimum(kind) ? 'de no mínimo' : 'de no máximo'} ${formatBRL(item.limitCents)}`;
+}
+
+/** Indicadores de `GET /api/v1/statistics` (ADR 0030), em relação a um mês de referência. */
+export interface Statistics {
+  month: string;
+  /** Gasto médio mensal dos 6 meses anteriores, só com o lançado. */
+  averageMonthlyExpense6Cents: number;
+  /** Quantos meses entraram na média (menos de 6 no começo do uso). */
+  averageMonths6: number;
+  averageMonthlyExpense12Cents: number;
+  averageMonths12: number;
+  averageMonthlyRevenue12Cents: number;
+  /** (receitas − despesas) / receitas nos 12 meses anteriores; `null` sem receitas. */
+  averageSavingsRate12Percent: number | null;
+  last12MonthsExpenseCents: number;
+  yearToDateExpenseCents: number;
+  previousYearExpenseCents: number;
+  /** Saldo das contas de reserva no fim do mês, ou o patrimônio total sem elas. */
+  reserveCents: number;
+  usesReserveAccounts: boolean;
+  /** Meses do gasto médio que a reserva cobre; `null` sem gasto. */
+  reserveMonths: number | null;
 }

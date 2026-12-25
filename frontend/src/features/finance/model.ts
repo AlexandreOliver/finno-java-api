@@ -13,10 +13,16 @@ export type { SaveTransferInput, Transfer } from '../transfers/model/transfer';
 export const accountTypeLabel = {
   CASH: 'Espécie',
   BANK: 'Banco',
+  INVESTMENT: 'Investimento',
   CREDIT_CARD: 'Cartão',
 } as const;
 
-type AccountNaming = { label: string; type: keyof typeof accountTypeLabel; institutionName: string | null };
+type AccountNaming = {
+  label: string;
+  type: keyof typeof accountTypeLabel;
+  institutionName: string | null;
+  emergencyReserve?: boolean;
+};
 
 /** Compara nomes sem diferenciar maiúsculas, acentos e espaços repetidos. */
 function sameName(a: string, b: string): boolean {
@@ -33,9 +39,11 @@ export function distinctInstitution(account: AccountNaming): string | null {
   return institution && !sameName(institution, account.label) ? institution : null;
 }
 
-/** Linha de apoio sob o nome da conta: o tipo e, se não repetir o nome, a instituição. */
+/** Linha de apoio sob o nome da conta: o tipo, a instituição (se não repetir o nome) e se é reserva. */
 export function accountDetail(account: AccountNaming): string {
-  return [accountTypeLabel[account.type], distinctInstitution(account)].filter(Boolean).join(' · ');
+  return [accountTypeLabel[account.type], distinctInstitution(account), account.emergencyReserve ? 'Reserva de emergência' : null]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export type Category = ApiCategory & {

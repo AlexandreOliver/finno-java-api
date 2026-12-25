@@ -58,7 +58,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   com o valor de cada parcela abaixo do seletor; cada parcela aparece no seu mês
   com a marca "2/3", e editar ou excluir uma parcela vale para a compra inteira
   ([ADR 0025](../docs/decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
-- **Contas:** faixa com os saldos em bancos e em espécie, o que se deve nos
+- **Contas:** faixa com os saldos em bancos, em investimentos (quando houver) e em espécie, o que se deve nos
   cartões (quando houver), o total e a proporção entre bancos e espécie. As contas ficam à esquerda, com o tipo e a instituição embaixo do
   nome; a instituição some quando repete o nome (uma conta "Nubank" no Nubank
   aparece só como "Banco"), o que vale também na visão geral e na
@@ -72,9 +72,10 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   faturas: a que falta pagar em destaque, com vencimento, situação e o botão
   "Pagar fatura" (abre a transferência já preenchida), a lista das faturas com
   as compras de cada uma, as futuras recolhidas, e o total das parcelas dos
-  próximos meses. "Nova conta" (`Banco`, `Espécie` ou `Cartão`, saldo
+  próximos meses. "Nova conta" (`Banco`, `Investimento`, `Espécie` ou `Cartão`, saldo
   inicial e data de abertura; no cartão, valor devido e dias de fechamento e
-  vencimento), "Editar" e "Transferir" abrem o painel lateral; a
+  vencimento; fora do cartão, a caixa "É reserva de emergência", e a conta marcada
+  mostra "Reserva de emergência" embaixo do nome), "Editar" e "Transferir" abrem o painel lateral; a
   exclusão pede confirmação, e a API só a aceita com saldo zero e sem lançamentos
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
 - **Planejamento:** receitas e despesas planejadas (uma vez, mensal ou anual),
@@ -94,14 +95,20 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   escolhido (as anuais no ano dele): o lançado em cor cheia, o planejado em cor
   clara, um traço no valor da meta e a situação (dentro da meta, em risco,
   estourada; atingida, no caminho, abaixo)
-  ([ADR 0027](../docs/decisions/0027-metas-de-gasto-e-receita.md)).
+  ([ADR 0027](../docs/decisions/0027-metas-de-gasto-e-receita.md)). A meta pode ser também de
+  **Poupança** (percentual de todas as receitas ou de uma categoria, como Salário, ou um valor por mês)
+  ou de **Reserva** (meses do gasto médio, 6 por padrão, ou um valor); o card mostra a base do
+  percentual, o gasto médio usado e o mês previsto para completar a reserva, e avisa quando não há
+  contas de reserva ([ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
 - **Simulador:** à esquerda, o simulador de compra (o que é, valor total, local,
   categoria, data e, no cartão, "testar até" N parcelas e o preço à vista); à
   direita (no celular, por último), os critérios, cada um obrigatório ou
   desejável, criados e editados no painel lateral. O simulador destaca a opção
   recomendada e mostra, para cada número de parcelas, o valor da parcela, o menor
   patrimônio e as falhas novas.
-- **Análise financeira:** a projeção dos próximos 12 meses. Cada mês mostra a
+- **Análise financeira:** os **Indicadores** (gasto médio de 6 e de 12 meses, gasto em 12 meses, no ano
+  e no ano anterior, receita média, taxa de poupança e a reserva de emergência em meses de gasto,
+  [ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)) e a projeção dos próximos 12 meses. Cada mês mostra a
   sobra, o patrimônio e quantos critérios falham; clicar abre as contas do mês e
   cada critério. "Editar critérios" leva ao Simulador. Na visão geral, o bloco **Critérios do mês**
   mostra o resultado no mês escolhido
@@ -143,7 +150,7 @@ npm run build
 - `src/features/accounts/`: cliente de `/api/v1/accounts` (inclusive as faturas do cartão), tela de contas, faturas do cartão, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
 - `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
 - `src/features/goals/`: cliente de `/api/v1/goals`, formulário de meta, lista de metas do Planejamento e progresso na visão geral.
-- `src/features/analysis/`: cliente de `/api/v1/criteria` e `/api/v1/analysis`, telas de Simulador e de Análise financeira, simulador, projeção, lista e formulário de critérios e o bloco de critérios da visão geral.
+- `src/features/analysis/`: cliente de `/api/v1/criteria`, `/api/v1/analysis` e `/api/v1/statistics`, indicadores, telas de Simulador e de Análise financeira, simulador, projeção, lista e formulário de critérios e o bloco de critérios da visão geral.
 - `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.

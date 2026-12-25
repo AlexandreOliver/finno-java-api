@@ -59,6 +59,10 @@ public class AccountEntity {
   @Column(name = "due_day")
   private Integer dueDay;
 
+  /** Faz parte da reserva de emergência; nunca num cartão (ADR 0030). */
+  @Column(name = "emergency_reserve", nullable = false)
+  private boolean emergencyReserve;
+
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 

@@ -16,7 +16,7 @@ type AccountFormProps = {
 
 type Errors = Partial<Record<'label' | 'openingBalance' | 'openedOn' | 'cardDays', string>>;
 
-const types: AccountType[] = ['BANK', 'CASH', 'CREDIT_CARD'];
+const types: AccountType[] = ['BANK', 'INVESTMENT', 'CASH', 'CREDIT_CARD'];
 /** Limites da API: saldos são inteiros de 32 bits, em centavos. */
 const MAX_CENTS = 2_147_483_647;
 
@@ -62,6 +62,7 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
   const [closingDay, setClosingDay] = useState(editing?.closingDay ? String(editing.closingDay) : '');
   const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : '');
   const [openedOn, setOpenedOn] = useState(editing?.openedOn ?? today);
+  const [emergencyReserve, setEmergencyReserve] = useState(editing?.emergencyReserve ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -102,6 +103,7 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
       openedOn,
       closingDay: isCard ? closing : null,
       dueDay: isCard ? due : null,
+      emergencyReserve: !isCard && emergencyReserve,
     };
     setSubmitting(true);
     const error = editing ? await onUpdate(editing.id, fields) : await onCreate({ ...fields, type });
@@ -136,11 +138,11 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
             Tipo: <span className="text-finno-ink">{accountTypeLabel[type]}</span> (não muda depois do cadastro)
           </p>
         ) : (
-          <div aria-label="Tipo da conta" className="grid grid-cols-3 gap-1 rounded-lg border border-finno-line bg-finno-field p-1" role="group">
+          <div aria-label="Tipo da conta" className="grid grid-cols-2 gap-1 rounded-lg min-[460px]:grid-cols-4 border border-finno-line bg-finno-field p-1" role="group">
             {types.map(option => (
               <button
                 aria-pressed={type === option}
-                className={`h-10 rounded-md text-[13px] ${type === option ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'}`}
+                className={`h-10 min-w-0 truncate rounded-md px-1 text-[12px] min-[400px]:text-[13px] ${type === option ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'}`}
                 key={option}
                 onClick={() => setType(option)}
                 type="button"
@@ -244,6 +246,26 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
             ? 'Quanto você já devia no cartão na data de abertura, sem as compras que vai lançar aqui. Deixe 0 se for lançar tudo.'
             : 'O saldo inicial é quanto havia na conta na data de abertura. Ele só entra no histórico a partir dessa data.'}
         </p>
+
+        {!isCard && (
+          <div className="flex flex-col gap-1 rounded-lg border border-finno-line bg-finno-field px-3 py-2.5">
+            <label className="flex items-center gap-2.5 text-[13px] text-finno-ink">
+              <input
+                checked={emergencyReserve}
+                className="size-4 accent-[var(--color-finno-green)]"
+                name="emergencyReserve"
+                onChange={event => setEmergencyReserve(event.target.checked)}
+                type="checkbox"
+              />
+              É reserva de emergência
+            </label>
+            <p className="text-[11px] text-finno-muted">
+              O saldo desta conta conta na meta de reserva, e as transferências para ela, na meta de poupança.
+              Prefira algo com resgate rápido, como um CDB com liquidez diária. Lance os rendimentos como receita na
+              categoria Rendimentos.
+            </p>
+          </div>
+        )}
 
         {submitError && <p className="text-xs text-finno-red" role="alert">{submitError}</p>}
         <div className="mt-auto flex gap-2 pt-2">

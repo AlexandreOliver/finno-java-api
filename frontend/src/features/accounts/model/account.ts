@@ -1,8 +1,8 @@
-/** Espécie, banco ou cartão de crédito (ADRs 0009 e 0025). */
-export type AccountType = 'CASH' | 'BANK' | 'CREDIT_CARD';
+/** Espécie, banco, investimento ou cartão de crédito (ADRs 0009, 0025 e 0030). */
+export type AccountType = 'CASH' | 'BANK' | 'INVESTMENT' | 'CREDIT_CARD';
 
 export function isAccountType(value: unknown): value is AccountType {
-  return value === 'CASH' || value === 'BANK' || value === 'CREDIT_CARD';
+  return value === 'CASH' || value === 'BANK' || value === 'INVESTMENT' || value === 'CREDIT_CARD';
 }
 
 export interface Account {
@@ -25,6 +25,8 @@ export interface Account {
   closingDay: number | null;
   /** Dia de vencimento da fatura, de 1 a 31; só no cartão. */
   dueDay: number | null;
+  /** Faz parte da reserva de emergência (ADR 0030); nunca num cartão. */
+  emergencyReserve: boolean;
 }
 
 export interface CreateAccountInput {
@@ -38,6 +40,8 @@ export interface CreateAccountInput {
   /** Obrigatórios no cartão e `null` nos outros tipos (ADR 0025). */
   closingDay: number | null;
   dueDay: number | null;
+  /** Faz parte da reserva de emergência (ADR 0030); falso no cartão. */
+  emergencyReserve: boolean;
 }
 
 /** Campos editáveis de uma conta (ADR 0015). O tipo não muda. */
@@ -49,6 +53,7 @@ export interface UpdateAccountInput {
   openedOn: string;
   closingDay: number | null;
   dueDay: number | null;
+  emergencyReserve: boolean;
 }
 
 /** Situação de uma fatura no dia de hoje (ADR 0025). */

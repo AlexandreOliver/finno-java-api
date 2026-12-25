@@ -18,7 +18,7 @@ const account = {
   upcomingCents: 0,
   openingBalanceCents: 100000,
   openedOn: '2026-06-15',
-  closingDay: null,
+  emergencyReserve: false, closingDay: null,
   dueDay: null,
 };
 
@@ -36,7 +36,7 @@ describe('accountsApi', () => {
       institutionName: 'Banco Exemplo',
       openingBalanceCents: 100000,
       openedOn: '2026-06-15',
-      closingDay: null,
+      emergencyReserve: false, closingDay: null,
       dueDay: null,
     });
 
@@ -60,7 +60,7 @@ describe('accountsApi', () => {
       institutionName: 'Banco Exemplo',
       openingBalanceCents: 80000,
       openedOn: '2026-03-01',
-      closingDay: null,
+      emergencyReserve: false, closingDay: null,
       dueDay: null,
     });
 
@@ -72,7 +72,7 @@ describe('accountsApi', () => {
       institutionName: 'Banco Exemplo',
       openingBalanceCents: 80000,
       openedOn: '2026-03-01',
-      closingDay: null,
+      emergencyReserve: false, closingDay: null,
       dueDay: null,
     });
     expect(result.label).toBe('Reserva de emergência');

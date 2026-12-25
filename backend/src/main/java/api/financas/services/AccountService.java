@@ -67,6 +67,8 @@ public class AccountService {
     String institutionName = normalizeInstitutionName(request.type(), request.institutionName());
     requireValidOpeningDate(request.openedOn());
     requireCardDays(request.type(), request.closingDay(), request.dueDay());
+    boolean reserve = Boolean.TRUE.equals(request.emergencyReserve());
+    requireReserveAllowed(request.type(), reserve);
     if (accountRepository.existsWithLabelAndInstitution(
         owner.getId(), label, institutionName == null ? "" : institutionName)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
@@ -82,6 +84,7 @@ public class AccountService {
     account.setOpenedOn(request.openedOn());
     account.setClosingDay(request.closingDay());
     account.setDueDay(request.dueDay());
+    account.setEmergencyReserve(reserve);
     account.setCreatedAt(now);
     account.setUpdatedAt(now);
     account.setOwner(owner);
@@ -109,6 +112,8 @@ public class AccountService {
     String institutionName = normalizeInstitutionName(account.getType(), request.institutionName());
     requireValidOpeningDate(request.openedOn());
     requireCardDays(account.getType(), request.closingDay(), request.dueDay());
+    boolean reserve = request.emergencyReserve() == null ? account.isEmergencyReserve() : request.emergencyReserve();
+    requireReserveAllowed(account.getType(), reserve);
     if (accountRepository.existsWithLabelAndInstitutionExcept(
         owner.getId(), accountId, label, institutionName == null ? "" : institutionName)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
@@ -128,6 +133,7 @@ public class AccountService {
     account.setOpenedOn(request.openedOn());
     account.setClosingDay(request.closingDay());
     account.setDueDay(request.dueDay());
+    account.setEmergencyReserve(reserve);
     account.setBalance(balance);
     account.setUpdatedAt(Instant.now());
 
@@ -176,7 +182,7 @@ public class AccountService {
   }
 
   /**
-   * A instituição é opcional para contas bancárias e proibida para dinheiro em espécie
+   * A instituição é opcional para contas bancárias e investimentos e proibida para dinheiro em espécie
    * (ADR 0009). Em branco vira {@code null}.
    */
   private static String normalizeInstitutionName(AccountType type, String rawInstitutionName) {
@@ -185,6 +191,13 @@ public class AccountService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dinheiro em espécie não tem instituição.");
     }
     return institutionName;
+  }
+
+  /** O cartão é uma dívida, não dinheiro guardado: não pode ser reserva de emergência (ADR 0030). */
+  private static void requireReserveAllowed(AccountType type, boolean reserve) {
+    if (reserve && type == AccountType.CREDIT_CARD) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O cartão de crédito não pode ser reserva de emergência.");
+    }
   }
 
   /** O cartão precisa dos dias de fechamento e de vencimento, de 1 a 31; os outros tipos, não os têm (ADR 0025). */
@@ -227,7 +240,8 @@ public class AccountService {
         account.getOpeningBalance(),
         account.getOpenedOn(),
         account.getClosingDay(),
-        account.getDueDay()
+        account.getDueDay(),
+        account.isEmergencyReserve()
     );
   }
 }

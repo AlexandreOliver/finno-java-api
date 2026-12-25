@@ -7,16 +7,21 @@ import api.financas.dtos.response.GoalResponse;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.GoalEntity;
 import api.financas.entity.UserEntity;
+import api.financas.entity.AccountEntity;
 import api.financas.enums.GoalChangeScope;
+import api.financas.enums.GoalKind;
 import api.financas.enums.GoalPeriod;
 import api.financas.enums.GoalStatus;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
+import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.GoalRepository;
+import api.financas.persistence.LedgerEntryRepository;
 import api.financas.persistence.MovementRepository;
 import api.financas.persistence.summary.SummaryProjections.CategoryTotal;
 import api.financas.persistence.summary.SummaryProjections.KindTotal;
+import api.financas.services.AnalysisService.ReserveStatus;
 import api.financas.services.PlannedItemService.PendingAmount;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -33,10 +38,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
- * Metas de gasto e de receita (ADR 0027), com vigência. A meta guarda o valor e os períodos em que
+ * Metas de gasto e de receita (ADR 0027) e de poupança e reserva de emergência (ADR 0030), com vigência. A meta guarda o valor e os períodos em que
  * vale; o progresso é calculado com as mesmas somas dos resumos (cada parcela no mês dela) e com os
  * planejados pendentes.
  */
@@ -47,6 +54,9 @@ public class GoalService {
   private final CategoryRepository categoryRepository;
   private final MovementRepository movementRepository;
   private final PlannedItemService plannedItemService;
+  private final AccountRepository accountRepository;
+  private final LedgerEntryRepository ledgerEntryRepository;
+  private final AnalysisService analysisService;
 
   /** As metas que valem no mês: as mensais nele, as anuais no ano dele. */
   @Transactional(readOnly = true)
@@ -62,6 +72,8 @@ public class GoalService {
   @Transactional
   public GoalResponse create(UserEntity owner, SaveGoalRequest request) {
     requireMonth(request.month());
+    requireParameters(request.type(), request.period(), request.categoryId(), request.amountCents(), request.percent(),
+        request.months());
     CategoryEntity category = categoryFor(owner, request);
     LocalDate unit = unitOf(request.period(), request.month());
     LocalDate end;
@@ -71,8 +83,12 @@ public class GoalService {
             && Objects.equals(categoryIdOf(goal), request.categoryId()))
         .toList();
     if (same.stream().anyMatch(goal -> covers(goal, unit))) {
+      if (request.type() == GoalKind.EMERGENCY_RESERVE) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe uma meta de reserva de emergência neste mês. Edite a que existe.");
+      }
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Já existe uma meta " + (request.period() == GoalPeriod.MONTHLY ? "mensal" : "anual")
+          HttpStatus.CONFLICT, "Já existe uma meta " + (request.type() == GoalKind.SAVINGS ? "de poupança "
+              : request.period() == GoalPeriod.MONTHLY ? "mensal" : "anual")
               + " para " + (category == null ? "o total" : "esta categoria")
               + (request.period() == GoalPeriod.MONTHLY ? " neste mês" : " neste ano") + ". Edite a que existe."
       );
@@ -93,6 +109,8 @@ public class GoalService {
     goal.setCategory(category);
     goal.setPeriod(request.period());
     goal.setAmount(request.amountCents());
+    goal.setPercent(request.percent());
+    goal.setMonths(request.months());
     goal.setStartsOn(unit);
     goal.setEndsOn(end);
     goal.setCreatedAt(Instant.now());
@@ -108,6 +126,8 @@ public class GoalService {
   public GoalResponse update(UserEntity owner, UUID id, UpdateGoalRequest request) {
     requireMonth(request.month());
     GoalEntity goal = findOwned(owner, id);
+    requireParameters(goal.getKind(), goal.getPeriod(), categoryIdOf(goal), request.amountCents(), request.percent(),
+        request.months());
     LocalDate unit = requireCovered(goal, request.month());
     LocalDate oldStart = goal.getStartsOn();
     LocalDate oldEnd = goal.getEndsOn();
@@ -131,6 +151,8 @@ public class GoalService {
       case ALL -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escolha só neste período ou a partir dele.");
     }
     goal.setAmount(request.amountCents());
+    goal.setPercent(request.percent());
+    goal.setMonths(request.months());
     goal.setUpdatedAt(Instant.now());
     return toResponse(goalRepository.save(goal));
   }
@@ -186,15 +208,59 @@ public class GoalService {
     }
     Map<GoalPeriod, Totals> totals = new HashMap<>();
     for (GoalPeriod period : GoalPeriod.values()) {
-      if (goals.stream().anyMatch(goal -> goal.getPeriod() == period)) {
+      if (goals.stream().anyMatch(goal -> goal.getPeriod() == period && goal.getKind() != GoalKind.EMERGENCY_RESERVE)) {
         totals.put(period, totals(owner, startOf(month, period), endOf(month, period), timeZone));
       }
     }
+    Set<UUID> reserveAccounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()).stream()
+        .filter(AccountEntity::isEmergencyReserve)
+        .map(AccountEntity::getId)
+        .collect(Collectors.toSet());
+    ReserveStatus reserve = goals.stream().anyMatch(goal -> goal.getKind() == GoalKind.EMERGENCY_RESERVE)
+        ? analysisService.reserveStatus(owner, month, timeZone)
+        : null;
     return goals.stream().map(goal -> {
-      Totals periodTotals = totals.get(goal.getPeriod());
-      UUID categoryId = goal.getCategory() == null ? null : goal.getCategory().getId();
-      long realized = periodTotals.realized(goal.getKind(), categoryId);
-      long pending = periodTotals.pending(goal.getKind(), categoryId);
+      UUID categoryId = categoryIdOf(goal);
+      LocalDate from = startOf(month, goal.getPeriod());
+      LocalDate to = endOf(month, goal.getPeriod());
+      long realized;
+      long pending;
+      long target;
+      Long base = null;
+      YearMonth estimated = null;
+      switch (goal.getKind()) {
+        case SAIDA, ENTRADA -> {
+          Totals periodTotals = totals.get(goal.getPeriod());
+          realized = periodTotals.realized(goal.getKind().flowType(), categoryId);
+          pending = periodTotals.pending(goal.getKind().flowType(), categoryId);
+          target = goal.getAmount();
+        }
+        case SAVINGS -> {
+          Totals periodTotals = totals.get(goal.getPeriod());
+          base = periodTotals.realized(TransactionType.ENTRADA, categoryId) + periodTotals.pending(TransactionType.ENTRADA, categoryId);
+          target = goal.getAmount() != null ? goal.getAmount() : ceilPercent(goal.getPercent(), base);
+          if (reserveAccounts.isEmpty()) {
+            // Sem contas de reserva, guardar é o que sobra do mês.
+            realized = periodTotals.realized(TransactionType.ENTRADA, null) - periodTotals.realized(TransactionType.SAIDA, null);
+            pending = periodTotals.pending(TransactionType.ENTRADA, null) - periodTotals.pending(TransactionType.SAIDA, null);
+          } else {
+            realized = ledgerEntryRepository.sumTransfersInAccounts(
+                owner.getId(), reserveAccounts, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
+            pending = 0;
+          }
+        }
+        case EMERGENCY_RESERVE -> {
+          base = reserve.averageExpenseCents();
+          target = goal.getAmount() != null ? goal.getAmount() : (long) goal.getMonths() * base;
+          realized = reserve.realizedCents();
+          pending = reserve.pendingCents();
+          if (realized + pending < target && reserve.monthlyGrowthCents() > 0) {
+            long missing = target - realized - pending;
+            estimated = month.plusMonths((missing + reserve.monthlyGrowthCents() - 1) / reserve.monthlyGrowthCents());
+          }
+        }
+        default -> throw new IllegalStateException();
+      }
       return new GoalProgressResponse(
           goal.getId(),
           goal.getKind(),
@@ -202,17 +268,66 @@ public class GoalService {
           goal.getCategory() == null ? null : goal.getCategory().getLabel(),
           goal.getPeriod(),
           goal.getAmount(),
-          startOf(month, goal.getPeriod()),
-          endOf(month, goal.getPeriod()),
+          goal.getPercent(),
+          goal.getMonths(),
+          target,
+          base,
+          from,
+          to,
           realized,
           pending,
-          statusOf(goal.getKind(), goal.getAmount(), realized, pending)
+          statusOf(goal.getKind(), target, realized, pending),
+          !reserveAccounts.isEmpty(),
+          estimated
       );
     }).toList();
   }
 
-  static GoalStatus statusOf(TransactionType kind, int amount, long realized, long pending) {
-    if (kind == TransactionType.SAIDA) {
+  private static long ceilPercent(int percent, long base) {
+    return Math.max(0, (percent * base + 99) / 100);
+  }
+
+  /**
+   * Os parâmetros de cada tipo de meta: gasto e receita têm um valor; a poupança, um valor ou um
+   * percentual das receitas; a reserva, um valor ou um número de meses do gasto médio, sem
+   * categoria. Poupança e reserva são mensais (ADR 0030).
+   */
+  private static void requireParameters(GoalKind kind, GoalPeriod period, UUID categoryId, Integer amount,
+                                        Integer percent, Integer months) {
+    switch (kind) {
+      case SAIDA, ENTRADA -> {
+        if (amount == null || percent != null || months != null) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o valor da meta.");
+        }
+      }
+      case SAVINGS -> {
+        if (period != GoalPeriod.MONTHLY) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A meta de poupança é mensal.");
+        }
+        if ((amount == null) == (percent == null) || months != null) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe um percentual das receitas ou um valor.");
+        }
+        if (percent != null && (percent < 1 || percent > 100)) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O percentual vai de 1 a 100.");
+        }
+      }
+      case EMERGENCY_RESERVE -> {
+        if (period != GoalPeriod.MONTHLY || categoryId != null) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reserva de emergência não tem categoria nem período anual.");
+        }
+        if ((amount == null) == (months == null) || percent != null) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe quantos meses do gasto médio ou um valor.");
+        }
+        if (months != null && (months < 1 || months > 24)) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reserva vai de 1 a 24 meses do gasto médio.");
+        }
+      }
+    }
+  }
+
+  /** Um teto no gasto; um mínimo na receita, na poupança e na reserva. */
+  static GoalStatus statusOf(GoalKind kind, long amount, long realized, long pending) {
+    if (kind == GoalKind.SAIDA) {
       if (realized > amount) {
         return GoalStatus.EXCEEDED;
       }
@@ -285,20 +400,22 @@ public class GoalService {
     }
     CategoryEntity category = categoryRepository.findVisibleById(request.categoryId(), owner.getId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
-    if (category.getAppliesTo() != request.type()) {
+    // Na poupança, a categoria é a receita da base do percentual.
+    TransactionType expected = request.type() == GoalKind.SAVINGS ? TransactionType.ENTRADA : request.type().flowType();
+    if (category.getAppliesTo() != expected) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          request.type() == TransactionType.ENTRADA ? "Escolha uma categoria de receita." : "Escolha uma categoria de despesa."
+          expected == TransactionType.ENTRADA ? "Escolha uma categoria de receita." : "Escolha uma categoria de despesa."
       );
     }
     return category;
   }
 
   private List<GoalEntity> inEffect(UserEntity owner, YearMonth month) {
-    // Gastos antes de receitas, mensais antes de anuais, o total antes das categorias.
+    // Gastos, receitas, poupança e reserva; mensais antes de anuais; o total antes das categorias.
     return goalRepository.findAllOwned(owner.getId()).stream()
         .filter(goal -> covers(goal, unitOf(goal.getPeriod(), month)))
-        .sorted(Comparator.comparing((GoalEntity goal) -> goal.getKind() == TransactionType.SAIDA ? 0 : 1)
+        .sorted(Comparator.comparing((GoalEntity goal) -> goal.getKind().ordinal())
             .thenComparing(GoalEntity::getPeriod)
             .thenComparing(goal -> goal.getCategory() == null ? "" : goal.getCategory().getLabel(), String.CASE_INSENSITIVE_ORDER))
         .toList();
@@ -352,6 +469,8 @@ public class GoalService {
     copy.setCategory(goal.getCategory());
     copy.setPeriod(goal.getPeriod());
     copy.setAmount(goal.getAmount());
+    copy.setPercent(goal.getPercent());
+    copy.setMonths(goal.getMonths());
     copy.setStartsOn(startsOn);
     copy.setEndsOn(endsOn);
     copy.setCreatedAt(goal.getCreatedAt());
@@ -372,6 +491,8 @@ public class GoalService {
         goal.getCategory() == null ? null : goal.getCategory().getLabel(),
         goal.getPeriod(),
         goal.getAmount(),
+        goal.getPercent(),
+        goal.getMonths(),
         YearMonth.from(goal.getStartsOn()),
         goal.getEndsOn() == null ? null : YearMonth.from(goal.getEndsOn())
     );

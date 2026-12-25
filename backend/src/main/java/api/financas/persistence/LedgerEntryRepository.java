@@ -150,4 +150,33 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       where entry.account.owner.id = :ownerId and entry.occurredAt >= :fromAt
       """)
   long sumFrom(@Param("ownerId") UUID ownerId, @Param("fromAt") LocalDateTime fromAt);
+
+  /**
+   * Saldo das transferências que entraram nas contas indicadas (menos as que saíram) entre as datas:
+   * o que foi guardado na reserva de emergência (ADR 0030). Transferências entre duas contas da
+   * reserva se anulam.
+   */
+  @Query("""
+      select coalesce(sum(entry.amount), 0) from LedgerEntryEntity entry
+      where entry.account.owner.id = :ownerId and entry.account.id in :accountIds
+        and entry.movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA
+        and entry.occurredAt >= :fromAt and entry.occurredAt < :toAt
+      """)
+  long sumTransfersInAccounts(
+      @Param("ownerId") UUID ownerId,
+      @Param("accountIds") java.util.Collection<UUID> accountIds,
+      @Param("fromAt") LocalDateTime fromAt,
+      @Param("toAt") LocalDateTime toAt
+  );
+
+  /** Soma das linhas das contas indicadas a partir de uma data (a reserva de emergência, ADR 0030). */
+  @Query("""
+      select coalesce(sum(entry.amount), 0) from LedgerEntryEntity entry
+      where entry.account.owner.id = :ownerId and entry.account.id in :accountIds and entry.occurredAt >= :fromAt
+      """)
+  long sumFromInAccounts(
+      @Param("ownerId") UUID ownerId,
+      @Param("accountIds") java.util.Collection<UUID> accountIds,
+      @Param("fromAt") LocalDateTime fromAt
+  );
 }

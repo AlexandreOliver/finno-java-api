@@ -14,6 +14,7 @@ import java.util.UUID;
  * @param dueDay              dia de vencimento da fatura; só no cartão
  * @param openingBalanceCents saldo na data de abertura (ADR 0014).
  * @param openedOn            data local de abertura, como "2026-01-15".
+ * @param emergencyReserve    faz parte da reserva de emergência (ADR 0030).
  */
 public record AccountResponse(
     UUID id,
@@ -25,5 +26,6 @@ public record AccountResponse(
     int openingBalanceCents,
     LocalDate openedOn,
     Integer closingDay,
-    Integer dueDay
+    Integer dueDay,
+    boolean emergencyReserve
 ) { }

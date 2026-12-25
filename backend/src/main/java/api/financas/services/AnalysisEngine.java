@@ -4,6 +4,7 @@ import api.financas.dtos.response.ProjectionResponse.Check;
 import api.financas.dtos.response.ProjectionResponse.Item;
 import api.financas.dtos.response.ProjectionResponse.Month;
 import api.financas.enums.CriterionKind;
+import api.financas.enums.GoalKind;
 import api.financas.enums.GoalPeriod;
 import api.financas.enums.TransactionType;
 
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -33,7 +35,8 @@ final class AnalysisEngine {
 
   record Card(UUID id, String label, int closingDay) { }
 
-  record GoalSpec(TransactionType kind, UUID categoryId, String categoryLabel, GoalPeriod period, long amountCents,
+  /** Uma meta de gasto ou de receita; a poupança e a reserva não entram nos critérios. */
+  record GoalSpec(GoalKind kind, UUID categoryId, String categoryLabel, GoalPeriod period, long amountCents,
                   LocalDate startsOn, LocalDate endsOn) { }
 
   record CriterionSpec(UUID id, CriterionKind kind, boolean required, Long amountCents, Integer percent,
@@ -42,40 +45,83 @@ final class AnalysisEngine {
   /**
    * Dados da avaliação. {@code realizedEndBalance} é o patrimônio no fim de cada mês só com o que
    * já foi lançado (inclusive parcelas futuras); os pendentes se somam a ele aqui.
+   * {@code realizedReserveEnd} é o mesmo, só nas contas de reserva ({@code reserveAccounts}; ADR
+   * 0030). {@code firstMonth} é o mês da conta aberta mais cedo: os meses antes dele não entram no
+   * gasto médio.
    */
   record Data(LocalDate today, List<Flow> flows, Map<YearMonth, Long> realizedEndBalance, Map<UUID, Card> cards,
-              List<GoalSpec> goals, List<CriterionSpec> criteria) {
+              List<GoalSpec> goals, List<CriterionSpec> criteria, Set<UUID> reserveAccounts,
+              Map<YearMonth, Long> realizedReserveEnd, YearMonth firstMonth) {
 
     Data withExtra(List<Flow> extra) {
       List<Flow> all = new ArrayList<>(flows);
       all.addAll(extra);
-      return new Data(today, all, realizedEndBalance, cards, goals, criteria);
+      return new Data(today, all, realizedEndBalance, cards, goals, criteria, reserveAccounts, realizedReserveEnd,
+          firstMonth);
     }
   }
 
-  /** Meses da despesa média da reserva mínima, a partir do primeiro mês avaliado. */
-  static final int RESERVE_BASE_MONTHS = 12;
+  /** Quantos meses anteriores entram no gasto médio da reserva (ADR 0030). */
+  static final int AVERAGE_MONTHS = 6;
+
+  /** Gasto médio mensal e quantos meses entraram nele. */
+  record Average(long cents, int months) { }
 
   /**
-   * Avalia os meses. A reserva em meses de despesa usa a despesa média dos
-   * {@value #RESERVE_BASE_MONTHS} meses a partir do primeiro avaliado, seja quantos forem os meses
-   * pedidos: o mesmo mês tem o mesmo limite na visão geral e na projeção.
+   * Gasto médio dos {@code span} meses antes de {@code month} (ADR 0030). Os meses antes da primeira
+   * conta não contam; nos meses que já acabaram, só o lançado; nos outros, também os planejados.
+   */
+  static Average averageExpense(Data data, YearMonth month, int span) {
+    long total = 0;
+    int counted = 0;
+    for (int back = 1; back <= span; back++) {
+      YearMonth previous = month.minusMonths(back);
+      if (data.firstMonth() != null && previous.isBefore(data.firstMonth())) {
+        continue;
+      }
+      counted++;
+      total += monthTotal(data, previous, TransactionType.SAIDA);
+    }
+    return new Average(counted == 0 ? 0 : Math.round((double) total / counted), counted);
+  }
+
+  /** Receitas ou despesas do mês; num mês que já acabou, só o lançado. */
+  static long monthTotal(Data data, YearMonth month, TransactionType type) {
+    boolean ended = month.atEndOfMonth().isBefore(data.today());
+    return sum(data, flow -> inMonth(flow, month) && flow.type() == type && !(ended && flow.pending()));
+  }
+
+  /**
+   * A reserva no fim do mês: o saldo das contas de reserva, com os pendentes delas; sem contas de
+   * reserva, o patrimônio total (ADR 0030).
+   */
+  static long reserveEnd(Data data, YearMonth month) {
+    if (data.reserveAccounts().isEmpty()) {
+      return endBalance(data, month);
+    }
+    return data.realizedReserveEnd().getOrDefault(month, 0L)
+        + pendingUntil(data, month, flow -> data.reserveAccounts().contains(flow.accountId()));
+  }
+
+  /** O que foi lançado até o fim do mês, sem os pendentes: nas contas de reserva, ou no total. */
+  static long realizedReserveEnd(Data data, YearMonth month) {
+    return data.reserveAccounts().isEmpty()
+        ? data.realizedEndBalance().getOrDefault(month, 0L)
+        : data.realizedReserveEnd().getOrDefault(month, 0L);
+  }
+
+  /**
+   * Avalia os meses. A reserva mínima compara a reserva no fim do mês com os meses do gasto médio
+   * dos {@value #AVERAGE_MONTHS} meses anteriores a ele (ADR 0030).
    */
   static List<Month> evaluate(Data data, List<YearMonth> months) {
     List<long[]> totals = new ArrayList<>();
-    long expenseSum = 0;
-    YearMonth base = months.isEmpty() ? null : months.getFirst();
-    for (int index = 0; base != null && index < RESERVE_BASE_MONTHS; index++) {
-      YearMonth month = base.plusMonths(index);
-      expenseSum += sum(data, flow -> inMonth(flow, month) && flow.type() == TransactionType.SAIDA);
-    }
     for (YearMonth month : months) {
       long revenue = sum(data, flow -> inMonth(flow, month) && flow.type() == TransactionType.ENTRADA);
       long expense = sum(data, flow -> inMonth(flow, month) && flow.type() == TransactionType.SAIDA);
       long installments = sum(data, flow -> inMonth(flow, month) && flow.type() == TransactionType.SAIDA && flow.installment());
       totals.add(new long[] {revenue, expense, installments, endBalance(data, month)});
     }
-    long averageExpense = Math.round((double) expenseSum / RESERVE_BASE_MONTHS);
 
     List<Month> result = new ArrayList<>();
     for (int index = 0; index < months.size(); index++) {
@@ -90,14 +136,15 @@ final class AnalysisEngine {
       for (CriterionSpec criterion : data.criteria()) {
         List<Item> items = switch (criterion.kind()) {
           case MIN_SURPLUS -> List.of(atLeast(null, surplus, criterion.amountCents()));
-          case MIN_RESERVE -> List.of(atLeast(null, balance,
-              criterion.amountCents() != null ? criterion.amountCents() : criterion.months() * averageExpense));
+          case MIN_RESERVE -> List.of(atLeast(null, reserveEnd(data, month), criterion.amountCents() != null
+              ? criterion.amountCents()
+              : criterion.months() * averageExpense(data, month, AVERAGE_MONTHS).cents()));
           case MIN_SAVINGS_RATE -> List.of(atLeast(null, surplus, ceilPercent(criterion.percent(), revenue)));
           case MAX_INSTALLMENT_LOAD -> List.of(atMost(null, installments, criterion.percent() * revenue / 100));
           case CARD_INVOICE_CEILING -> cardItems(data, criterion, month);
-          case CATEGORY_GOALS -> goalItems(data, month, goal -> goal.kind() == TransactionType.SAIDA && goal.categoryId() != null);
-          case TOTAL_SPENDING_GOALS -> goalItems(data, month, goal -> goal.kind() == TransactionType.SAIDA && goal.categoryId() == null);
-          case REVENUE_GOALS -> goalItems(data, month, goal -> goal.kind() == TransactionType.ENTRADA);
+          case CATEGORY_GOALS -> goalItems(data, month, goal -> goal.kind() == GoalKind.SAIDA && goal.categoryId() != null);
+          case TOTAL_SPENDING_GOALS -> goalItems(data, month, goal -> goal.kind() == GoalKind.SAIDA && goal.categoryId() == null);
+          case REVENUE_GOALS -> goalItems(data, month, goal -> goal.kind() == GoalKind.ENTRADA);
         };
         checks.add(new Check(criterion.id(), criterion.kind(), criterion.required(),
             items.stream().allMatch(Item::passed), items));
@@ -109,17 +156,22 @@ final class AnalysisEngine {
 
   /** Patrimônio no fim do mês: o lançado mais os pendentes, que contam a partir de hoje. */
   private static long endBalance(Data data, YearMonth month) {
+    return data.realizedEndBalance().getOrDefault(month, 0L) + pendingUntil(data, month, flow -> true);
+  }
+
+  /** Os pendentes que contam até o fim do mês: nenhum num mês que já acabou; atrasados inclusive. */
+  private static long pendingUntil(Data data, YearMonth month, Predicate<Flow> filter) {
     LocalDate end = month.atEndOfMonth();
-    long balance = data.realizedEndBalance().getOrDefault(month, 0L);
     if (end.isBefore(data.today())) {
-      return balance;
+      return 0;
     }
+    long total = 0;
     for (Flow flow : data.flows()) {
-      if (flow.pending() && !(flow.date().isAfter(data.today()) && flow.date().isAfter(end))) {
-        balance += signed(flow);
+      if (flow.pending() && filter.test(flow) && !(flow.date().isAfter(data.today()) && flow.date().isAfter(end))) {
+        total += signed(flow);
       }
     }
-    return balance;
+    return total;
   }
 
   private static List<Item> cardItems(Data data, CriterionSpec criterion, YearMonth month) {
@@ -144,13 +196,13 @@ final class AnalysisEngine {
       if (!filter.test(goal) || !inEffect(goal, month)) {
         continue;
       }
-      long actual = sum(data, flow -> flow.type() == goal.kind()
+      long actual = sum(data, flow -> flow.type() == goal.kind().flowType()
           && (goal.categoryId() == null || Objects.equals(goal.categoryId(), flow.categoryId()))
           && (goal.period() == GoalPeriod.MONTHLY ? inMonth(flow, month) : flow.date().getYear() == month.getYear()));
       String label = (goal.categoryLabel() != null ? goal.categoryLabel()
-          : goal.kind() == TransactionType.SAIDA ? "Gasto total" : "Receita total")
+          : goal.kind() == GoalKind.SAIDA ? "Gasto total" : "Receita total")
           + (goal.period() == GoalPeriod.YEARLY ? " no ano" : "");
-      items.add(goal.kind() == TransactionType.SAIDA
+      items.add(goal.kind() == GoalKind.SAIDA
           ? atMost(label, actual, goal.amountCents())
           : atLeast(label, actual, goal.amountCents()));
     }

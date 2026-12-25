@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { formatBRL } from '../../../shared/lib/format';
-import { describeGoal, statusLabel, type GoalProgress, type GoalStatus } from '../model/goal';
+import { formatBRL, formatShortMonth } from '../../../shared/lib/format';
+import { describeGoal, isMinimum, statusLabel, type GoalProgress, type GoalStatus } from '../model/goal';
 
 const tone: Record<GoalStatus, { bar: string; chip: string }> = {
   WITHIN: { bar: 'bg-finno-green', chip: 'border-finno-green/40 text-finno-green' },
@@ -13,11 +13,44 @@ const tone: Record<GoalStatus, { bar: string; chip: string }> = {
 
 /** O que falta ou o que passou, na linguagem de cada tipo de meta. */
 function remainder(goal: GoalProgress): string {
-  const difference = goal.amountCents - goal.realizedCents;
-  if (goal.type === 'SAIDA') {
+  const difference = goal.targetCents - goal.realizedCents;
+  if (!isMinimum(goal.type)) {
     return difference >= 0 ? `restam ${formatBRL(difference)}` : `passou ${formatBRL(-difference)}`;
   }
   return difference > 0 ? `faltam ${formatBRL(difference)}` : `passou ${formatBRL(-difference)}`;
+}
+
+/** De onde vem o alvo calculado, e o que a meta mede quando não há contas de reserva (ADR 0030). */
+function details(goal: GoalProgress): string[] {
+  const lines: string[] = [];
+  if (goal.type === 'SAVINGS') {
+    if (goal.percent !== null && goal.baseCents !== null) {
+      lines.push(`${goal.percent}% de ${formatBRL(goal.baseCents)} ${goal.categoryLabel ? `de ${goal.categoryLabel}` : 'de receitas'}`);
+    }
+    if (!goal.usesReserveAccounts) {
+      lines.push('sem contas de reserva: conta a sobra do mês');
+    }
+  }
+  if (goal.type === 'EMERGENCY_RESERVE') {
+    if (goal.months !== null && goal.baseCents !== null) {
+      lines.push(`${goal.months} × gasto médio de ${formatBRL(goal.baseCents)}`);
+    }
+    if (goal.estimatedCompletion) {
+      lines.push(`no ritmo atual, completa em ${formatShortMonth(goal.estimatedCompletion)}/${goal.estimatedCompletion.slice(0, 4)}`);
+    }
+    if (!goal.usesReserveAccounts) {
+      lines.push('sem contas de reserva: usa o patrimônio total');
+    }
+  }
+  return lines;
+}
+
+/** "no mês", "no ano"; a reserva é um saldo, sem período. */
+function periodSuffix(goal: GoalProgress): string {
+  if (goal.type === 'EMERGENCY_RESERVE') {
+    return '';
+  }
+  return goal.period === 'MONTHLY' ? 'no mês' : 'no ano';
 }
 
 /**
@@ -40,17 +73,21 @@ export default function GoalProgressList({ goals, label, cards = false, menu }: 
       className={`grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] ${cards ? 'gap-3' : 'gap-x-8 gap-y-4'}`}
     >
       {goals.map(goal => {
-        const scale = Math.max(goal.amountCents, goal.realizedCents + goal.pendingCents);
-        const realized = (Math.min(goal.realizedCents, scale) / scale) * 100;
-        const pending = (goal.pendingCents / scale) * 100;
-        const target = (goal.amountCents / scale) * 100;
+        // A sobra do mês e a reserva podem ser negativas: a barra começa em zero.
+        const realizedCents = Math.max(goal.realizedCents, 0);
+        const pendingCents = Math.max(goal.pendingCents, 0);
+        const scale = Math.max(goal.targetCents, realizedCents + pendingCents, 1);
+        const realized = (Math.min(realizedCents, scale) / scale) * 100;
+        const pending = (pendingCents / scale) * 100;
+        const target = (goal.targetCents / scale) * 100;
+        const extra = details(goal);
         return (
           <li className={cards ? 'flex flex-col rounded-lg border border-finno-line bg-finno-field p-3' : undefined} key={goal.goalId}>
             <div className="flex items-start gap-1.5">
               {/* O nome quebra de linha; a situação e o menu ficam sempre à direita. */}
               <span className="min-w-0 flex-1 break-words pt-px">
                 <span className="font-medium">{describeGoal(goal)}</span>{' '}
-                <span className="whitespace-nowrap text-xs text-finno-muted">{goal.period === 'MONTHLY' ? 'no mês' : 'no ano'}</span>
+                <span className="whitespace-nowrap text-xs text-finno-muted">{periodSuffix(goal)}</span>
               </span>
               <span className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] ${tone[goal.status].chip}`}>{statusLabel[goal.status]}</span>
               {menu?.(goal)}
@@ -64,10 +101,11 @@ export default function GoalProgressList({ goals, label, cards = false, menu }: 
               {target < 100 && <span className="absolute -inset-y-1 w-0.5 bg-finno-ink/70" style={{ left: `${target}%` }} />}
             </div>
             <div className="num mt-1 flex flex-wrap gap-x-3 text-xs text-finno-muted">
-              <span><span className="text-finno-ink">{formatBRL(goal.realizedCents)}</span> de {formatBRL(goal.amountCents)}</span>
+              <span><span className="text-finno-ink">{formatBRL(goal.realizedCents)}</span> de {formatBRL(goal.targetCents)}</span>
               <span>{remainder(goal)}</span>
               {goal.pendingCents > 0 && <span>+ {formatBRL(goal.pendingCents)} planejado</span>}
             </div>
+            {extra.length > 0 && <p className="mt-0.5 text-[11px] text-finno-muted">{extra.join(' · ')}</p>}
           </li>
         );
       })}

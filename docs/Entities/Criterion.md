@@ -12,7 +12,7 @@ Uma regra testada mês a mês pela projeção e pelo simulador de compras, de um
 | `required` | `boolean`       | `required`     | Obrigatório (descarta a opção que falha) ou desejável (só tira pontos). |
 | `amount`   | `Long?`         | `amount_cents` | Sobra mínima, reserva em reais ou teto da fatura, em centavos. |
 | `percent`  | `Integer?`      | `percent`      | Taxa de poupança ou peso das parcelas, de 1 a 100. |
-| `months`   | `Integer?`      | `months`       | Reserva em meses de despesa, de 1 a 60. |
+| `months`   | `Integer?`      | `months`       | Reserva em meses do gasto médio, de 1 a 60. |
 | `account`  | `Account?`      | `account_id`   | O cartão do teto da fatura; excluído junto com ele. |
 
 ## Regras
@@ -20,7 +20,12 @@ Uma regra testada mês a mês pela projeção e pelo simulador de compras, de um
 - Um critério de cada tipo; o teto da fatura, um por cartão (`409`).
 - Cada tipo aceita só os seus parâmetros (`400`): a reserva usa valor **ou** meses; os critérios de meta não têm parâmetros.
 - Editar muda o peso e os parâmetros, não o tipo nem o cartão.
-- Os critérios de meta avaliam todas as metas do seu tipo que valem no mês ([metas](Goal.md)).
+- Os critérios de meta avaliam todas as metas do seu tipo que valem no mês ([metas](Goal.md)); as metas de poupança e de reserva não entram neles.
+- A reserva mínima compara a reserva no fim de cada mês (o saldo das [contas da reserva](Account.md) com os planejados pendentes nelas, ou o patrimônio sem contas de reserva) com o valor ou com N × o gasto médio dos 6 meses anteriores àquele mês ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md), que mudou a regra da ADR 0028).
+
+## Indicadores
+
+`GET /api/v1/statistics?month=YYYY-MM&timeZone=` (mês opcional; padrão, o atual) devolve `averageMonthlyExpense6Cents` e `averageMonths6`, `averageMonthlyExpense12Cents` e `averageMonths12`, `averageMonthlyRevenue12Cents`, `averageSavingsRate12Percent` (nulo sem receitas), `last12MonthsExpenseCents`, `yearToDateExpenseCents`, `previousYearExpenseCents`, `reserveCents`, `usesReserveAccounts` e `reserveMonths` (nulo sem gasto). As médias usam os meses completos antes do mês, só com o lançado ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
 
 ## API
 
@@ -34,6 +39,6 @@ Uma regra testada mês a mês pela projeção e pelo simulador de compras, de um
 ## Persistência e código
 
 - Migração: `backend/src/main/resources/db/migration/V13__criteria.sql`.
-- Entidade `CriterionEntity`; regras em `services/CriterionService.java`; cálculo em `services/AnalysisEngine.java` (sem banco) e `services/AnalysisService.java` (carrega os dados); rotas em `controllers/CriterionController.java` e `controllers/AnalysisController.java`.
+- Entidade `CriterionEntity`; regras em `services/CriterionService.java`; cálculo em `services/AnalysisEngine.java` (sem banco) e `services/AnalysisService.java` (carrega os dados); rotas em `controllers/CriterionController.java`, `controllers/AnalysisController.java` e `controllers/StatisticsController.java`.
 - O perfil `demo` cria seis critérios de exemplo.
-- Testes: `AnalysisEngineTest`, `AnalysisIntegrationTest`; no frontend, `src/features/analysis/analysis.test.tsx`.
+- Testes: `AnalysisEngineTest`, `AnalysisIntegrationTest`, `ReserveIntegrationTest`; no frontend, `src/features/analysis/analysis.test.tsx`.
