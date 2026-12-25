@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
+import { MAX_INSTALLMENTS, splitInstallments } from '../../../shared/lib/installments';
 import type { Account, Category, SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
 
 type TransactionFormProps = {
@@ -10,6 +11,10 @@ type TransactionFormProps = {
   onSubmit: (input: SaveTransactionInput) => Promise<string>;
   /** Transação em edição; sem ela, o formulário cria uma nova. */
   editing?: Transaction | null;
+  /** Valores iniciais de uma transação nova, como ao lançar um planejado (ADR 0026). */
+  initial?: Partial<SaveTransactionInput>;
+  /** Texto do botão de gravar de uma transação nova. */
+  submitLabel?: string;
   /** Fecha o painel sem gravar. */
   onCancel: () => void;
   /** Leva à tela de categorias, para criar uma que falte. */
@@ -25,15 +30,7 @@ const MAX_AMOUNT_CENTS = 2_147_483_647;
 
 type Errors = Partial<Record<'amount' | 'description' | 'paidAt', string>>;
 
-/** Limite da API para parcelas (ADR 0025). */
-const MAX_INSTALLMENTS = 48;
 const installmentOptions = Array.from({ length: MAX_INSTALLMENTS }, (_, index) => index + 1);
-
-/** Valor de cada parcela, com os centavos que sobram na primeira, como faz a API. */
-function splitInstallments(totalCents: number, count: number): { first: number; others: number } {
-  const others = Math.floor(totalCents / count);
-  return { first: others + (totalCents - others * count), others };
-}
 
 const centsToInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
@@ -42,19 +39,23 @@ export default function TransactionForm({
   categories,
   onSubmit,
   editing,
+  initial,
+  submitLabel = 'Registrar',
   onCancel,
   onManageCategories,
   now = nowLocalDateTime(),
   timeZone = browserTimeZone(),
 }: TransactionFormProps) {
   const firstCategory = (type: TransactionType) => categories.find(category => category.appliesTo === type)?.id ?? '';
-  const [type, setType] = useState<TransactionType>(editing?.type ?? 'SAIDA');
-  const [amount, setAmount] = useState(editing ? centsToInput(editing.amountCents) : '');
-  const [description, setDescription] = useState(editing?.description ?? '');
-  const [categoryId, setCategoryId] = useState(editing?.categoryId ?? firstCategory('SAIDA'));
-  const [accountId, setAccountId] = useState(editing?.accountId ?? accounts[0]?.id ?? '');
-  const [paidAt, setPaidAt] = useState(editing?.paidAt ?? now);
-  const [installments, setInstallments] = useState(editing?.installments ?? 1);
+  const start = editing ?? initial;
+  const startType = start?.type ?? 'SAIDA';
+  const [type, setType] = useState<TransactionType>(startType);
+  const [amount, setAmount] = useState(start?.amountCents ? centsToInput(start.amountCents) : '');
+  const [description, setDescription] = useState(start?.description ?? '');
+  const [categoryId, setCategoryId] = useState(start?.categoryId ?? firstCategory(startType));
+  const [accountId, setAccountId] = useState(start?.accountId ?? accounts[0]?.id ?? '');
+  const [paidAt, setPaidAt] = useState(start?.paidAt ?? now);
+  const [installments, setInstallments] = useState(start?.installments ?? 1);
   // Parcelar só vale para despesa no cartão; em outra conta ou tipo, a compra é à vista.
   const canSplit = type === 'SAIDA' && accounts.find(account => account.id === accountId)?.type === 'CREDIT_CARD';
   const effectiveInstallments = canSplit ? installments : 1;
@@ -276,7 +277,7 @@ export default function TransactionForm({
             disabled={submitting}
             type="submit"
           >
-            {submitting ? 'Salvando...' : editing ? 'Salvar alterações' : 'Registrar'}
+            {submitting ? 'Salvando...' : editing ? 'Salvar alterações' : submitLabel}
           </button>
         </div>
       </form>

@@ -13,6 +13,7 @@ import AccountsPanel from '../components/AccountsPanel';
 import BalanceChart from '../components/BalanceChart';
 import CategoryBreakdown from '../components/CategoryBreakdown';
 import KpiCard from '../components/KpiCard';
+import PendingPlanned from '../../planning/components/PendingPlanned';
 
 type OverviewPageProps = {
   /** Mês corrente, como "2026-12": a tela abre nele e não passa dele. */
@@ -23,6 +24,10 @@ type OverviewPageProps = {
   /** Abre a tela de transações no mês indicado. */
   onSeeAllTransactions: (month: string) => void;
   onManageAccounts: () => void;
+  /** Abre a tela de Planejamento. */
+  onOpenPlanning?: () => void;
+  /** Data e hora local de agora; injetável para testes. */
+  now?: string;
 };
 
 const FALLBACK_COLOR = '#8a9c94';
@@ -32,7 +37,9 @@ const FALLBACK_COLOR = '#8a9c94';
  * corrente, e as setas trocam o mês de todos os blocos; o gráfico mostra o ano do mês
  * escolhido.
  */
-export default function OverviewPage({ month: currentMonth, timeZone, onNewTransaction, onSeeAllTransactions, onManageAccounts }: OverviewPageProps) {
+export default function OverviewPage({
+  month: currentMonth, timeZone, onNewTransaction, onSeeAllTransactions, onManageAccounts, onOpenPlanning, now,
+}: OverviewPageProps) {
   const { accounts, categories, version } = useFinanceData();
   const [month, setMonth] = useState(currentMonth);
   const isCurrent = month === currentMonth;
@@ -134,6 +141,8 @@ export default function OverviewPage({ month: currentMonth, timeZone, onNewTrans
           />
         </section>
       )}
+
+      {isCurrent && <PendingPlanned month={currentMonth} now={now} onOpenPlanning={onOpenPlanning} timeZone={timeZone} />}
 
       <div className="flex flex-wrap gap-3.5">
         {history.error ? (

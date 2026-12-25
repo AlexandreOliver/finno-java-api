@@ -6,6 +6,7 @@ import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.MovementRepository;
+import api.financas.persistence.PlannedItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ public class CategoryService {
 
   private final CategoryRepository categoryRepository;
   private final MovementRepository movementRepository;
+  private final PlannedItemRepository plannedItemRepository;
 
   @Transactional(readOnly = true)
   public List<CategoryResponse> findAll(UserEntity owner) {
@@ -69,6 +71,9 @@ public class CategoryService {
     }
     if (movementRepository.existsByCategory_Id(categoryId)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "A categoria está em uso por movimentações.");
+    }
+    if (plannedItemRepository.existsByCategory_Id(categoryId)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "A categoria está em uso por receitas ou despesas planejadas.");
     }
     categoryRepository.delete(category);
   }

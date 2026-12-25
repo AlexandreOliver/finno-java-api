@@ -5,6 +5,7 @@ import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.CategoryRepository;
+import api.financas.persistence.PlannedItemRepository;
 import api.financas.persistence.MovementRepository;
 import api.financas.services.CategoryService;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,9 @@ class CategoryServiceTest {
 
   @Mock
   private MovementRepository movementRepository;
+
+  @Mock
+  private PlannedItemRepository plannedItemRepository;
 
   @InjectMocks
   private CategoryService categoryService;

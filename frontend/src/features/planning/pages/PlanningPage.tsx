@@ -1,0 +1,260 @@
+import { useState } from 'react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import SidePanel from '../../../shared/components/SidePanel';
+import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
+import { nowLocalDateTime } from '../../../shared/lib/dateTime';
+import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
+import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
+import { useFinanceData } from '../../finance/FinanceDataContext';
+import { createPlannedItem, deletePlannedItem, fetchOccurrences, fetchPlannedItems, updatePlannedItem } from '../api/plannedApi';
+import OccurrenceList from '../components/OccurrenceList';
+import PlannedItemForm from '../components/PlannedItemForm';
+import { useOccurrenceActions } from '../components/useOccurrenceActions';
+import { describeFrequency, type PlannedItem, type PlannedOccurrence, type SavePlannedItemInput } from '../model/planned';
+
+type PlanningPageProps = {
+  /** Data e hora local de agora; injetável para testes. */
+  now?: string;
+  timeZone: string;
+};
+
+type Panel = { kind: 'create' } | { kind: 'edit'; item: PlannedItem };
+
+/** Quantos meses, a partir do atual, a tela mostra. */
+const MONTHS_AHEAD = 3;
+/** Até quantos meses para trás as atrasadas aparecem. */
+const MONTHS_BACK = 3;
+
+/** "2026-12" + 2 → "2027-02". */
+export function addMonths(yearMonth: string, months: number): string {
+  const [year, month] = yearMonth.split('-').map(Number);
+  const index = year * 12 + (month - 1) + months;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Valor que conta na previsão: o lançado, quando houver; nada, quando pulada. */
+function expectedCents(occurrence: PlannedOccurrence): number {
+  if (occurrence.status === 'SKIPPED') {
+    return 0;
+  }
+  return occurrence.realizedAmountCents ?? occurrence.amountCents;
+}
+
+/**
+ * Receitas e despesas planejadas (ADR 0026): à esquerda, as ocorrências dos próximos meses e as
+ * atrasadas, com lançar e pular; à direita, os planejados, que se criam e editam no painel lateral.
+ * Nada aqui muda saldo até ser lançado.
+ */
+export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
+  const { accounts, categories, version, runWrite } = useFinanceData();
+  const current = now ?? nowLocalDateTime();
+  const today = current.slice(0, 10);
+  const month = current.slice(0, 7);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [actionError, setActionError] = useState('');
+  const items = useAsync(fetchPlannedItems, [version], 'Não foi possível carregar os planejados.');
+  const occurrences = useAsync(
+    () => fetchOccurrences(addMonths(month, -MONTHS_BACK), addMonths(month, MONTHS_AHEAD - 1), timeZone),
+    [month, timeZone, version],
+    'Não foi possível carregar as ocorrências dos planejados.',
+  );
+  const actions = useOccurrenceActions({ now, timeZone });
+
+  async function save(input: SavePlannedItemInput): Promise<string> {
+    const editing = panel?.kind === 'edit' ? panel.item : null;
+    try {
+      await runWrite(() => (editing ? updatePlannedItem(editing.id, input) : createPlannedItem(input)));
+      setPanel(null);
+      setActionError('');
+      setNotice(editing ? 'Planejado atualizado.' : `"${input.description}" foi planejado.`);
+      return '';
+    } catch (reason) {
+      return errorMessage(reason, 'Não foi possível salvar o planejado.');
+    }
+  }
+
+  async function remove(item: PlannedItem) {
+    setConfirmingId(null);
+    try {
+      await runWrite(() => deletePlannedItem(item.id));
+      setActionError('');
+      setNotice(`"${item.description}" foi excluído. Os lançamentos já feitos continuam.`);
+    } catch (reason) {
+      setNotice('');
+      setActionError(errorMessage(reason, 'Não foi possível excluir o planejado.'));
+    }
+  }
+
+  const list = occurrences.data ?? [];
+  const overdue = list.filter(occurrence => occurrence.overdue && occurrence.dueOn.slice(0, 7) < month);
+  const months = Array.from({ length: MONTHS_AHEAD }, (_, index) => addMonths(month, index));
+  const listProps = {
+    busyKey: actions.busyKey,
+    onRealize: actions.realize,
+    onReopen: (occurrence: PlannedOccurrence) => void actions.reopen(occurrence),
+    onSkip: (occurrence: PlannedOccurrence) => void actions.skip(occurrence),
+  };
+  const message = actions.notice || notice;
+  const error = actions.error || actionError;
+
+  const groups = [
+    { title: 'Receitas', type: 'ENTRADA' as const },
+    { title: 'Despesas', type: 'SAIDA' as const },
+  ];
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <h1 className="text-[22px] font-semibold">Planejamento</h1>
+        <button
+          className="ml-auto inline-flex h-10 items-center gap-2 rounded-lg bg-finno-green px-3.5 font-bold text-finno-green-ink hover:brightness-110"
+          onClick={() => {
+            setNotice('');
+            setPanel({ kind: 'create' });
+          }}
+          type="button"
+        >
+          <Plus aria-hidden="true" size={16} />
+          Novo planejado
+        </button>
+      </div>
+
+      {error && <ErrorNote message={error} />}
+      <p aria-live="polite" className={message ? 'text-xs text-finno-green' : 'sr-only'}>{message}</p>
+
+      <div className="flex flex-wrap items-start gap-3.5">
+        <section aria-labelledby="planning-upcoming-title" className="panel flex min-w-0 flex-[999_1_480px] flex-col gap-4">
+          <h2 className="text-sm font-semibold" id="planning-upcoming-title">Próximos meses</h2>
+          {occurrences.error && <ErrorNote message={occurrences.error} onRetry={occurrences.reload} />}
+          {!occurrences.data && occurrences.loading && <LoadingNote>Carregando as ocorrências...</LoadingNote>}
+
+          {overdue.length > 0 && (
+            <div>
+              <h3 className="text-[13px] font-semibold text-finno-red">Atrasados</h3>
+              <OccurrenceList label="Planejados atrasados" occurrences={overdue} {...listProps} />
+            </div>
+          )}
+
+          {occurrences.data && months.map(target => {
+            const inMonth = list.filter(occurrence => occurrence.dueOn.slice(0, 7) === target);
+            const revenue = inMonth.filter(occurrence => occurrence.type === 'ENTRADA').reduce((sum, occurrence) => sum + expectedCents(occurrence), 0);
+            const expense = inMonth.filter(occurrence => occurrence.type === 'SAIDA').reduce((sum, occurrence) => sum + expectedCents(occurrence), 0);
+            return (
+              <div key={target}>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-finno-line-soft pb-1.5">
+                  <h3 className="text-[13px] font-semibold">{formatMonthLabel(target)}</h3>
+                  <span className="num ml-auto text-xs text-finno-green">{formatBRL(revenue, { signed: revenue !== 0 })}</span>
+                  <span className="num text-xs text-finno-red">{formatBRL(-expense, { signed: expense !== 0 })}</span>
+                  <span className="num text-xs text-finno-muted">= {formatBRL(revenue - expense, { signed: revenue !== expense })}</span>
+                </div>
+                {inMonth.length === 0 ? (
+                  <p className="py-2 text-xs text-finno-muted">Nada planejado.</p>
+                ) : (
+                  <OccurrenceList label={`Planejados de ${formatMonthLabel(target).toLowerCase()}`} occurrences={inMonth} {...listProps} />
+                )}
+              </div>
+            );
+          })}
+        </section>
+
+        <section aria-labelledby="planning-items-title" className="panel flex min-w-0 flex-[1_1_300px] flex-col gap-3 lg:max-w-[400px]">
+          <h2 className="text-sm font-semibold" id="planning-items-title">Planejados</h2>
+          {items.error && <ErrorNote message={items.error} onRetry={items.reload} />}
+          {!items.data && items.loading && <LoadingNote>Carregando os planejados...</LoadingNote>}
+          {items.data && items.data.length === 0 && (
+            <p className="text-sm text-finno-muted">
+              Cadastre o que você espera receber e gastar, como salário, aluguel e assinaturas. Use <strong className="text-finno-ink">Novo planejado</strong>.
+            </p>
+          )}
+          {items.data && groups.map(group => {
+            const groupItems = items.data?.filter(item => item.type === group.type) ?? [];
+            if (groupItems.length === 0) {
+              return null;
+            }
+            return (
+              <div key={group.type}>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-finno-muted">{group.title}</h3>
+                <ul aria-label={`${group.title} planejadas`} className="flex flex-col divide-y divide-finno-line-soft">
+                  {groupItems.map(item => (
+                    <li className="flex items-center gap-2 py-2" key={item.id}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{item.description}</span>
+                        <span className="block text-xs text-finno-muted">
+                          {describeFrequency(item)}{item.installments > 1 ? ` · ${item.installments}x` : ''} · {item.accountLabel}
+                        </span>
+                      </span>
+                      <span className={`num font-medium ${item.type === 'ENTRADA' ? 'text-finno-green' : ''}`}>{formatBRL(item.amountCents)}</span>
+                      {confirmingId === item.id ? (
+                        <span className="inline-flex items-center gap-1">
+                          <button
+                            aria-label={`Confirmar exclusão de ${item.description}`}
+                            className="grid size-8 place-items-center rounded-md text-finno-red hover:bg-finno-red/15"
+                            onClick={() => void remove(item)}
+                            type="button"
+                          >
+                            <Check aria-hidden="true" size={15} />
+                          </button>
+                          <button
+                            aria-label="Cancelar exclusão"
+                            className="grid size-8 place-items-center rounded-md text-finno-muted hover:bg-finno-raised"
+                            onClick={() => setConfirmingId(null)}
+                            type="button"
+                          >
+                            <X aria-hidden="true" size={15} />
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center">
+                          <button
+                            aria-label={`Editar ${item.description}`}
+                            className="grid size-8 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink"
+                            onClick={() => {
+                              setNotice('');
+                              setPanel({ kind: 'edit', item });
+                            }}
+                            type="button"
+                          >
+                            <Pencil aria-hidden="true" size={14} />
+                          </button>
+                          <button
+                            aria-label={`Excluir ${item.description}`}
+                            className="grid size-8 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-red"
+                            onClick={() => setConfirmingId(item.id)}
+                            type="button"
+                          >
+                            <Trash2 aria-hidden="true" size={14} />
+                          </button>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </section>
+      </div>
+
+      {panel && (
+        <SidePanel
+          description="Uma expectativa: não muda saldo nenhum até você lançar cada ocorrência."
+          onClose={() => setPanel(null)}
+          title={panel.kind === 'edit' ? 'Editar planejado' : 'Novo planejado'}
+        >
+          <PlannedItemForm
+            accounts={accounts}
+            categories={categories}
+            editing={panel.kind === 'edit' ? panel.item : null}
+            key={panel.kind === 'edit' ? panel.item.id : 'new'}
+            onCancel={() => setPanel(null)}
+            onSubmit={save}
+            today={today}
+          />
+        </SidePanel>
+      )}
+      {actions.panel}
+    </>
+  );
+}

@@ -41,6 +41,11 @@ type FinanceData = {
   /** Muda depois de cada gravação; as telas usam para buscar de novo. */
   version: number;
   reload: () => void;
+  /**
+   * Executa uma gravação feita fora daqui, como as dos planejados (ADR 0026), e depois recarrega
+   * as contas e avisa as telas, como as demais.
+   */
+  runWrite: (write: () => Promise<unknown>) => Promise<void>;
   createTransaction: (input: SaveTransactionInput) => Promise<void>;
   updateTransaction: (id: string, input: SaveTransactionInput) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
@@ -112,6 +117,7 @@ export function FinanceDataProvider({ children }: { children: ReactNode }) {
     categories,
     version,
     reload: () => setAttempt(current => current + 1),
+    runWrite: afterWrite,
     createTransaction: input => afterWrite(() => apiCreateTransaction(input)),
     updateTransaction: (id, input) => afterWrite(() => apiUpdateTransaction(id, input)),
     deleteTransaction: id => afterWrite(() => apiDeleteTransaction(id)),

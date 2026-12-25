@@ -29,8 +29,8 @@ na [ADR 0017](../docs/decisions/0017-ambientes-local-e-producao.md).
 O login e o cadastro usam a API (`/api/v1/auth/*`). O access token JWT é mantido
 somente em memória; o refresh token não fica acessível ao JavaScript.
 
-Depois de entrar, o espaço financeiro tem quatro seções: **Visão geral**,
-**Transações**, **Contas** e **Categorias**. Todas leem e gravam pela API autenticada; não há
+Depois de entrar, o espaço financeiro tem cinco seções: **Visão geral**,
+**Transações**, **Contas**, **Planejamento** e **Categorias**. Todas leem e gravam pela API autenticada; não há
 dados de exemplo. Como os dados são carregados e atualizados está na
 [ADR 0016](../docs/decisions/0016-frontend-ligado-a-api.md).
 
@@ -77,6 +77,15 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   vencimento), "Editar" e "Transferir" abrem o painel lateral; a
   exclusão pede confirmação, e a API só a aceita com saldo zero e sem lançamentos
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
+- **Planejamento:** receitas e despesas planejadas (uma vez, mensal ou anual),
+  que não mudam saldo até serem lançadas. À esquerda, as ocorrências dos
+  próximos três meses, com o total previsto de cada mês, e as atrasadas; cada
+  pendente tem **Lançar** (abre o formulário de transação preenchido, com valor,
+  conta e data ajustáveis) e **Pular**, e uma pulada tem **Desfazer**. À direita,
+  a lista dos planejados, criados e editados no painel lateral; uma despesa de
+  uma vez no cartão pode ser parcelada. Na visão geral do mês corrente, o bloco
+  **A lançar** mostra as pendentes do mês e as atrasadas
+  ([ADR 0026](../docs/decisions/0026-receitas-e-despesas-planejadas.md)).
 - **Categorias:** as padrão e as criadas pelo usuário, separadas em despesas e
   receitas. Cadastro com tipo, nome e descrição, e exclusão com confirmação, que
   a API só aceita para categorias do usuário sem transações. O formulário de
@@ -86,7 +95,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
 Os formulários abrem num painel lateral, que fecha com Esc, com o "×" ou
 clicando fora, e devolve o foco a quem o abriu.
 
-No celular, as quatro seções ficam numa linha só, com o ícone acima do nome, e
+No celular, as cinco seções ficam numa linha só (Planejamento aparece como "Planejar"), com o ícone acima do nome, e
 o mês da visão geral fica centralizado, numa fonte menor, com as setas ao lado e,
 nos meses passados, um ícone para voltar ao mês atual na mesma linha.
 
@@ -110,6 +119,7 @@ npm run build
 - `src/features/transactions/`: cliente de `/api/v1/transactions` (só gravação), tela de transações e formulário de transações.
 - `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências, usada na tela de Transações e, sem a coluna de ações, na visão geral.
 - `src/features/accounts/`: cliente de `/api/v1/accounts` (inclusive as faturas do cartão), tela de contas, faturas do cartão, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
+- `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
 - `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.

@@ -8,6 +8,7 @@ import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.LedgerEntryRepository;
+import api.financas.persistence.PlannedItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,7 @@ public class AccountService {
 
   private final AccountRepository accountRepository;
   private final LedgerEntryRepository ledgerEntryRepository;
+  private final PlannedItemRepository plannedItemRepository;
 
   @Transactional(readOnly = true)
   public List<AccountResponse> findAll(UserEntity owner) {
@@ -153,6 +155,12 @@ public class AccountService {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT,
           "Este local tem movimentações ou transferências registradas e não pode ser excluído."
+      );
+    }
+    if (plannedItemRepository.existsByAccount_Id(accountId)) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT,
+          "Este local é usado por receitas ou despesas planejadas. Exclua ou mude os planejados antes."
       );
     }
     accountRepository.delete(account);

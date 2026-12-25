@@ -6,6 +6,7 @@ import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.dtos.request.UpdateAccountRequest;
 import api.financas.persistence.AccountRepository;
+import api.financas.persistence.PlannedItemRepository;
 import api.financas.persistence.LedgerEntryRepository;
 import api.financas.services.AccountService;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,9 @@ class AccountServiceTest {
 
   @Mock
   private LedgerEntryRepository ledgerEntryRepository;
+
+  @Mock
+  private PlannedItemRepository plannedItemRepository;
 
   @InjectMocks
   private AccountService accountService;

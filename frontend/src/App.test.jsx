@@ -266,6 +266,11 @@ function createFakeApi() {
       });
     }
 
+    // Planejados (ADR 0026): testados à parte; aqui, nenhum.
+    if (method === 'GET' && (pathname === '/api/v1/planned-items' || pathname === '/api/v1/planned-items/occurrences')) {
+      return json([]);
+    }
+
     throw new Error(`Unexpected request: ${method} ${pathname}`);
   }
 

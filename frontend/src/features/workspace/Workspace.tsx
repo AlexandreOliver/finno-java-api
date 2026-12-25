@@ -10,6 +10,7 @@ import { fetchCurrentUser } from '../auth/api/userApi';
 import { useAuth } from '../auth/context/AuthContext';
 import { FinanceDataProvider, useFinanceData } from '../finance/FinanceDataContext';
 import OverviewPage from '../overview/pages/OverviewPage';
+import PlanningPage from '../planning/pages/PlanningPage';
 import TransactionsPage from '../transactions/pages/TransactionsPage';
 import AppShell, { type WorkspacePage } from './AppShell';
 
@@ -61,7 +62,9 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
           {page === 'overview' && (
             <OverviewPage
               month={month}
+              now={now}
               onManageAccounts={() => setPage('accounts')}
+              onOpenPlanning={() => setPage('planning')}
               onNewTransaction={() => {
                 setTransactionsFilters(undefined);
                 setPage('transactions');
@@ -91,6 +94,7 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
               timeZone={timeZone}
             />
           )}
+          {page === 'planning' && <PlanningPage now={now} timeZone={timeZone} />}
           {page === 'categories' && <CategoriesPage />}
         </>
       )}

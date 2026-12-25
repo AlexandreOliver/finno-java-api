@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { ArrowLeftRight, LayoutDashboard, LogOut, Tags, Wallet } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, LayoutDashboard, LogOut, Tags, Wallet } from 'lucide-react';
 import Logo from '../../shared/components/Logo';
 
-export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'categories';
+export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'planning' | 'categories';
 
 type AppShellProps = {
   current: WorkspacePage;
@@ -15,10 +15,11 @@ type AppShellProps = {
   children: ReactNode;
 };
 
-const navItems: { page: WorkspacePage; label: string; icon: ReactNode }[] = [
+const navItems: { page: WorkspacePage; label: string; shortLabel?: string; icon: ReactNode }[] = [
   { page: 'overview', label: 'Visão geral', icon: <LayoutDashboard aria-hidden="true" size={17} /> },
   { page: 'transactions', label: 'Transações', icon: <ArrowLeftRight aria-hidden="true" size={17} /> },
   { page: 'accounts', label: 'Contas', icon: <Wallet aria-hidden="true" size={17} /> },
+  { page: 'planning', label: 'Planejamento', shortLabel: 'Planejar', icon: <CalendarClock aria-hidden="true" size={17} /> },
   { page: 'categories', label: 'Categorias', icon: <Tags aria-hidden="true" size={17} /> },
 ];
 
@@ -37,8 +38,8 @@ export default function AppShell({ current, onNavigate, onSignOut, totalBalance,
           <Logo />
           {signOutButton('flex h-10 items-center gap-2 rounded-lg px-2 text-finno-muted hover:text-finno-ink lg:hidden')}
         </div>
-        {/* No celular, as quatro seções cabem numa linha, com o ícone acima do nome. */}
-        <nav aria-label="Principal" className="grid grid-cols-4 gap-1 lg:flex lg:flex-col">
+        {/* No celular, as cinco seções cabem numa linha, com o ícone acima do nome. */}
+        <nav aria-label="Principal" className="grid grid-cols-5 gap-1 lg:flex lg:flex-col">
           {navItems.map(item => {
             const active = item.page === current;
             return (
@@ -52,7 +53,14 @@ export default function AppShell({ current, onNavigate, onSignOut, totalBalance,
                 type="button"
               >
                 {item.icon}
-                <span className="max-w-full truncate">{item.label}</span>
+                {item.shortLabel ? (
+                  <>
+                    <span aria-hidden="true" className="max-w-full truncate lg:hidden">{item.shortLabel}</span>
+                    <span className="max-w-full truncate max-lg:sr-only">{item.label}</span>
+                  </>
+                ) : (
+                  <span className="max-w-full truncate">{item.label}</span>
+                )}
               </button>
             );
           })}

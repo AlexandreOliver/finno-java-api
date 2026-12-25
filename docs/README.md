@@ -14,6 +14,8 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 - [Entidade Category](Entities/Category.md): atributos e relacionamento com movimentações.
 - [Entidade Transaction](Entities/Transaction.md): atributos e regras definidas para movimentações.
 - [Entidade Transfer](Entities/Transfer.md): transferências entre locais de dinheiro, que não alteram o total.
+- [Planejados](Entities/PlannedItem.md): receitas e despesas esperadas, com ocorrências calculadas, lançar e pular ([ADR 0026](decisions/0026-receitas-e-despesas-planejadas.md)).
+- [Rascunho de metas, critérios e análise](decisions/inProgress/metas-criterios-e-analise.md): próximas fases do planejamento, ainda em discussão.
 - [Livro-razão](Entities/Ledger.md): como receitas, despesas e transferências são gravadas, em cabeçalhos (`movements`) e linhas por conta (`ledger_entries`), e a lista unificada `GET /api/v1/movements`.
 - [Decisoes de arquitetura](decisions/README.md): ADRs (registros de decisões).
 - [Rotas e dados pendentes para o frontend](api/rotas-pendentes.md): registro do que o frontend precisou da API para deixar os dados de exemplo (concluído; veja a ADR 0016).

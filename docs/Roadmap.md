@@ -44,12 +44,14 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [ ] Definir a política de exclusão de dados
 - [ ] Criar estratégias de Reembolso.
 - [ ] Definir as primeiras permissões do sistema e criar a tabela permissions no banco de dados
-- [ ] Criar estratégias de Transação Recorrente 
 - [ ] Criar Agendamento de Transações.
-- [ ] Planejamento financeiro e metas de gasto e de receita.
+- [ ] Metas de gasto e de receita, por categoria ou total, mensais ou anuais ([rascunho](decisions/inProgress/metas-criterios-e-analise.md)).
+- [ ] Critérios configuráveis, projeção dos próximos meses e simulador de compras parceladas ([rascunho](decisions/inProgress/metas-criterios-e-analise.md)).
+- [ ] Transferências planejadas.
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Receitas e despesas planejadas (uma vez, mensal e anual), lançadas com um clique, e a tela Planejamento ([ADR 0026](decisions/0026-receitas-e-despesas-planejadas.md)).
 - [x] Cartão de crédito como tipo de conta, com faturas calculadas e pagamento da fatura como transferência ([ADR 0025](decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
 - [x] Compras parceladas no cartão, com uma linha por parcela no livro-razão e cada parcela no seu mês ([ADR 0025](decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
 - [x] Editar contas (nome, instituição, saldo inicial e data de abertura) e excluir contas com saldo zero e sem lançamentos ([ADR 0015](decisions/0015-edicao-e-exclusao-de-contas.md)).
