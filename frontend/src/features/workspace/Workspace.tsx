@@ -100,7 +100,16 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
           {page === 'planning' && <PlanningPage now={now} timeZone={timeZone} />}
           {page === 'simulator' && <SimulatorPage now={now} timeZone={timeZone} />}
           {page === 'analysis' && <AnalysisPage now={now} onManageCriteria={() => setPage('simulator')} timeZone={timeZone} />}
-          {page === 'categories' && <CategoriesPage />}
+          {page === 'categories' && (
+            <CategoriesPage
+              now={now}
+              onSeeTransactions={filters => {
+                setTransactionsFilters(filters);
+                setPage('transactions');
+              }}
+              timeZone={timeZone}
+            />
+          )}
         </>
       )}
     </AppShell>

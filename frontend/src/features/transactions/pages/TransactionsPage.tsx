@@ -22,7 +22,8 @@ type TransactionsPageProps = {
   /** Leva à tela de categorias. */
   onManageCategories?: () => void;
   /** Filtros com que a tela abre; sem mês, abre no atual. */
-  initialFilters?: { month?: string; accountId?: string; type?: MovementType };
+  /** `month` nulo abre todo o período; ausente, o mês atual. */
+  initialFilters?: { month?: string | null; accountId?: string; categoryId?: string; type?: MovementType };
 };
 
 type TypeFilter = 'all' | MovementType;
@@ -86,10 +87,10 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(initialFilters?.type ?? 'all');
   const [accountId, setAccountId] = useState(initialFilters?.accountId ?? '');
-  const [categoryId, setCategoryId] = useState('');
+  const [categoryId, setCategoryId] = useState(initialFilters?.categoryId ?? '');
   const currentMonth = (now ?? nowLocalDateTime()).slice(0, 7);
   /** Mês filtrado, como "2026-12"; `null` mostra todo o período. */
-  const [month, setMonth] = useState<string | null>(initialFilters?.month ?? currentMonth);
+  const [month, setMonth] = useState<string | null>(initialFilters?.month === undefined ? currentMonth : initialFilters.month);
   const [page, setPage] = useState(0);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [notice, setNotice] = useState('');

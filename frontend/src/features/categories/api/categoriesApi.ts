@@ -1,6 +1,8 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
 import type { ApiCategory, CreateCategoryInput } from '../model/category';
+import type { CategoryStatistics } from '../model/categoryStatistics';
+import type { TransactionType } from '../../finance/model';
 
 function isCategory(value: unknown): value is ApiCategory {
   if (typeof value !== 'object' || value === null) {
@@ -63,4 +65,36 @@ export async function deleteCategory(id: string): Promise<void> {
   if (!response.ok) {
     return throwResponseError(response, 'Não foi possível excluir a categoria.');
   }
+}
+
+function isStatistics(value: unknown): value is CategoryStatistics {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return Number.isInteger(record.year)
+    && (record.type === 'ENTRADA' || record.type === 'SAIDA')
+    && typeof record.currentMonth === 'string'
+    && (record.firstMonth === null || typeof record.firstMonth === 'string')
+    && Array.isArray(record.categories)
+    && record.categories.every(item => typeof item === 'object' && item !== null
+      && typeof (item as Record<string, unknown>).categoryId === 'string'
+      && typeof (item as Record<string, unknown>).categoryLabel === 'string'
+      && Array.isArray((item as Record<string, unknown>).months)
+      && ((item as Record<string, unknown>).months as unknown[]).length === 24
+      && ((item as Record<string, unknown>).months as unknown[]).every(Number.isInteger));
+}
+
+/** Somas mês a mês de cada categoria no ano e no anterior (ADR 0031). */
+export async function fetchCategoryStatistics(year: number, type: TransactionType, timeZone: string): Promise<CategoryStatistics> {
+  const search = new URLSearchParams({ year: String(year), type, timeZone });
+  const response = await authorizedFetch(`/api/v1/statistics/categories?${search.toString()}`);
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível carregar os números das categorias.');
+  }
+  const result: unknown = await response.json();
+  if (!isStatistics(result)) {
+    throw new ApiError('A API retornou números de categorias inválidos.');
+  }
+  return result;
 }

@@ -121,6 +121,34 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       @Param("fromAt") LocalDateTime fromAt
   );
 
+  /**
+   * Somas de cada categoria em cada mês entre as datas, pela data local de cada linha, só das
+   * movimentações do tipo indicado (receita ou despesa). Cada parcela conta no mês dela; as
+   * despesas vêm negativas. Só pares de categoria e mês com linhas aparecem (ADR 0031).
+   */
+  @Query("""
+      select new api.financas.persistence.summary.SummaryProjections$CategoryMonthTotal(
+          category.id,
+          category.label,
+          extract(year from entry.occurredAt),
+          extract(month from entry.occurredAt),
+          sum(entry.amount))
+      from LedgerEntryEntity entry
+      join entry.movement movement
+      join movement.category category
+      where movement.owner.id = :ownerId
+        and movement.kind = :kind
+        and entry.occurredAt >= :fromAt
+        and entry.occurredAt < :toAt
+      group by category.id, category.label, extract(year from entry.occurredAt), extract(month from entry.occurredAt)
+      """)
+  List<api.financas.persistence.summary.SummaryProjections.CategoryMonthTotal> sumByCategoryAndMonth(
+      @Param("ownerId") UUID ownerId,
+      @Param("kind") api.financas.enums.MovementKind kind,
+      @Param("fromAt") LocalDateTime fromAt,
+      @Param("toAt") LocalDateTime toAt
+  );
+
   /** Linhas do usuário entre as datas, para a análise financeira (ADR 0028). */
   @Query("""
       select new api.financas.persistence.summary.AnalysisEntry(

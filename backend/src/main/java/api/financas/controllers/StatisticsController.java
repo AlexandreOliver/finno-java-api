@@ -1,8 +1,11 @@
 package api.financas.controllers;
 
+import api.financas.dtos.response.CategoryStatisticsResponse;
 import api.financas.dtos.response.StatisticsResponse;
 import api.financas.entity.UserEntity;
+import api.financas.enums.TransactionType;
 import api.financas.services.AnalysisService;
+import api.financas.services.CategoryStatisticsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +21,7 @@ import java.time.YearMonth;
 @RequiredArgsConstructor
 public class StatisticsController {
   private final AnalysisService analysisService;
+  private final CategoryStatisticsService categoryStatisticsService;
 
   /** Indicadores em relação ao mês ("2026-12"; o atual, quando ausente). */
   @GetMapping
@@ -27,5 +31,16 @@ public class StatisticsController {
       @RequestParam(required = false) String timeZone
   ) {
     return analysisService.statistics(owner, month, timeZone);
+  }
+
+  /** Somas mês a mês de cada categoria no ano pedido e no anterior (ADR 0031). */
+  @GetMapping("/categories")
+  public CategoryStatisticsResponse categories(
+      @AuthenticationPrincipal UserEntity owner,
+      @RequestParam(required = false) Integer year,
+      @RequestParam(required = false) TransactionType type,
+      @RequestParam(required = false) String timeZone
+  ) {
+    return categoryStatisticsService.byCategory(owner, year, type, timeZone);
   }
 }

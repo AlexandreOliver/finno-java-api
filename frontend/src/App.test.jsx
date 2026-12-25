@@ -280,6 +280,22 @@ function createFakeApi() {
     if (method === 'GET' && pathname === '/api/v1/analysis/projection') {
       return json({ today: '2026-12-21', months: [] });
     }
+    if (method === 'GET' && pathname === '/api/v1/statistics/categories') {
+      const year = Number(searchParams.get('year'));
+      const type = searchParams.get('type');
+      const byCategory = new Map();
+      for (const tx of state.transactions.filter(item => item.type === type)) {
+        const index = (Number(tx.paidAt.slice(0, 4)) - (year - 1)) * 12 + Number(tx.paidAt.slice(5, 7)) - 1;
+        if (index < 0 || index >= 24) continue;
+        const months = byCategory.get(tx.categoryId) ?? new Array(24).fill(0);
+        months[index] += tx.amountCents;
+        byCategory.set(tx.categoryId, months);
+      }
+      return json({
+        year, type, currentMonth: '2026-12', firstMonth: '2026-01',
+        categories: [...byCategory].map(([categoryId, months]) => ({ categoryId, categoryLabel: categoryLabel(categoryId), months })),
+      });
+    }
     if (method === 'GET' && pathname === '/api/v1/statistics') {
       return json({
         month: '2026-12', averageMonthlyExpense6Cents: 250000, averageMonths6: 6, averageMonthlyExpense12Cents: 240000,
@@ -958,35 +974,44 @@ describe('categories', () => {
   }
 
   function createCategory({ type = 'Despesa', label, description }) {
-    const form = screen.getByRole('region', { name: /nova categoria/i });
+    fireEvent.click(screen.getByRole('button', { name: /nova categoria/i }));
+    const form = screen.getByRole('dialog', { name: 'Nova categoria' });
     fireEvent.click(within(form).getByRole('button', { name: type }));
     fireEvent.change(within(form).getByLabelText(/^nome$/i), { target: { value: label } });
     fireEvent.change(within(form).getByLabelText(/descrição/i), { target: { value: description } });
     fireEvent.submit(within(form).getByRole('button', { name: /criar categoria/i }).closest('form'));
   }
 
-  test('lists default categories by type, without a delete button', async () => {
+  test('ranks the month by category and shows the chosen one, without deleting defaults', async () => {
     await openCategories();
-    const expenses = screen.getByRole('list', { name: /categorias de despesas/i });
-    const revenues = screen.getByRole('list', { name: /categorias de receitas/i });
-    expect(within(expenses).getByText('Alimentação')).toBeInTheDocument();
-    expect(within(revenues).getByText('Renda')).toBeInTheDocument();
-    expect(within(expenses).getAllByText('Padrão')).toHaveLength(2);
+    const expenses = await screen.findByRole('list', { name: /categorias de despesas/i });
+    const items = within(expenses).getAllByRole('listitem');
+    expect(items[0].textContent).toMatch(/Alimentação/);
+    expect(within(expenses).getByText('Transporte')).toBeInTheDocument();
+    const detail = screen.getByRole('region', { name: 'Alimentação' });
+    expect(within(detail).getByText('Padrão')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /excluir alimentação/i })).not.toBeInTheDocument();
+    expect(requests('GET', '/api/v1/statistics/categories')[0].params.get('type')).toBe('SAIDA');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Receitas' }));
+    const revenues = await screen.findByRole('list', { name: /categorias de receitas/i });
+    expect(within(revenues).getByText('Renda')).toBeInTheDocument();
   });
 
   test('creates a category and offers it in the transaction form', async () => {
     await openCategories();
     createCategory({ type: 'Receita', label: '  Freelance   extra ', description: 'Trabalhos avulsos' });
 
-    const revenues = screen.getByRole('list', { name: /categorias de receitas/i });
-    expect(await within(revenues).findByText('Freelance extra')).toBeInTheDocument();
+    expect(await screen.findByText('Categoria "Freelance extra" criada.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(requests('POST', '/api/v1/categories')[0].body).toEqual({
       label: 'Freelance extra',
       description: 'Trabalhos avulsos',
       appliesTo: 'ENTRADA',
     });
-    expect(screen.getByText('Categoria "Freelance extra" criada.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Receitas' }));
+    const revenues = await screen.findByRole('list', { name: /categorias de receitas/i });
+    expect(await within(revenues).findByText('Freelance extra')).toBeInTheDocument();
 
     navigate('Transações');
     await screen.findByRole('table', { name: /transações filtradas/i });
@@ -1012,25 +1037,39 @@ describe('categories', () => {
   test('deletes an unused category after confirmation', async () => {
     await openCategories();
     createCategory({ label: 'Pets', description: 'Ração e veterinário' });
+    const expenses = await screen.findByRole('list', { name: /categorias de despesas/i });
+    fireEvent.click(await within(expenses).findByRole('button', { name: /Pets/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Excluir Pets' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de Pets' }));
 
     expect(await screen.findByText('"Pets" foi excluída.')).toBeInTheDocument();
-    expect(screen.queryByText('Pets')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Pets/ })).not.toBeInTheDocument());
   });
 
   test('explains why a category in use cannot be deleted', async () => {
     api.state.categories.push({ id: 'cat-pets', label: 'Pets', description: 'Ração', appliesTo: 'SAIDA', custom: true });
     api.state.transactions.push({
-      id: 'tx-vet', description: 'Veterinário', type: 'SAIDA', amountCents: 20000, paidAt: '2026-12-18T10:00',
+      id: 'tx-vet', description: 'Veterinário', type: 'SAIDA', amountCents: 200000, paidAt: '2026-12-18T10:00',
       timeZone: TIME_ZONE, accountId: 'acc-bank', categoryId: 'cat-pets',
     });
     await openCategories();
-    fireEvent.click(screen.getByRole('button', { name: 'Excluir Pets' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de Pets' }));
+    const detail = await screen.findByRole('region', { name: 'Pets' });
+    expect(await within(detail).findByText('Veterinário')).toBeInTheDocument();
+    fireEvent.click(within(detail).getByRole('button', { name: 'Excluir Pets' }));
+    fireEvent.click(within(detail).getByRole('button', { name: 'Confirmar exclusão de Pets' }));
 
     expect(await screen.findByText(/a categoria está em uso/i)).toBeInTheDocument();
-    expect(screen.getByText('Pets')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Pets' })).toBeInTheDocument();
+  });
+
+  test('opens the transactions of the chosen category in the month', async () => {
+    await openCategories();
+    const detail = await screen.findByRole('region', { name: 'Alimentação' });
+    fireEvent.click(within(detail).getByRole('button', { name: 'Ver em Transações' }));
+    await screen.findByRole('table', { name: /transações filtradas/i });
+    const query = lastTransactionQuery();
+    expect(query.get('categoryId')).toBe('cat-food');
+    expect(query.get('from')).toBe('2026-12-01');
   });
 
   test('the transaction form links to the categories screen', async () => {

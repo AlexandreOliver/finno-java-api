@@ -27,14 +27,17 @@ Todas as rotas exigem autenticação JWT.
 - `GET /api/v1/categories` lista as categorias do sistema e as do usuário, ordenadas por tipo e nome. Cada item traz `id`, `label`, `description`, `appliesTo` e `custom` (`true` quando é do usuário).
 - `POST /api/v1/categories` recebe `label`, `description` e `appliesTo` e responde `201` com a categoria criada. Responde `400` para nome ou descrição inválidos e `409` para nome repetido.
 - `DELETE /api/v1/categories/{id}` responde `204`. Responde `404` se a categoria não existe ou é de outro usuário, `403` se é do sistema e `409` se está em uso.
+- `GET /api/v1/statistics/categories?year=&type=&timeZone=` responde `year`, `type`, `currentMonth`, `firstMonth` e `categories`, com `categoryId`, `categoryLabel` e `months`: 24 valores mensais em centavos positivos, de janeiro do ano anterior a dezembro do ano pedido. `type` é `SAIDA` por padrão; ano fora de 2000 a 2100 ou fuso inválido respondem `400` ([ADR 0031](../decisions/0031-tela-de-categorias-com-analise.md)).
 
 ## No frontend
 
-- A seção **Categorias** lista as categorias em dois grupos, despesas e receitas, com a cor de cada uma. As padrão têm a marca "Padrão" e não podem ser excluídas; as do usuário têm o botão de excluir, com confirmação.
-- O formulário cria uma categoria com tipo (despesa ou receita), nome e descrição, que normaliza e valida como a API (pelo menos 2 caracteres em cada campo) antes de enviar.
+- A tela **Categorias** ([ADR 0031](../decisions/0031-tela-de-categorias-com-analise.md)) alterna Despesas | Receitas e Mês | Ano. Mostra o ranking das categorias do tipo no período, com a diferença para a média dos 6 meses anteriores (ou para o ano anterior), e o detalhe da categoria escolhida: colunas mês a mês, médias de 6 e 12 meses, totais do ano e do anterior, a meta mensal e os maiores lançamentos, com atalho para Transações filtradas.
+- As médias usam só meses completos e a partir da primeira conta; o cálculo fica em `model/categoryStatistics.ts`.
+- As padrão têm a marca "Padrão" e não podem ser excluídas; as do usuário têm o botão de excluir na categoria escolhida, com confirmação.
+- O botão "Nova categoria" abre o formulário no painel lateral. Ele cria uma categoria com tipo (despesa ou receita), nome e descrição, que normaliza e valida como a API (pelo menos 2 caracteres em cada campo) antes de enviar.
 - Depois de criar ou excluir, a lista é recarregada, e a categoria nova já aparece no formulário e nos filtros de transações. O formulário de transações tem o atalho "Não achou a categoria? Crie uma nova", que abre a seção.
 - As recusas da API (`409` e `403`) chegam sem mensagem, então o texto vem de `categoriesApi.ts` ([ADR 0016](../decisions/0016-frontend-ligado-a-api.md)).
-- Código: `frontend/src/features/categories/` (cliente HTTP, página e formulário).
+- Código: `frontend/src/features/categories/` (cliente HTTP, cálculo das médias, página, ranking, detalhe e formulário).
 
 ## Persistência e código
 
@@ -44,4 +47,5 @@ Todas as rotas exigem autenticação JWT.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/CategoryEntity.java`.
 - Serviço: `backend/src/main/java/api/financas/services/CategoryService.java`.
 - Controller: `backend/src/main/java/api/financas/controllers/CategoryController.java`.
-- Testes: `backend/src/test/java/api/financas/CategoryServiceTest.java`.
+- Estatísticas: `backend/src/main/java/api/financas/services/CategoryStatisticsService.java`, servidas por `StatisticsController`.
+- Testes: `backend/src/test/java/api/financas/CategoryServiceTest.java` e `CategoryStatisticsIntegrationTest.java`.

@@ -11,7 +11,7 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 - [Resumos do painel](flows/dashboard-summary.md): totais do mês, despesas por categoria, variação das contas, saldo total e saldo de cada conta ao longo do ano.
 - [Entidade User](Entities/User.md): atributos, regras e persistência.
 - [Entidade Account](Entities/Account.md): atributos, regras e persistência, inclusive o cartão de crédito e as faturas ([ADR 0025](decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
-- [Entidade Category](Entities/Category.md): atributos e relacionamento com movimentações.
+- [Entidade Category](Entities/Category.md): atributos, relacionamento com movimentações e a tela de Categorias com análise por categoria ([ADR 0031](decisions/0031-tela-de-categorias-com-analise.md)).
 - [Entidade Transaction](Entities/Transaction.md): atributos e regras definidas para movimentações.
 - [Entidade Transfer](Entities/Transfer.md): transferências entre locais de dinheiro, que não alteram o total.
 - [Planejados](Entities/PlannedItem.md): receitas e despesas esperadas, com ocorrências calculadas, lançar e pular ([ADR 0026](decisions/0026-receitas-e-despesas-planejadas.md)).

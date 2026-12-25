@@ -17,7 +17,8 @@ import CardInvoices from '../components/CardInvoices';
 import type { CardInvoice } from '../model/account';
 
 /** Filtros com que a tela de Transações abre a partir daqui. */
-export type TransactionsFilters = { month?: string; accountId?: string; type?: MovementType };
+/** `month` nulo abre todo o período; ausente, o mês atual. */
+export type TransactionsFilters = { month?: string | null; accountId?: string; categoryId?: string; type?: MovementType };
 
 type AccountsPageProps = {
   /** Data e hora local de agora; injetável para testes. */

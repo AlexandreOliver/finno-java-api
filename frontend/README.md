@@ -113,11 +113,15 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   cada critério. "Editar critérios" leva ao Simulador. Na visão geral, o bloco **Critérios do mês**
   mostra o resultado no mês escolhido
   ([ADR 0028](../docs/decisions/0028-criterios-projecao-e-simulacao.md)).
-- **Categorias:** as padrão e as criadas pelo usuário, separadas em despesas e
-  receitas. Cadastro com tipo, nome e descrição, e exclusão com confirmação, que
-  a API só aceita para categorias do usuário sem transações. O formulário de
-  transações tem um atalho para esta seção
-  ([entidade Category](../docs/Entities/Category.md)).
+- **Categorias:** Despesas | Receitas e Mês | Ano. Um ranking das categorias no
+  período, com barra, traço na média dos 6 meses anteriores (ou no total do ano
+  anterior) e a diferença; ao lado, a categoria escolhida, com colunas mês a mês,
+  médias de 6 e 12 meses, totais do ano, a meta do mês e os maiores lançamentos,
+  com atalho para Transações filtradas. "Nova categoria" abre o cadastro no painel
+  lateral; excluir (só as do usuário sem uso) fica na categoria escolhida. O
+  formulário de transações tem um atalho para esta tela
+  ([ADR 0031](../docs/decisions/0031-tela-de-categorias-com-analise.md),
+  [entidade Category](../docs/Entities/Category.md)).
 
 Os formulários abrem num painel lateral, que fecha com Esc, com o "×" ou
 clicando fora, e devolve o foco a quem o abriu.
@@ -151,7 +155,7 @@ npm run build
 - `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
 - `src/features/goals/`: cliente de `/api/v1/goals`, formulário de meta, lista de metas do Planejamento e progresso na visão geral.
 - `src/features/analysis/`: cliente de `/api/v1/criteria`, `/api/v1/analysis` e `/api/v1/statistics`, indicadores, telas de Simulador e de Análise financeira, simulador, projeção, lista e formulário de critérios e o bloco de critérios da visão geral.
-- `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
+- `src/features/categories/`: cliente de `/api/v1/categories` e `/api/v1/statistics/categories`, cálculo das médias, tela de categorias (ranking e detalhe) e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.
 - `src/shared/`: formatação, datas, `useAsync`, painel lateral (`SidePanel`), avisos de carregamento e erro e tratamento de erros da API.

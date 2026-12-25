@@ -4,6 +4,10 @@ import type { CreateCategoryInput, TransactionType } from '../../finance/model';
 type CategoryFormProps = {
   /** Grava na API. Resolve com uma mensagem de erro, ou vazio quando deu certo. */
   onCreate: (input: CreateCategoryInput) => Promise<string>;
+  /** Fecha o painel sem gravar. */
+  onCancel: () => void;
+  /** Tipo marcado ao abrir. */
+  initialType?: TransactionType;
 };
 
 type Errors = Partial<Record<'label' | 'description', string>>;
@@ -16,13 +20,15 @@ const typeOptions: { value: TransactionType; label: string }[] = [
 /** Mesma normalização da API: sem espaços nas pontas nem repetidos. */
 const normalize = (text: string) => text.trim().replace(/\s+/g, ' ');
 
-/** Cria uma categoria do usuário (ADR 0008). Não há edição: a API não permite. */
-export default function CategoryForm({ onCreate }: CategoryFormProps) {
+/**
+ * Cria uma categoria do usuário (ADR 0008), dentro do painel lateral (ADR 0031). Não há edição: a
+ * API não permite. Quem abre o painel fecha-o quando a gravação dá certo.
+ */
+export default function CategoryForm({ onCreate, onCancel, initialType = 'SAIDA' }: CategoryFormProps) {
   const [label, setLabel] = useState('');
   const [description, setDescription] = useState('');
-  const [appliesTo, setAppliesTo] = useState<TransactionType>('SAIDA');
+  const [appliesTo, setAppliesTo] = useState<TransactionType>(initialType);
   const [errors, setErrors] = useState<Errors>({});
-  const [status, setStatus] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -38,7 +44,6 @@ export default function CategoryForm({ onCreate }: CategoryFormProps) {
     }
     setErrors(nextErrors);
     setSubmitError('');
-    setStatus('');
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
@@ -48,20 +53,14 @@ export default function CategoryForm({ onCreate }: CategoryFormProps) {
     setSubmitting(false);
     if (error) {
       setSubmitError(error);
-      return;
     }
-    setLabel('');
-    setDescription('');
-    setStatus(`Categoria "${input.label}" criada.`);
   }
 
   const errorText = (field: keyof Errors) =>
     errors[field] && <span className="-mt-2 text-xs text-finno-red" id={`category-${field}-error`}>{errors[field]}</span>;
 
   return (
-    <section aria-labelledby="category-form-title" className="panel flex-[1_1_300px] self-start">
-      <h2 className="text-sm font-semibold" id="category-form-title">Nova categoria</h2>
-      <form aria-busy={submitting} className="mt-3 flex flex-col gap-3" noValidate onSubmit={handleSubmit}>
+      <form aria-busy={submitting} className="flex flex-1 flex-col gap-3" noValidate onSubmit={handleSubmit}>
         <div aria-label="Tipo da categoria" className="grid grid-cols-2 gap-1 rounded-lg border border-finno-line bg-finno-field p-1" role="group">
           {typeOptions.map(option => (
             <button
@@ -107,16 +106,18 @@ export default function CategoryForm({ onCreate }: CategoryFormProps) {
         {errorText('description')}
 
         {submitError && <p className="text-xs text-finno-red" role="alert">{submitError}</p>}
-        <p aria-live="polite" className={status ? 'text-xs text-finno-green' : 'sr-only'}>{status}</p>
-
-        <button
-          className="h-11 rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={submitting}
-          type="submit"
-        >
-          {submitting ? 'Criando...' : 'Criar categoria'}
-        </button>
+        <div className="mt-auto flex gap-2 pt-2">
+          <button className="h-11 flex-1 rounded-lg border border-finno-line text-finno-ink hover:bg-finno-raised" onClick={onCancel} type="button">
+            Cancelar
+          </button>
+          <button
+            className="h-11 flex-[2] rounded-lg bg-finno-green font-bold text-finno-green-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={submitting}
+            type="submit"
+          >
+            {submitting ? 'Criando...' : 'Criar categoria'}
+          </button>
+        </div>
       </form>
-    </section>
   );
 }
