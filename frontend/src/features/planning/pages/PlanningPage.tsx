@@ -7,8 +7,11 @@ import { nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
+import { fetchProjection } from '../../analysis/api/analysisApi';
 import { createPlannedItem, deletePlannedItem, fetchOccurrences, fetchPlannedItems, updatePlannedItem } from '../api/plannedApi';
 import GoalsPanel from '../../goals/components/GoalsPanel';
+import MonthBalanceChart from '../components/MonthBalanceChart';
+import NetWorthChart from '../components/NetWorthChart';
 import OccurrenceList from '../components/OccurrenceList';
 import OverdueGroup from '../components/OverdueGroup';
 import PlannedChart from '../components/PlannedChart';
@@ -37,12 +40,12 @@ export function addMonths(yearMonth: string, months: number): string {
 }
 
 /**
- * Receitas e despesas planejadas (ADR 0026 e 0034): o gráfico dos próximos meses, a lista do mês
- * escolhido nele, com lançar e pular, os planejados, que se criam e editam no painel lateral, e as
+ * Receitas e despesas planejadas (ADR 0026 e 0034): a evolução do patrimônio, o planejado e o
+ * saldo dos próximos meses, a lista do mês escolhido nos gráficos, com lançar e pular, os planejados, que se criam e editam no painel lateral, e as
  * metas. Nada aqui muda saldo até ser lançado.
  */
 export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
-  const { accounts, categories, version, runWrite } = useFinanceData();
+  const { accounts, categories, status, version, runWrite } = useFinanceData();
   const current = now ?? nowLocalDateTime();
   const today = current.slice(0, 10);
   const month = current.slice(0, 7);
@@ -55,6 +58,11 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
     () => fetchOccurrences(addMonths(month, -MONTHS_BACK), addMonths(month, MONTHS_AHEAD - 1), timeZone),
     [month, timeZone, version],
     'Não foi possível carregar as ocorrências dos planejados.',
+  );
+  const projection = useAsync(
+    () => fetchProjection(month, MONTHS_AHEAD, timeZone),
+    [month, timeZone, version],
+    'Não foi possível calcular a evolução do patrimônio.',
   );
   const actions = useOccurrenceActions({ now, timeZone });
   const [selectedMonth, setSelectedMonth] = useState(month);
@@ -100,7 +108,7 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
   const summary = [
     { label: 'Receitas', value: formatBRL(revenueCents), tone: 'text-finno-green' },
     { label: 'Despesas', value: formatBRL(expenseCents), tone: 'text-finno-red' },
-    { label: 'Saldo', value: formatBRL(balance, { signed: balance !== 0 }), tone: balance < 0 ? 'text-finno-red' : '' },
+    { label: 'Saldo planejado', value: formatBRL(balance, { signed: balance !== 0 }), tone: balance < 0 ? 'text-finno-red' : '' },
   ];
   const listProps = {
     busyKey: actions.busyKey,
@@ -136,15 +144,47 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
       {error && <ErrorNote message={error} />}
       <p aria-live="polite" className={message ? 'text-xs text-finno-green' : 'sr-only'}>{message}</p>
 
-      <section aria-labelledby="planning-chart-title" className="panel flex flex-col gap-3">
+      <section aria-labelledby="planning-worth-title" className="panel flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline gap-x-2.5">
-          <h2 className="text-sm font-semibold" id="planning-chart-title">Planejado por mês</h2>
-          <span className="text-xs text-finno-muted">próximos {MONTHS_AHEAD} meses; clique num mês para ver a lista dele</span>
+          <h2 className="text-sm font-semibold" id="planning-worth-title">Evolução do patrimônio</h2>
+          <span className="text-xs text-finno-muted">
+            todas as contas no fim de cada mês, com o já lançado e os planejados; gastos que você não planejou ficam de fora
+          </span>
         </div>
-        {occurrences.error && <ErrorNote message={occurrences.error} onRetry={occurrences.reload} />}
-        {!occurrences.data && occurrences.loading && <LoadingNote>Carregando os planejados por mês...</LoadingNote>}
-        {occurrences.data && <PlannedChart months={totals} onSelect={setSelectedMonth} selectedMonth={selectedMonth} />}
+        {projection.error && <ErrorNote message={projection.error} onRetry={projection.reload} />}
+        {!projection.data && projection.loading && <LoadingNote>Calculando a evolução...</LoadingNote>}
+        {projection.data && status === 'ready' && (
+          <NetWorthChart
+            months={projection.data.months}
+            onSelect={setSelectedMonth}
+            selectedMonth={selectedMonth}
+            todayCents={accounts.reduce((sum, account) => sum + account.balanceCents, 0)}
+          />
+        )}
       </section>
+
+      <div className="grid gap-3.5 xl:grid-cols-2">
+        <section aria-labelledby="planning-chart-title" className="panel flex flex-col gap-2">
+          <div>
+            <h2 className="text-sm font-semibold" id="planning-chart-title">Planejado por mês</h2>
+            <p className="text-xs text-finno-muted">clique num mês para ver a lista dele</p>
+          </div>
+          {occurrences.error && <ErrorNote message={occurrences.error} onRetry={occurrences.reload} />}
+          {!occurrences.data && occurrences.loading && <LoadingNote>Carregando os planejados por mês...</LoadingNote>}
+          {occurrences.data && <PlannedChart months={totals} onSelect={setSelectedMonth} selectedMonth={selectedMonth} />}
+        </section>
+
+        <section aria-labelledby="planning-balance-title" className="panel flex flex-col gap-2">
+          <div>
+            <h2 className="text-sm font-semibold" id="planning-balance-title">Saldo de cada mês</h2>
+            <p className="text-xs text-finno-muted">receitas menos despesas, com o já lançado e os planejados</p>
+          </div>
+          {!projection.data && projection.loading && <LoadingNote>Calculando o saldo...</LoadingNote>}
+          {projection.data && (
+            <MonthBalanceChart months={projection.data.months} onSelect={setSelectedMonth} selectedMonth={selectedMonth} />
+          )}
+        </section>
+      </div>
 
       <div className="flex flex-wrap items-start gap-3.5">
         <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-3.5">

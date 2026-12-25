@@ -49,7 +49,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ### 3. Organizar e consultar dados financeiros
 
-- [x] Planejamento com gráfico de receitas e despesas por mês, lista do mês escolhido e metas em duas colunas ([ADR 0034](decisions/0034-grafico-e-lista-mensal-no-planejamento.md)).
+- [x] Planejamento com a evolução do patrimônio, o saldo e as receitas e despesas de cada mês em gráficos, lista do mês escolhido e metas em duas colunas ([ADR 0034](decisions/0034-grafico-e-lista-mensal-no-planejamento.md)).
 - [x] Variações acima de 100% em vezes ("+2x" a "4x", "−2x" a "−4x") na Visão geral e em Categorias ([ADR 0033](decisions/0033-variacoes-altas-em-vezes.md)).
 - [x] Seleção de lançamentos em Transações, com subtotal e exclusão em lote, e filtro por várias contas ([ADR 0032](decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)).
 - [x] Tela de Categorias com o ranking do mês ou do ano contra a média, o detalhe mês a mês de cada categoria e `GET /api/v1/statistics/categories`; a Visão geral mostra as 10 maiores categorias e "Outros" ([ADR 0031](decisions/0031-tela-de-categorias-com-analise.md)).
