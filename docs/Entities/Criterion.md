@@ -1,0 +1,39 @@
+# Critério (`Criterion`)
+
+Uma regra testada mês a mês pela projeção e pelo simulador de compras, de um tipo pronto, com parâmetros e um peso (obrigatório ou desejável). A decisão está na [ADR 0028](../decisions/0028-criterios-projecao-e-simulacao.md).
+
+## Atributos
+
+| Atributo   | Tipo no domínio | Persistência   | Observações |
+|------------|-----------------|----------------|-------------|
+| `id`       | `UUID`          | `uuid`         | Gerado na persistência. |
+| `owner`    | `User`          | `owner_id`     | Definido a partir do JWT. |
+| `kind`     | `CriterionKind` | `varchar(30)`  | `MIN_SURPLUS`, `MIN_RESERVE`, `CATEGORY_GOALS`, `TOTAL_SPENDING_GOALS`, `REVENUE_GOALS`, `MIN_SAVINGS_RATE`, `MAX_INSTALLMENT_LOAD` ou `CARD_INVOICE_CEILING`. |
+| `required` | `boolean`       | `required`     | Obrigatório (descarta a opção que falha) ou desejável (só tira pontos). |
+| `amount`   | `Long?`         | `amount_cents` | Sobra mínima, reserva em reais ou teto da fatura, em centavos. |
+| `percent`  | `Integer?`      | `percent`      | Taxa de poupança ou peso das parcelas, de 1 a 100. |
+| `months`   | `Integer?`      | `months`       | Reserva em meses de despesa, de 1 a 60. |
+| `account`  | `Account?`      | `account_id`   | O cartão do teto da fatura; excluído junto com ele. |
+
+## Regras
+
+- Um critério de cada tipo; o teto da fatura, um por cartão (`409`).
+- Cada tipo aceita só os seus parâmetros (`400`): a reserva usa valor **ou** meses; os critérios de meta não têm parâmetros.
+- Editar muda o peso e os parâmetros, não o tipo nem o cartão.
+- Os critérios de meta avaliam todas as metas do seu tipo que valem no mês ([metas](Goal.md)).
+
+## API
+
+- `GET /api/v1/criteria`: os critérios, na ordem de criação, com `accountLabel` no teto da fatura.
+- `POST /api/v1/criteria` (`201`): `kind`, `required`, `amountCents`, `percent`, `months`, `accountId`.
+- `PUT /api/v1/criteria/{id}`: os mesmos campos; `kind` e `accountId` precisam ser iguais.
+- `DELETE /api/v1/criteria/{id}` (`204`).
+- `GET /api/v1/analysis/projection?from=YYYY-MM&months=12&timeZone=`: cada mês com `revenueCents`, `expenseCents`, `surplusCents`, `installmentsCents`, `endBalanceCents` e `checks` (cada critério com `passed` e itens com `label`, `actualCents`, `limitCents`).
+- `POST /api/v1/analysis/simulation?timeZone=`: corpo com `description`, `amountCents`, `cashAmountCents`, `accountId`, `categoryId`, `date` e `maxInstallments`. Devolve `recommendedInstallments` e, para cada número de parcelas, a parcela, o último mês, o menor patrimônio, se cumpre os obrigatórios e as falhas novas.
+
+## Persistência e código
+
+- Migração: `backend/src/main/resources/db/migration/V13__criteria.sql`.
+- Entidade `CriterionEntity`; regras em `services/CriterionService.java`; cálculo em `services/AnalysisEngine.java` (sem banco) e `services/AnalysisService.java` (carrega os dados); rotas em `controllers/CriterionController.java` e `controllers/AnalysisController.java`.
+- O perfil `demo` cria seis critérios de exemplo.
+- Testes: `AnalysisEngineTest`, `AnalysisIntegrationTest`; no frontend, `src/features/analysis/analysis.test.tsx`.

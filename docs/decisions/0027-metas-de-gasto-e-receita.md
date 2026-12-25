@@ -4,7 +4,7 @@
 
 ## Contexto
 
-Segunda fase do planejamento ([rascunho](inProgress/metas-criterios-e-analise.md)), depois dos planejados ([ADR 0026](0026-receitas-e-despesas-planejadas.md)). O usuário quer metas de gasto e de receita, por categoria ou no total, mensais ou anuais, acompanhadas na visão geral. As metas também serão a base de três critérios da fase 3 (meta de gasto por categoria, meta de gasto total e meta de receita).
+Segunda fase do planejamento ([ADR 0028](0028-criterios-projecao-e-simulacao.md)), depois dos planejados ([ADR 0026](0026-receitas-e-despesas-planejadas.md)). O usuário quer metas de gasto e de receita, por categoria ou no total, mensais ou anuais, acompanhadas na visão geral. As metas também serão a base de três critérios da fase 3 (meta de gasto por categoria, meta de gasto total e meta de receita).
 
 ## Decisão
 

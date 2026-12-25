@@ -31,6 +31,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0025: Cartão de crédito e compras parceladas](0025-cartao-de-credito-e-compras-parceladas.md)
 - [ADR 0026: Receitas e despesas planejadas](0026-receitas-e-despesas-planejadas.md)
 - [ADR 0027: Metas de gasto e de receita](0027-metas-de-gasto-e-receita.md)
+- [ADR 0028: Critérios, projeção e simulador de compras](0028-criterios-projecao-e-simulacao.md)
 
 ## Modelo para novas decisões
 

@@ -45,11 +45,11 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 - [ ] Criar estratégias de Reembolso.
 - [ ] Definir as primeiras permissões do sistema e criar a tabela permissions no banco de dados
 - [ ] Criar Agendamento de Transações.
-- [ ] Critérios configuráveis, projeção dos próximos meses e simulador de compras parceladas ([rascunho](decisions/inProgress/metas-criterios-e-analise.md)).
 - [ ] Transferências planejadas.
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Critérios configuráveis (obrigatórios ou desejáveis), projeção dos próximos 12 meses e simulador de compras parceladas, na tela Análise ([ADR 0028](decisions/0028-criterios-projecao-e-simulacao.md)).
 - [x] Metas de gasto e de receita, por categoria ou total, mensais ou anuais, com progresso na visão geral ([ADR 0027](decisions/0027-metas-de-gasto-e-receita.md)).
 - [x] Receitas e despesas planejadas (uma vez, mensal e anual), lançadas com um clique, e a tela Planejamento ([ADR 0026](decisions/0026-receitas-e-despesas-planejadas.md)).
 - [x] Cartão de crédito como tipo de conta, com faturas calculadas e pagamento da fatura como transferência ([ADR 0025](decisions/0025-cartao-de-credito-e-compras-parceladas.md)).

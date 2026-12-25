@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { ArrowLeftRight, CalendarClock, LayoutDashboard, LogOut, Tags, Wallet } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, ChartNoAxesCombined, LayoutDashboard, LogOut, Tags, Wallet } from 'lucide-react';
 import Logo from '../../shared/components/Logo';
 
-export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'planning' | 'categories';
+export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'planning' | 'analysis' | 'categories';
 
 type AppShellProps = {
   current: WorkspacePage;
@@ -20,6 +20,7 @@ const navItems: { page: WorkspacePage; label: string; shortLabel?: string; icon:
   { page: 'transactions', label: 'Transações', icon: <ArrowLeftRight aria-hidden="true" size={17} /> },
   { page: 'accounts', label: 'Contas', icon: <Wallet aria-hidden="true" size={17} /> },
   { page: 'planning', label: 'Planejamento', shortLabel: 'Planejar', icon: <CalendarClock aria-hidden="true" size={17} /> },
+  { page: 'analysis', label: 'Análise', icon: <ChartNoAxesCombined aria-hidden="true" size={17} /> },
   { page: 'categories', label: 'Categorias', icon: <Tags aria-hidden="true" size={17} /> },
 ];
 
@@ -39,13 +40,13 @@ export default function AppShell({ current, onNavigate, onSignOut, totalBalance,
           {signOutButton('flex h-10 items-center gap-2 rounded-lg px-2 text-finno-muted hover:text-finno-ink lg:hidden')}
         </div>
         {/* No celular, as cinco seções cabem numa linha, com o ícone acima do nome. */}
-        <nav aria-label="Principal" className="grid grid-cols-5 gap-1 lg:flex lg:flex-col">
+        <nav aria-label="Principal" className="grid grid-cols-6 gap-0.5 lg:flex lg:flex-col lg:gap-1">
           {navItems.map(item => {
             const active = item.page === current;
             return (
               <button
                 aria-current={active ? 'page' : undefined}
-                className={`flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] lg:h-10 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-3 lg:text-left lg:text-sm ${
+                className={`flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 text-[10px] min-[420px]:text-[11px] lg:h-10 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-3 lg:text-left lg:text-sm ${
                   active ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:bg-finno-raised/60 hover:text-finno-ink'
                 }`}
                 key={item.page}

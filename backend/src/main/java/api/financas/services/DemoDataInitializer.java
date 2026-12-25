@@ -3,13 +3,16 @@ package api.financas.services;
 import api.financas.dtos.UserCreateDTO;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
+import api.financas.entity.CriterionEntity;
 import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
+import api.financas.enums.CriterionKind;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
+import api.financas.persistence.CriterionRepository;
 import api.financas.persistence.MovementRepository;
 import api.financas.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +51,7 @@ public class DemoDataInitializer implements ApplicationRunner {
   private final AccountRepository accountRepository;
   private final CategoryRepository categoryRepository;
   private final MovementRepository movementRepository;
+  private final CriterionRepository criterionRepository;
 
   @Override
   @Transactional
@@ -115,10 +119,37 @@ public class DemoDataInitializer implements ApplicationRunner {
     movementRepository.saveAll(transactions);
     balances.forEach((account, balance) -> account.setBalance(balance));
     accountRepository.saveAll(balances.keySet());
+    seedCriteria(owner, now);
     logger.info("Seeded demo user, accounts, and {} transactions.", transactions.size());
   }
 
   /** Usa as categorias do sistema criadas pela migração V8 (ADR 0008). */
+  /** Critérios de exemplo da análise financeira (ADR 0028). */
+  private void seedCriteria(UserEntity owner, Instant now) {
+    record Seed(CriterionKind kind, boolean required, Long amountCents, Integer percent, Integer months) { }
+    List<Seed> seeds = List.of(
+        new Seed(CriterionKind.MIN_SURPLUS, true, 0L, null, null),
+        new Seed(CriterionKind.MIN_RESERVE, false, null, null, 3),
+        new Seed(CriterionKind.MIN_SAVINGS_RATE, false, null, 10, null),
+        new Seed(CriterionKind.MAX_INSTALLMENT_LOAD, true, null, 30, null),
+        new Seed(CriterionKind.CATEGORY_GOALS, false, null, null, null),
+        new Seed(CriterionKind.TOTAL_SPENDING_GOALS, true, null, null, null)
+    );
+    for (int index = 0; index < seeds.size(); index++) {
+      Seed seed = seeds.get(index);
+      CriterionEntity criterion = new CriterionEntity();
+      criterion.setOwner(owner);
+      criterion.setKind(seed.kind());
+      criterion.setRequired(seed.required());
+      criterion.setAmountCents(seed.amountCents());
+      criterion.setPercent(seed.percent());
+      criterion.setMonths(seed.months());
+      criterion.setCreatedAt(now.plusMillis(index));
+      criterion.setUpdatedAt(now);
+      criterionRepository.save(criterion);
+    }
+  }
+
   private Map<String, CategoryEntity> categories() {
     Map<String, CategoryEntity> categories = new HashMap<>();
     for (String label : List.of("Salário", "Moradia", "Alimentação", "Contas", "Renda extra", "Lazer")) {

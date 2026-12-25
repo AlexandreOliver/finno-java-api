@@ -4,7 +4,7 @@
 
 ## Contexto
 
-O Finno só registrava o que já aconteceu. Para as próximas etapas (metas, projeção, simulação de compras e análise financeira; veja o [rascunho](inProgress/metas-criterios-e-analise.md)) é preciso saber o que se espera receber e gastar: salário, aluguel, assinaturas, impostos anuais e compras futuras, inclusive parceladas no cartão.
+O Finno só registrava o que já aconteceu. Para as próximas etapas (metas, projeção, simulação de compras e análise financeira; veja o [ADR 0028](0028-criterios-projecao-e-simulacao.md)) é preciso saber o que se espera receber e gastar: salário, aluguel, assinaturas, impostos anuais e compras futuras, inclusive parceladas no cartão.
 
 Decisões tomadas com o usuário:
 

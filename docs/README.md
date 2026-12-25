@@ -16,7 +16,7 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 - [Entidade Transfer](Entities/Transfer.md): transferências entre locais de dinheiro, que não alteram o total.
 - [Planejados](Entities/PlannedItem.md): receitas e despesas esperadas, com ocorrências calculadas, lançar e pular ([ADR 0026](decisions/0026-receitas-e-despesas-planejadas.md)).
 - [Metas](Entities/Goal.md): tetos de gasto e mínimos de receita, por categoria ou no total, mensais ou anuais, com progresso calculado ([ADR 0027](decisions/0027-metas-de-gasto-e-receita.md)).
-- [Rascunho de metas, critérios e análise](decisions/inProgress/metas-criterios-e-analise.md): próximas fases do planejamento, ainda em discussão.
+- [Critérios e análise](Entities/Criterion.md): regras obrigatórias ou desejáveis testadas mês a mês, a projeção dos próximos meses e o simulador de compras parceladas ([ADR 0028](decisions/0028-criterios-projecao-e-simulacao.md)).
 - [Livro-razão](Entities/Ledger.md): como receitas, despesas e transferências são gravadas, em cabeçalhos (`movements`) e linhas por conta (`ledger_entries`), e a lista unificada `GET /api/v1/movements`.
 - [Decisoes de arquitetura](decisions/README.md): ADRs (registros de decisões).
 - [Rotas e dados pendentes para o frontend](api/rotas-pendentes.md): registro do que o frontend precisou da API para deixar os dados de exemplo (concluído; veja a ADR 0016).

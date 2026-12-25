@@ -129,8 +129,12 @@ public class PlannedItemService {
     return result;
   }
 
-  /** Valor de um planejado pendente que cai numa data: a ocorrência inteira ou uma das parcelas. */
-  public record PendingAmount(TransactionType type, UUID categoryId, LocalDate date, int amountCents) { }
+  /**
+   * Valor de um planejado pendente que cai numa data: a ocorrência inteira ou uma das parcelas.
+   * {@code installments} é o número de parcelas da compra (1 quando não é parcelada).
+   */
+  public record PendingAmount(TransactionType type, UUID categoryId, LocalDate date, int amountCents,
+                              UUID accountId, int installments) { }
 
   /**
    * Valores dos planejados pendentes entre as datas, inclusive, para as metas (ADR 0027). Uma compra
@@ -160,7 +164,10 @@ public class PlannedItemService {
         for (int k = 0; k < count; k++) {
           LocalDate date = dueOn.plusMonths(k);
           if (!date.isBefore(from) && !date.isAfter(to)) {
-            result.add(new PendingAmount(item.getKind(), item.getCategory().getId(), date, part + (k == 0 ? remainder : 0)));
+            result.add(new PendingAmount(
+                item.getKind(), item.getCategory().getId(), date, part + (k == 0 ? remainder : 0),
+                item.getAccount().getId(), count
+            ));
           }
         }
       }

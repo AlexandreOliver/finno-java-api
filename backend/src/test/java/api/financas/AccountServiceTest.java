@@ -45,6 +45,9 @@ class AccountServiceTest {
   @Mock
   private PlannedItemRepository plannedItemRepository;
 
+  @Mock
+  private api.financas.persistence.CriterionRepository criterionRepository;
+
   @InjectMocks
   private AccountService accountService;
 

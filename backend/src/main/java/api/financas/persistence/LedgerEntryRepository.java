@@ -120,4 +120,34 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       @Param("ownerId") UUID ownerId,
       @Param("fromAt") LocalDateTime fromAt
   );
+
+  /** Linhas do usuário entre as datas, para a análise financeira (ADR 0028). */
+  @Query("""
+      select new api.financas.persistence.summary.AnalysisEntry(
+          entry.occurredAt,
+          entry.amount,
+          entry.account.id,
+          movement.kind,
+          category.id,
+          (select count(other) from LedgerEntryEntity other where other.movement = movement)
+      )
+      from LedgerEntryEntity entry
+      join entry.movement movement
+      left join movement.category category
+      where movement.owner.id = :ownerId
+        and entry.occurredAt >= :fromAt
+        and entry.occurredAt < :toAt
+      """)
+  List<api.financas.persistence.summary.AnalysisEntry> findForAnalysis(
+      @Param("ownerId") UUID ownerId,
+      @Param("fromAt") LocalDateTime fromAt,
+      @Param("toAt") LocalDateTime toAt
+  );
+
+  /** Soma das linhas do usuário a partir de uma data. */
+  @Query("""
+      select coalesce(sum(entry.amount), 0) from LedgerEntryEntity entry
+      where entry.account.owner.id = :ownerId and entry.occurredAt >= :fromAt
+      """)
+  long sumFrom(@Param("ownerId") UUID ownerId, @Param("fromAt") LocalDateTime fromAt);
 }

@@ -4,6 +4,7 @@ import { ApiError } from '../../shared/api/ApiError';
 import { browserTimeZone, nowLocalDateTime } from '../../shared/lib/dateTime';
 import { formatBRL } from '../../shared/lib/format';
 import { useAsync } from '../../shared/lib/useAsync';
+import AnalysisPage from '../analysis/pages/AnalysisPage';
 import AccountsPage, { type TransactionsFilters } from '../accounts/pages/AccountsPage';
 import CategoriesPage from '../categories/pages/CategoriesPage';
 import { fetchCurrentUser } from '../auth/api/userApi';
@@ -65,6 +66,7 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
               now={now}
               onManageAccounts={() => setPage('accounts')}
               onOpenPlanning={() => setPage('planning')}
+              onOpenAnalysis={() => setPage('analysis')}
               onNewTransaction={() => {
                 setTransactionsFilters(undefined);
                 setPage('transactions');
@@ -95,6 +97,7 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
             />
           )}
           {page === 'planning' && <PlanningPage now={now} timeZone={timeZone} />}
+          {page === 'analysis' && <AnalysisPage now={now} timeZone={timeZone} />}
           {page === 'categories' && <CategoriesPage />}
         </>
       )}
