@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
@@ -22,7 +22,9 @@ type PlanningPageProps = {
 type Panel = { kind: 'create' } | { kind: 'edit'; item: PlannedItem };
 
 /** Quantos meses, a partir do atual, a tela mostra. */
-const MONTHS_AHEAD = 3;
+const MONTHS_AHEAD = 12;
+/** Quantos meses inteiros cabem na janela de "Próximos meses"; os seguintes rolam dentro dela. */
+const VISIBLE_MONTHS = 3;
 /** Até quantos meses para trás as atrasadas aparecem. */
 const MONTHS_BACK = 12;
 
@@ -62,6 +64,21 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
     'Não foi possível carregar as ocorrências dos planejados.',
   );
   const actions = useOccurrenceActions({ now, timeZone });
+  const windowRef = useRef<HTMLDivElement>(null);
+  const [windowHeight, setWindowHeight] = useState<number | undefined>(undefined);
+
+  // A janela termina onde começa o quarto mês, para mostrar sempre três meses inteiros (e os
+  // atrasados, quando houver), seja qual for o número de lançamentos de cada um.
+  useLayoutEffect(() => {
+    function measure() {
+      const blocks = windowRef.current?.querySelectorAll<HTMLElement>('[data-month-block]');
+      const next = blocks?.[VISIBLE_MONTHS];
+      setWindowHeight(next ? next.offsetTop - 8 : undefined);
+    }
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [occurrences.data]);
 
   async function save(input: SavePlannedItemInput): Promise<string> {
     const editing = panel?.kind === 'edit' ? panel.item : null;
@@ -126,10 +143,24 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
       <p aria-live="polite" className={message ? 'text-xs text-finno-green' : 'sr-only'}>{message}</p>
 
       <div className="flex flex-wrap items-start gap-3.5">
-        <section aria-labelledby="planning-upcoming-title" className="panel flex min-w-0 flex-[999_1_480px] flex-col gap-4">
-          <h2 className="text-sm font-semibold" id="planning-upcoming-title">Próximos meses</h2>
+        <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-3.5">
+        <section aria-labelledby="planning-upcoming-title" className="panel flex min-w-0 flex-col gap-3">
+          <div className="flex flex-wrap items-baseline gap-x-2.5">
+            <h2 className="text-sm font-semibold" id="planning-upcoming-title">Próximos meses</h2>
+            <span className="text-xs text-finno-muted">os próximos {MONTHS_AHEAD} meses; role para ver mais</span>
+          </div>
           {occurrences.error && <ErrorNote message={occurrences.error} onRetry={occurrences.reload} />}
           {!occurrences.data && occurrences.loading && <LoadingNote>Carregando as ocorrências...</LoadingNote>}
+
+          {/* Janela fixa: três meses inteiros; o resto rola dentro dela. */}
+          <div
+            aria-label="Ocorrências dos próximos meses"
+            className="relative -mr-2 flex flex-col gap-4 overflow-y-auto pr-2 [scrollbar-color:var(--color-finno-line)_transparent]"
+            ref={windowRef}
+            role="region"
+            style={{ maxHeight: windowHeight }}
+            tabIndex={0}
+          >
 
           {overdue.length > 0 && (
             <div>
@@ -143,8 +174,8 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
             const revenue = inMonth.filter(occurrence => occurrence.type === 'ENTRADA').reduce((sum, occurrence) => sum + expectedCents(occurrence), 0);
             const expense = inMonth.filter(occurrence => occurrence.type === 'SAIDA').reduce((sum, occurrence) => sum + expectedCents(occurrence), 0);
             return (
-              <div key={target}>
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-finno-line-soft pb-1.5">
+              <div data-month-block="" key={target}>
+                <div className="sticky top-0 z-10 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-finno-line-soft bg-finno-panel pb-1.5 pt-0.5">
                   <h3 className="text-[13px] font-semibold">{formatMonthLabel(target)}</h3>
                   <span className="num ml-auto text-xs text-finno-green">{formatBRL(revenue, { signed: revenue !== 0 })}</span>
                   <span className="num text-xs text-finno-red">{formatBRL(-expense, { signed: expense !== 0 })}</span>
@@ -158,10 +189,12 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
               </div>
             );
           })}
+          </div>
         </section>
+          <GoalsPanel initialMonth={month} />
+        </div>
 
-        <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-3.5 lg:max-w-[400px]">
-        <section aria-labelledby="planning-items-title" className="panel flex min-w-0 flex-col gap-3">
+        <section aria-labelledby="planning-items-title" className="panel flex min-w-0 flex-[1_1_300px] flex-col gap-3 lg:max-w-[400px]">
           <h2 className="text-sm font-semibold" id="planning-items-title">Planejados</h2>
           {items.error && <ErrorNote message={items.error} onRetry={items.reload} />}
           {!items.data && items.loading && <LoadingNote>Carregando os planejados...</LoadingNote>}
@@ -237,8 +270,6 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
             );
           })}
         </section>
-          <GoalsPanel initialMonth={month} />
-        </div>
       </div>
 
       {panel && (

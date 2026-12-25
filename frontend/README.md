@@ -79,14 +79,14 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
 - **Planejamento:** receitas e despesas planejadas (uma vez, mensal ou anual),
   que não mudam saldo até serem lançadas. À esquerda, as ocorrências dos
-  próximos três meses, com o total previsto de cada mês, e as atrasadas dos últimos doze meses (com início no passado, o formulário mostra a caixa "Já houve pagamentos desde dd/mm?" ("recebimentos" numa receita): marcada, as datas desde o início aparecem para lançar retroativamente; desmarcada, conta a partir do cadastro); cada
+  próximos doze meses, numa janela de altura fixa que mostra três meses inteiros (o resto rola dentro dela, com o nome do mês preso no topo), com o total previsto de cada mês, e as atrasadas dos últimos doze meses (com início no passado, o formulário mostra a caixa "Já houve pagamentos desde dd/mm?" ("recebimentos" numa receita): marcada, as datas desde o início aparecem para lançar retroativamente; desmarcada, conta a partir do cadastro); cada
   pendente tem **Lançar** (abre o formulário de transação preenchido, com valor,
   conta e data ajustáveis) e **Pular**, e uma pulada tem **Desfazer**. À direita,
   a lista dos planejados, criados e editados no painel lateral; uma despesa de
   uma vez no cartão pode ser parcelada. Na visão geral do mês corrente, o bloco
   **A lançar** mostra as pendentes do mês e as atrasadas
   ([ADR 0026](../docs/decisions/0026-receitas-e-despesas-planejadas.md)).
-  Abaixo dos planejados fica o bloco **Metas**, com setas de mês: tetos de gasto
+  Abaixo dos próximos meses fica o bloco **Metas**, e a lista dos planejados fica à direita (no celular, por último). As metas têm com setas de mês: tetos de gasto
   e mínimos de receita, por categoria ou no total, mensais ou anuais, com a
   vigência de cada um ("desde dez/2026", "só em jan/2027"). Criar vale a partir
   do mês escolhido ou só nele; mudar o valor, só nele ou dele em diante; tirar,
