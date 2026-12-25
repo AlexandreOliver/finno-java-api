@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
@@ -24,6 +24,8 @@ type Panel = { kind: 'create' } | { kind: 'edit'; item: PlannedItem };
 
 /** Quantos meses, a partir do atual, a tela mostra. */
 const MONTHS_AHEAD = 12;
+/** Quantos meses (recolhidos) cabem na janela de "Próximos meses"; os demais rolam dentro dela. */
+const VISIBLE_MONTHS = 3;
 /** Até quantos meses para trás as atrasadas aparecem. */
 const MONTHS_BACK = 12;
 
@@ -69,6 +71,23 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
   );
   const actions = useOccurrenceActions({ now, timeZone });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const windowRef = useRef<HTMLDivElement>(null);
+  const [windowHeight, setWindowHeight] = useState<number | undefined>(undefined);
+
+  // A janela tem a altura das linhas dos atrasados e dos três primeiros meses, medidas recolhidas:
+  // abrir um mês não a aumenta, o conteúdo rola dentro dela.
+  useLayoutEffect(() => {
+    function measure() {
+      const groups = Array.from(windowRef.current?.querySelectorAll<HTMLElement>('[data-month-group]') ?? []);
+      const alerts = groups.filter(group => group.dataset.monthGroup === 'alert');
+      const months = groups.filter(group => group.dataset.monthGroup === 'month').slice(0, VISIBLE_MONTHS);
+      const height = [...alerts, ...months].reduce((sum, group) => sum + (group.firstElementChild as HTMLElement).offsetHeight + 1, 0);
+      setWindowHeight(height > 0 ? height : undefined);
+    }
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [occurrences.data]);
   const toggle = (key: string) => setExpanded(current => {
     const next = new Set(current);
     if (next.has(key)) {
@@ -146,7 +165,7 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
         <section aria-labelledby="planning-upcoming-title" className="panel flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-baseline gap-x-2.5">
             <h2 className="text-sm font-semibold" id="planning-upcoming-title">Próximos meses</h2>
-            <span className="text-xs text-finno-muted">os próximos {MONTHS_AHEAD} meses; clique num mês para ver os planejados</span>
+            <span className="text-xs text-finno-muted">os próximos {MONTHS_AHEAD} meses; role para ver mais e clique num mês para abrir</span>
           </div>
           {occurrences.error && <ErrorNote message={occurrences.error} onRetry={occurrences.reload} />}
           {!occurrences.data && occurrences.loading && <LoadingNote>Carregando as ocorrências...</LoadingNote>}
@@ -154,8 +173,10 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
           {/* Janela fixa: os meses vêm recolhidos, com o resumo; o resto rola dentro dela. */}
           <div
             aria-label="Ocorrências dos próximos meses"
-            className="-mr-2 flex max-h-[480px] flex-col overflow-y-auto pr-2 [scrollbar-color:var(--color-finno-line)_transparent]"
+            className="-mr-2 flex flex-col overflow-y-auto overscroll-contain pr-2 [scrollbar-color:var(--color-finno-line)_transparent]"
+            ref={windowRef}
             role="region"
+            style={{ maxHeight: windowHeight }}
             tabIndex={0}
           >
           {overdue.length > 0 && (

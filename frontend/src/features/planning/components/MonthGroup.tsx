@@ -27,7 +27,7 @@ export default function MonthGroup({
   const balance = revenueCents - expenseCents;
   const id = `month-group-${title.replace(/\W+/g, '-').toLowerCase()}`;
   return (
-    <div className="border-b border-finno-line-soft last:border-b-0">
+    <div className="border-b border-finno-line-soft last:border-b-0" data-month-group={alert ? 'alert' : 'month'}>
       <button
         aria-controls={id}
         aria-expanded={expanded}
