@@ -86,7 +86,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   uma vez no cartão pode ser parcelada. Na visão geral do mês corrente, o bloco
   **A lançar** mostra as pendentes do mês e as atrasadas
   ([ADR 0026](../docs/decisions/0026-receitas-e-despesas-planejadas.md)).
-  Abaixo dos próximos meses fica o bloco **Metas**, e a lista dos planejados fica à direita (no celular, por último). As metas têm com setas de mês: tetos de gasto
+  Abaixo dos próximos meses fica o bloco **Metas**, e a lista dos planejados fica à direita (no celular, por último). O bloco tem setas de mês e mostra tetos de gasto
   e mínimos de receita, por categoria ou no total, mensais ou anuais, com a
   vigência de cada um ("desde dez/2026", "só em jan/2027"). Criar vale a partir
   do mês escolhido ou só nele; mudar o valor, só nele ou dele em diante; tirar,
