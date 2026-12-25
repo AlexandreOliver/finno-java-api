@@ -196,8 +196,8 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="text-[22px] font-semibold">Transações</h1>
         {data && (
-          <p aria-live="polite" className="num text-[13px] text-finno-muted">
-            {total} {total === 1 ? 'lançamento' : 'lançamentos'} · entradas{' '}
+          <p className="num text-[13px] text-finno-muted">
+            entradas{' '}
             <span className="text-finno-green">{formatBRL(data.revenueCents)}</span> · saídas{' '}
             <span className="text-finno-red">{formatBRL(data.expenseCents)}</span> · transferências{' '}
             <span className="text-finno-ink">{formatBRL(data.transfersCents)}</span>
@@ -342,27 +342,33 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               onDelete={movement => void handleDelete(movement)}
               onEdit={movement => openPanel({ kind: 'transaction', editing: toTransaction(movement) })}
             />
-            {data.totalPages > 1 && (
-              <nav aria-label="Páginas" className="flex items-center justify-end gap-2 pt-3 text-[13px]">
-                <button
-                  className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
-                  disabled={page === 0}
-                  onClick={() => setPage(current => current - 1)}
-                  type="button"
-                >
-                  Anterior
-                </button>
-                <span className="num text-finno-muted">Página {page + 1} de {data.totalPages}</span>
-                <button
-                  className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
-                  disabled={page + 1 >= data.totalPages}
-                  onClick={() => setPage(current => current + 1)}
-                  type="button"
-                >
-                  Próxima
-                </button>
-              </nav>
-            )}
+            {/* Rodapé da tabela: quantos lançamentos o filtro inteiro tem e, se houver mais de uma, as páginas. */}
+            <div className="flex flex-wrap items-center gap-2 pt-3 text-[13px]">
+              <p aria-live="polite" className="num text-finno-muted">
+                {total} {total === 1 ? 'lançamento' : 'lançamentos'}
+              </p>
+              {data.totalPages > 1 && (
+                <nav aria-label="Páginas" className="ml-auto flex items-center gap-2">
+                  <button
+                    className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
+                    disabled={page === 0}
+                    onClick={() => setPage(current => current - 1)}
+                    type="button"
+                  >
+                    Anterior
+                  </button>
+                  <span className="num text-finno-muted">Página {page + 1} de {data.totalPages}</span>
+                  <button
+                    className="h-9 rounded-md border border-finno-line px-3 text-finno-muted hover:text-finno-ink disabled:opacity-40"
+                    disabled={page + 1 >= data.totalPages}
+                    onClick={() => setPage(current => current + 1)}
+                    type="button"
+                  >
+                    Próxima
+                  </button>
+                </nav>
+              )}
+            </div>
           </>
         )}
       </section>
