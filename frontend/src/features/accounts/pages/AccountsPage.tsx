@@ -253,7 +253,7 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
                   </dl>
 
                   <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                    <h3 className="text-[13px] font-semibold">Saldo no fim de cada mês</h3>
+                    <h3 className="text-[13px] font-semibold">Variação do saldo em cada mês</h3>
                     <span className="text-xs text-finno-muted">escolha um mês para ver os números dele acima</span>
                     {onSeeTransactions && (
                       <button

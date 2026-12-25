@@ -62,7 +62,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   transferência. A escolhida aparece à direita com um
   seletor de ano, o menu "⋮" (data e saldo de abertura, editar e excluir), os
   números do mês (saldo no fim do mês, entradas, saídas e transferências) e um
-  gráfico de barras com o saldo no fim de cada mês, em que cada barra escolhe o
+  gráfico de barras com a variação do saldo em cada mês (para cima quando subiu,
+  para baixo quando caiu), em que cada barra escolhe o
   mês; meses antes da abertura aparecem como "—". Atalhos abrem Transações
   filtrada pela conta e pelo mês. "Nova conta" (`Banco` ou `Espécie`, saldo
   inicial e data de abertura), "Editar" e "Transferir" abrem o painel lateral; a
@@ -100,7 +101,7 @@ npm run build
 - `src/features/overview/`: cliente dos resumos (`api/summaryApi.ts`), visão geral e seus painéis.
 - `src/features/transactions/`: cliente de `/api/v1/transactions` (só gravação), tela de transações e formulário de transações.
 - `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências, usada na tela de Transações e, sem a coluna de ações, na visão geral.
-- `src/features/accounts/`: cliente de `/api/v1/accounts`, tela de contas, gráfico de barras do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
+- `src/features/accounts/`: cliente de `/api/v1/accounts`, tela de contas, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
 - `src/features/categories/`: cliente de `/api/v1/categories`, tela de categorias e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.

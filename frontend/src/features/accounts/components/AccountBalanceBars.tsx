@@ -12,44 +12,61 @@ type AccountBalanceBarsProps = {
 };
 
 /**
- * Saldo da conta no fim de cada mês do ano, em barras. Cada barra é um botão: escolher um mês
- * atualiza os números acima do gráfico. Saldos negativos aparecem em vermelho, com a barra
- * proporcional ao valor absoluto.
+ * Quanto o saldo da conta mudou em cada mês: entradas menos saídas, mais as transferências
+ * recebidas e menos as enviadas. O saldo inicial não entra, porque não é movimento do mês.
+ */
+export function monthChange(point: AccountMonthPoint): number {
+  return point.revenueCents - point.expenseCents + point.transfersInCents - point.transfersOutCents;
+}
+
+/**
+ * Variação do saldo da conta em cada mês do ano, em barras a partir de uma linha de zero: para
+ * cima e em verde quando o saldo subiu, para baixo e em vermelho quando caiu. Cada barra é um
+ * botão: escolher um mês atualiza os números acima do gráfico.
  */
 export default function AccountBalanceBars({ points, openedMonth, selectedMonth, onSelect }: AccountBalanceBarsProps) {
-  const max = Math.max(1, ...points.filter(point => point.month >= openedMonth).map(point => Math.abs(point.balanceCents)));
+  const changes = points.filter(point => point.month >= openedMonth).map(monthChange);
+  const maxUp = Math.max(0, ...changes);
+  const maxDown = Math.max(0, ...changes.map(change => -change));
+  // Sem nenhum movimento, a linha de zero fica embaixo, como num gráfico só de altas.
+  const up = maxUp === 0 && maxDown === 0 ? 1 : maxUp;
 
   return (
-    <div aria-label="Saldo no fim de cada mês" className="flex h-44 items-stretch gap-0.5 border-b border-finno-line" role="group">
+    <div aria-label="Variação do saldo em cada mês" className="flex h-48 items-stretch gap-0.5" role="group">
       {points.map(point => {
         const before = point.month < openedMonth;
         const selected = point.month === selectedMonth;
-        const negative = point.balanceCents < 0;
-        const height = before ? 0 : Math.max(2, (Math.abs(point.balanceCents) / max) * 100);
-        const tone = negative
+        const change = monthChange(point);
+        // Altura dentro da metade da barra: a maior alta (ou queda) do ano ocupa a metade inteira.
+        const height = change > 0 ? Math.max(3, (change / up) * 100) : change < 0 ? Math.max(3, (-change / maxDown) * 100) : 0;
+        const tone = change < 0
           ? (selected ? 'bg-finno-red' : 'bg-finno-red/40')
           : (selected ? 'bg-finno-green' : 'bg-[#2c5c44]');
         const label = before
           ? `${formatMonthLabel(point.month)}: a conta ainda não existia`
-          : `${formatMonthLabel(point.month)}: ${formatBRL(point.balanceCents)}`;
+          : `${formatMonthLabel(point.month)}: ${change === 0 ? formatBRL(0) : formatBRL(change, { signed: true })}`;
+        const sign = change > 0 ? '+' : change < 0 ? '−' : '';
         return (
           <button
             aria-label={label}
             aria-pressed={selected}
-            className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-t-md pt-1 outline-none hover:bg-finno-raised/50 focus-visible:ring-2 focus-visible:ring-finno-green/60"
+            className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-md pt-1 outline-none hover:bg-finno-raised/50 focus-visible:ring-2 focus-visible:ring-finno-green/60"
             key={point.month}
             onClick={() => onSelect(point.month)}
             type="button"
           >
-            <span className={`num truncate text-[11px] ${before ? 'text-[#5d6f66]' : selected ? 'text-finno-ink' : 'text-finno-muted'}`}>
-              {before ? '—' : `${negative ? '−' : ''}${compact.format(Math.abs(point.balanceCents) / 100)}`}
+            <span className={`num max-w-full truncate text-[11px] ${before ? 'text-[#5d6f66]' : selected ? 'text-finno-ink' : 'text-finno-muted'}`}>
+              {before ? '—' : `${sign}${compact.format(Math.abs(change) / 100)}`}
             </span>
-            <span className="flex min-h-0 w-full flex-1 items-end justify-center">
-              {before ? (
-                <span className="h-0.5 w-3/5 bg-finno-line" />
-              ) : (
-                <span className={`w-3/5 rounded-t-[5px] ${tone}`} style={{ height: `${height}%` }} />
-              )}
+            {/* As duas metades crescem na proporção da maior alta e da maior queda do ano. */}
+            <span className="flex min-h-0 w-full flex-1 flex-col">
+              <span className="flex min-h-0 items-end justify-center" style={{ flex: `${up} 1 0` }}>
+                {!before && change > 0 && <span className={`w-3/5 rounded-t-[5px] ${tone}`} style={{ height: `${height}%` }} />}
+              </span>
+              <span className="h-px w-full shrink-0 bg-finno-line" />
+              <span className="flex min-h-0 items-start justify-center" style={{ flex: `${maxDown} 1 0` }}>
+                {!before && change < 0 && <span className={`w-3/5 rounded-b-[5px] ${tone}`} style={{ height: `${height}%` }} />}
+              </span>
             </span>
             <span className={`num pb-1 text-[11px] ${selected ? 'font-semibold text-finno-ink' : 'text-finno-muted'}`}>
               {formatShortMonth(point.month)}

@@ -338,7 +338,7 @@ async function openTransactions() {
 async function openAccounts() {
   await signIn();
   navigate('Contas');
-  await screen.findByRole('group', { name: 'Saldo no fim de cada mês' });
+  await screen.findByRole('group', { name: 'Variação do saldo em cada mês' });
   return screen.getByRole('list', { name: /suas contas/i });
 }
 
@@ -754,7 +754,8 @@ describe('accounts', () => {
     expect(numbers).toHaveTextContent(/Entradas em dez\s*\+\sR\$\s8\.000,00/);
     expect(numbers).toHaveTextContent(/Saídas em dez\s*−\sR\$\s488,90/);
     expect(numbers).toHaveTextContent(/Transferências em dez\s*−\sR\$\s150,00/);
-    expect(within(region).getByRole('button', { name: /^Dezembro de 2026: R\$\s12\.361,10$/ })).toHaveAttribute('aria-pressed', 'true');
+    // A barra mostra a variação do mês: 8.000 − 488,90 − 150.
+    expect(within(region).getByRole('button', { name: /^Dezembro de 2026: \+\sR\$\s7\.361,10$/ })).toHaveAttribute('aria-pressed', 'true');
 
     // Escolher novembro troca os números; a carteira foi aberta em janeiro, então não há "—".
     fireEvent.click(within(region).getByRole('button', { name: /^Novembro de 2026/ }));
@@ -762,7 +763,8 @@ describe('accounts', () => {
 
     fireEvent.click(within(list).getByRole('button', { name: /Carteira/ }));
     const cash = screen.getByRole('region', { name: 'Carteira' });
-    expect(within(cash).getByRole('button', { name: /^Novembro de 2026: −R\$\s100,00$/ })).toBeInTheDocument();
+    expect(within(cash).getByRole('button', { name: /^Novembro de 2026: −\sR\$\s100,00$/ })).toBeInTheDocument();
+    expect(within(cash).getByRole('button', { name: /^Dezembro de 2026: \+\sR\$\s150,00$/ })).toBeInTheDocument();
     expect(requests('GET', '/api/v1/summary/account-balance-history').at(-1).params.get('timeZone')).toBe(TIME_ZONE);
   });
 
@@ -784,7 +786,9 @@ describe('accounts', () => {
     await waitFor(() => expect(requests('GET', '/api/v1/summary/account-balance-history').at(-1).params.get('year')).toBe('2025'));
     // Antes de 2026 só há o saldo inicial, e de março em diante.
     expect(await within(bank).findByRole('button', { name: 'Fevereiro de 2025: a conta ainda não existia' })).toBeInTheDocument();
-    expect(within(bank).getByRole('button', { name: /^Dezembro de 2025: R\$\s5\.000,00$/ })).toHaveAttribute('aria-pressed', 'true');
+    // Sem movimentos em 2025, a variação é zero; o saldo inicial não conta como movimento do mês.
+    expect(within(bank).getByRole('button', { name: /^Dezembro de 2025: R\$\s0,00$/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(bank.querySelector('dl')).toHaveTextContent(/Saldo no fim de dez\s*R\$\s5\.000,00/);
     expect(within(bank).getByRole('button', { name: 'Ano anterior' })).toBeDisabled();
   });
 
