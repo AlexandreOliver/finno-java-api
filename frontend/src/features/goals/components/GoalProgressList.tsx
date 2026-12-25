@@ -47,11 +47,12 @@ export default function GoalProgressList({ goals, label, cards = false, menu }: 
         return (
           <li className={cards ? 'flex flex-col rounded-lg border border-finno-line bg-finno-field p-3' : undefined} key={goal.goalId}>
             <div className="flex items-start gap-1.5">
-              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-medium">{describeGoal(goal)}</span>
-                <span className="text-xs text-finno-muted">{goal.period === 'MONTHLY' ? 'no mês' : 'no ano'}</span>
-                <span className={`ml-auto rounded-full border px-2 py-0.5 text-[11px] ${tone[goal.status].chip}`}>{statusLabel[goal.status]}</span>
-              </div>
+              {/* O nome quebra de linha; a situação e o menu ficam sempre à direita. */}
+              <span className="min-w-0 flex-1 break-words pt-px">
+                <span className="font-medium">{describeGoal(goal)}</span>{' '}
+                <span className="whitespace-nowrap text-xs text-finno-muted">{goal.period === 'MONTHLY' ? 'no mês' : 'no ano'}</span>
+              </span>
+              <span className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] ${tone[goal.status].chip}`}>{statusLabel[goal.status]}</span>
               {menu?.(goal)}
             </div>
             <div aria-hidden="true" className="relative mt-1.5 h-2 rounded bg-finno-raised">
