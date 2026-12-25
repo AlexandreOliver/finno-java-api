@@ -21,6 +21,10 @@ Na tela de Transações, o usuário quer marcar lançamentos para ver o subtotal
 - O frontend chama `DELETE /transactions/{id}` ou `DELETE /transfers/{id}` para cada lançamento, um de cada vez, e recarrega os dados uma vez no fim. Parcelas da mesma compra geram uma chamada só.
 - Uma falha não interrompe as demais: o que falhou continua marcado e a tela mostra o erro.
 
+### Menu de cada linha
+
+- Editar e excluir ficam num menu aberto pelo botão "⋮", para economizar espaço na linha. A confirmação da exclusão aparece no próprio menu e avisa quando ela vale para a compra parcelada inteira. Transferências só têm "Excluir".
+
 ### Várias contas
 
 - `accountId` pode ser repetido (`?accountId=a&accountId=b`) e encontra lançamentos de **qualquer** uma das contas. Com um valor, funciona como antes; sem nenhum, não filtra.

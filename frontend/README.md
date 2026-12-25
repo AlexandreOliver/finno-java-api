@@ -56,7 +56,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   porque não mudam o total ([ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md)).
   "Nova transação" e "Transferir" abrem o painel lateral; a edição de uma
   transação também (data e hora, valor positivo, momento não futuro; a edição
-  mantém o fuso original). Exclusão com confirmação; transferências são
+  mantém o fuso original). Editar e excluir ficam no menu "⋮" de cada linha;
+  exclusão com confirmação; transferências são
   excluídas e lançadas de novo. Despesa num cartão pode ser parcelada (até 48x),
   com o valor de cada parcela abaixo do seletor; cada parcela aparece no seu mês
   com a marca "2/3", e editar ou excluir uma parcela vale para a compra inteira

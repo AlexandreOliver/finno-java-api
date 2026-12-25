@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { ArrowLeftRight, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import { formatLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatDayMonth } from '../../../shared/lib/format';
 import type { Category } from '../../finance/model';
 import { movementKey, type Movement } from '../model/movement';
+import MovementMenu from './MovementMenu';
 
 export type MovementSelection = {
   /** Chaves de `movementKey`. */
@@ -21,7 +21,7 @@ type MovementsTableProps = {
   caption: string;
   emptyMessage: string;
   /**
-   * Com `onEdit` e `onDelete`, a tabela ganha a coluna de ações. Só receitas e despesas são
+   * Com `onEdit` e `onDelete`, a tabela ganha o menu "⋮" em cada linha. Só receitas e despesas são
    * editadas; transferências são excluídas e lançadas de novo.
    */
   onEdit?: (movement: Movement) => void;
@@ -49,7 +49,6 @@ export function movementName(movement: Movement): string {
  * "⇄ Transferência", o caminho entre as contas e o valor sem sinal, porque não mudam o total.
  */
 export default function MovementsTable({ movements, categories, caption, emptyMessage, onEdit, onDelete, selection, editingId, busyId, actionsDisabled }: MovementsTableProps) {
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const actions = onEdit && onDelete ? { onEdit, onDelete } : null;
   const columns = 5 + (actions ? 1 : 0) + (selection ? 1 : 0);
   const selectedOnPage = selection ? movements.filter(movement => selection.keys.has(movementKey(movement))).length : 0;
@@ -61,7 +60,6 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
   const dateCell = selection ? 'hidden sm:table-cell' : '';
   /** Área de toque maior que a caixa. */
   const checkboxArea = 'grid size-9 cursor-pointer place-items-center';
-  const iconButton = 'grid size-9 place-items-center rounded-md text-finno-muted hover:bg-finno-raised hover:text-finno-ink disabled:opacity-50';
 
   return (
     <div className="relative overflow-x-auto">
@@ -174,44 +172,13 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                 </td>
                 {actions && (
                   <td className={`${cell} w-px py-1 text-right`}>
-                    {confirmingId === movement.id ? (
-                      <span className="inline-flex items-center gap-1">
-                        <button
-                          aria-label={`Confirmar exclusão de ${name}`}
-                          className="h-9 rounded-md bg-finno-red/15 px-2.5 text-xs font-semibold text-finno-red hover:bg-finno-red/25 disabled:opacity-50"
-                          disabled={actionsDisabled}
-                          onClick={() => {
-                            setConfirmingId(null);
-                            actions.onDelete(movement);
-                          }}
-                          type="button"
-                        >
-                          Excluir
-                        </button>
-                        <button className="h-9 rounded-md px-2 text-xs text-finno-muted hover:text-finno-ink" onClick={() => setConfirmingId(null)} type="button">
-                          Cancelar
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="inline-flex gap-0.5">
-                        {isTransfer ? (
-                          <span aria-hidden="true" className="size-9" />
-                        ) : (
-                          <button aria-label={`Editar ${name}`} className={iconButton} disabled={actionsDisabled} onClick={() => actions.onEdit(movement)} type="button">
-                            <Pencil aria-hidden="true" size={15} />
-                          </button>
-                        )}
-                        <button
-                          aria-label={`Excluir ${name}`}
-                          className={iconButton}
-                          disabled={actionsDisabled || busyId === movement.id}
-                          onClick={() => setConfirmingId(movement.id)}
-                          type="button"
-                        >
-                          <Trash2 aria-hidden="true" size={15} />
-                        </button>
-                      </span>
-                    )}
+                    <MovementMenu
+                      disabled={actionsDisabled || busyId === movement.id}
+                      installment={Boolean(movement.installment)}
+                      name={name}
+                      onDelete={() => actions.onDelete(movement)}
+                      onEdit={isTransfer ? undefined : () => actions.onEdit(movement)}
+                    />
                   </td>
                 )}
               </tr>

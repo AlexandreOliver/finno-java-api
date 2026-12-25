@@ -666,7 +666,11 @@ describe('transactions', () => {
     expect(within(transferRow).getAllByText(/Transferência/).length).toBeGreaterThan(0);
     // Sem sinal: transferências não mudam o total.
     expect(within(transferRow).getByText(/^R\$\s150,00$/)).toBeInTheDocument();
+    fireEvent.click(within(transferRow).getByRole('button', { name: /^opções de transferência/i }));
+    expect(within(transferRow).getByRole('button', { name: /^excluir/i })).toBeInTheDocument();
     expect(within(transferRow).queryByRole('button', { name: /editar/i })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(within(transferRow).queryByRole('button', { name: /^excluir/i })).toBeNull();
     const totals = screen.getByRole('region', { name: 'Totais do filtro' });
     expect(totals).toHaveTextContent(/Entradas\s*\+\sR\$\s8\.000,00/);
     expect(totals).toHaveTextContent(/Saídas\s*−\sR\$\s488,90/);
@@ -688,6 +692,7 @@ describe('transactions', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: /buscar/i }), { target: { value: 'carteira' } });
     await waitFor(() => expect(tableRows()).toHaveLength(1));
 
+    fireEvent.click(screen.getByRole('button', { name: 'Opções de transferência Conta corrente → Carteira' }));
     fireEvent.click(screen.getByRole('button', { name: 'Excluir transferência Conta corrente → Carteira' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão de transferência Conta corrente → Carteira' }));
     expect(await screen.findByText('Transferência excluída.')).toBeInTheDocument();
@@ -780,6 +785,7 @@ describe('transactions', () => {
   test('edits a transaction keeping its time zone', async () => {
     await openTransactions();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Opções de Uber' }));
     fireEvent.click(screen.getByRole('button', { name: 'Editar Uber' }));
     const panel = screen.getByRole('dialog', { name: 'Editar transação' });
     const amount = within(panel).getByRole('textbox', { name: /^valor$/i });
@@ -801,10 +807,12 @@ describe('transactions', () => {
   test('asks for confirmation before deleting', async () => {
     await openTransactions();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Opções de Uber' }));
     fireEvent.click(screen.getByRole('button', { name: 'Excluir Uber' }));
     fireEvent.click(screen.getByRole('button', { name: /^cancelar$/i }));
     expect(requests('DELETE', '/api/v1/transactions/tx-uber')).toHaveLength(0);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Opções de Uber' }));
     fireEvent.click(screen.getByRole('button', { name: 'Excluir Uber' }));
     fireEvent.click(screen.getByRole('button', { name: /confirmar exclusão/i }));
     expect(await screen.findByText('"Uber" foi excluída.')).toBeInTheDocument();
