@@ -29,11 +29,11 @@ type GoalProgressListProps = {
   label: string;
   /** Mostra cada meta num card, como no Planejamento. */
   cards?: boolean;
-  /** Conteúdo ao pé de cada meta, como a vigência. */
-  footer?: (goal: GoalProgress) => ReactNode;
+  /** Conteúdo ao lado da situação, como o menu de opções. */
+  menu?: (goal: GoalProgress) => ReactNode;
 };
 
-export default function GoalProgressList({ goals, label, cards = false, footer }: GoalProgressListProps) {
+export default function GoalProgressList({ goals, label, cards = false, menu }: GoalProgressListProps) {
   return (
     <ul
       aria-label={label}
@@ -46,10 +46,13 @@ export default function GoalProgressList({ goals, label, cards = false, footer }
         const target = (goal.amountCents / scale) * 100;
         return (
           <li className={cards ? 'flex flex-col rounded-lg border border-finno-line bg-finno-field p-3' : undefined} key={goal.goalId}>
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="font-medium">{describeGoal(goal)}</span>
-              <span className="text-xs text-finno-muted">{goal.period === 'MONTHLY' ? 'no mês' : 'no ano'}</span>
-              <span className={`ml-auto rounded-full border px-2 py-0.5 text-[11px] ${tone[goal.status].chip}`}>{statusLabel[goal.status]}</span>
+            <div className="flex items-start gap-1.5">
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-medium">{describeGoal(goal)}</span>
+                <span className="text-xs text-finno-muted">{goal.period === 'MONTHLY' ? 'no mês' : 'no ano'}</span>
+                <span className={`ml-auto rounded-full border px-2 py-0.5 text-[11px] ${tone[goal.status].chip}`}>{statusLabel[goal.status]}</span>
+              </div>
+              {menu?.(goal)}
             </div>
             <div aria-hidden="true" className="relative mt-1.5 h-2 rounded bg-finno-raised">
               <span className={`absolute inset-y-0 left-0 rounded-l ${tone[goal.status].bar}`} style={{ width: `${realized}%` }} />
@@ -64,7 +67,6 @@ export default function GoalProgressList({ goals, label, cards = false, footer }
               <span>{remainder(goal)}</span>
               {goal.pendingCents > 0 && <span>+ {formatBRL(goal.pendingCents)} planejado</span>}
             </div>
-            {footer?.(goal)}
           </li>
         );
       })}

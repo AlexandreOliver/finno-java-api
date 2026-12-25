@@ -125,9 +125,12 @@ describe('metas', () => {
 
     render(<FinanceDataProvider><GoalsPanel initialMonth="2026-12" timeZone="America/Sao_Paulo" /></FinanceDataProvider>);
     const list = await screen.findByRole('list', { name: 'Metas' });
-    expect(list.textContent).toMatch(/Gasto com Alimentação.*Dentro da meta.*R\$\s300,00 de R\$\s1\.000,00.*No máximo por mês, desde out\/2026/);
+    expect(list.textContent).toMatch(/Gasto com Alimentação.*Dentro da meta.*R\$\s300,00 de R\$\s1\.000,00/);
+    expect(list.textContent).not.toMatch(/desde out/);
+    fireEvent.click(screen.getByRole('button', { name: 'Opções da meta Gasto com Alimentação' }));
+    expect(screen.getByRole('group', { name: 'Opções da meta Gasto com Alimentação' }).textContent).toMatch(/No máximo R\$\s800,00 por mês, desde out\/2026.*Editar.*Tirar/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tirar a meta Gasto com Alimentação' }));
+    fireEvent.click(screen.getByRole('button', { name: /Tirar$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Tirar só de dez/2026' }));
     expect(await screen.findByText('"Gasto com Alimentação" não vale mais em dez/2026.')).toBeTruthy();
     const call = authorizedFetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');

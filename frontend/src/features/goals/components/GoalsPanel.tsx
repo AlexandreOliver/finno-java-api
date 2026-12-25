@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import MonthNavigator from '../../../shared/components/MonthNavigator';
 import SidePanel from '../../../shared/components/SidePanel';
@@ -18,6 +18,7 @@ import {
   type UpdateGoalInput,
 } from '../model/goal';
 import GoalForm from './GoalForm';
+import GoalMenu from './GoalMenu';
 import GoalProgressList from './GoalProgressList';
 
 type Panel = { kind: 'create' } | { kind: 'edit'; goal: Goal };
@@ -34,6 +35,11 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
   const goalById = new Map((goals.data ?? []).map(goal => [goal.id, goal]));
   const [panel, setPanel] = useState<Panel | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const closeMenu = useCallback(() => {
+    setMenuId(null);
+    setConfirmingId(null);
+  }, []);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -51,7 +57,7 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
   }
 
   async function remove(goal: Goal, scope: GoalChangeScope) {
-    setConfirmingId(null);
+    closeMenu();
     const unit = formatGoalUnit(goal.period, month);
     try {
       await runWrite(() => deleteGoal(goal.id, month, scope));
@@ -69,8 +75,7 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
     }
   }
 
-  const icon = 'grid size-7 place-items-center rounded-md';
-  const removeOption = 'h-8 rounded-md border border-finno-line px-2.5 text-xs font-medium hover:bg-finno-raised';
+  const menuItem = 'flex h-8 items-center gap-2 rounded-md px-2 text-left text-xs font-medium hover:bg-finno-raised';
   return (
     <section aria-labelledby="goals-title" className="panel flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -107,58 +112,58 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
       {goals.data && goals.data.length > 0 && progress.data && (
         <GoalProgressList
           cards
-          footer={row => {
+          menu={row => {
             const goal = goalById.get(row.goalId);
             if (!goal) {
               return null;
             }
+            const name = describeGoal(goal);
             return (
-              <>
-                <div className="mt-auto flex items-center gap-2 pt-1.5">
-                  <span className="text-[11px] text-finno-muted">
-                    {goal.type === 'SAIDA' ? 'No máximo' : 'Pelo menos'} {periodLabel(goal.period)}, {describeValidity(goal)}
-                  </span>
-                  <span className="-my-1 -mr-1.5 ml-auto inline-flex shrink-0 items-center">
-                    <button
-                      aria-label={`Editar a meta ${describeGoal(goal)}`}
-                      className={`${icon} text-finno-muted hover:bg-finno-raised hover:text-finno-ink`}
-                      onClick={() => {
-                        setNotice('');
-                        setConfirmingId(null);
-                        setPanel({ kind: 'edit', goal });
-                      }}
-                      type="button"
-                    >
-                      <Pencil aria-hidden="true" size={14} />
-                    </button>
-                    <button
-                      aria-expanded={confirmingId === goal.id}
-                      aria-label={`Tirar a meta ${describeGoal(goal)}`}
-                      className={`${icon} text-finno-muted hover:bg-finno-raised hover:text-finno-red`}
-                      onClick={() => setConfirmingId(confirmingId === goal.id ? null : goal.id)}
-                      type="button"
-                    >
-                      <Trash2 aria-hidden="true" size={14} />
-                    </button>
-                  </span>
-                </div>
+              <GoalMenu
+                label={name}
+                onClose={closeMenu}
+                onToggle={() => {
+                  setConfirmingId(null);
+                  setMenuId(menuId === goal.id ? null : goal.id);
+                }}
+                open={menuId === goal.id}
+              >
+                <p className="px-2 pb-1.5 pt-0.5 text-[11px] text-finno-muted">
+                  {goal.type === 'SAIDA' ? 'No máximo' : 'Pelo menos'} {formatBRL(goal.amountCents)} {periodLabel(goal.period)}, {describeValidity(goal)}
+                </p>
+                <button
+                  className={menuItem}
+                  onClick={() => {
+                    setNotice('');
+                    closeMenu();
+                    setPanel({ kind: 'edit', goal });
+                  }}
+                  type="button"
+                >
+                  <Pencil aria-hidden="true" size={14} /> Editar
+                </button>
+                <button
+                  aria-expanded={confirmingId === goal.id}
+                  className={`${menuItem} hover:text-finno-red`}
+                  onClick={() => setConfirmingId(confirmingId === goal.id ? null : goal.id)}
+                  type="button"
+                >
+                  <Trash2 aria-hidden="true" size={14} /> Tirar
+                </button>
                 {confirmingId === goal.id && (
-                  <div aria-label={`Tirar a meta ${describeGoal(goal)}`} className="mt-2 flex flex-wrap gap-1.5" role="group">
-                    <button className={removeOption} onClick={() => void remove(goal, 'ONLY_THIS')} type="button">
+                  <div aria-label={`Tirar a meta ${name}`} className="ml-6 flex flex-col gap-1 border-l border-finno-line pl-2" role="group">
+                    <button className={menuItem} onClick={() => void remove(goal, 'ONLY_THIS')} type="button">
                       Tirar só de {formatGoalUnit(goal.period, month)}
                     </button>
-                    <button className={removeOption} onClick={() => void remove(goal, 'FROM_THIS')} type="button">
+                    <button className={menuItem} onClick={() => void remove(goal, 'FROM_THIS')} type="button">
                       Encerrar a partir de {formatGoalUnit(goal.period, month)}
                     </button>
-                    <button className={`${removeOption} text-finno-red`} onClick={() => void remove(goal, 'ALL')} type="button">
+                    <button className={`${menuItem} text-finno-red`} onClick={() => void remove(goal, 'ALL')} type="button">
                       Excluir de vez
-                    </button>
-                    <button className="h-8 rounded-md px-2.5 text-xs text-finno-muted hover:bg-finno-raised" onClick={() => setConfirmingId(null)} type="button">
-                      Cancelar
                     </button>
                   </div>
                 )}
-              </>
+              </GoalMenu>
             );
           }}
           goals={progress.data}
