@@ -20,7 +20,7 @@ export default function MonthNavigator({ month, onChange, max, labelClassName = 
       <button aria-label="Mês anterior" className={arrow} onClick={() => onChange(previousMonthOf(month))} type="button">
         <ChevronLeft aria-hidden="true" size={16} />
       </button>
-      <span aria-live="polite" className={`min-w-[9.5rem] whitespace-nowrap px-1 text-center ${labelClassName}`}>
+      <span aria-live="polite" className={`whitespace-nowrap px-1 text-center sm:min-w-[9.5rem] ${labelClassName}`}>
         {formatMonthLabel(month)}
       </span>
       <button

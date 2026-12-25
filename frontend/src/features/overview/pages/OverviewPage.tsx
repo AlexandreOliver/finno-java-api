@@ -70,7 +70,10 @@ export default function OverviewPage({ month: currentMonth, timeZone, onNewTrans
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="flex min-w-0 flex-[1_1_220px] flex-wrap items-center gap-1">
           <h1 className="sr-only">Visão geral de {formatMonthLabel(month)}</h1>
-          <MonthNavigator labelClassName="text-[22px] font-semibold" max={currentMonth} month={month} onChange={setMonth} />
+          {/* As setas ficam sempre ao lado do mês; só "Voltar ao mês atual" desce de linha. */}
+          <span className="flex min-w-0 items-center">
+            <MonthNavigator labelClassName="min-w-0 truncate text-lg font-semibold sm:text-[22px]" max={currentMonth} month={month} onChange={setMonth} />
+          </span>
           {!isCurrent && (
             <button
               className="ml-1 h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] text-finno-muted hover:text-finno-ink"
@@ -82,7 +85,7 @@ export default function OverviewPage({ month: currentMonth, timeZone, onNewTrans
           )}
         </div>
         <button
-          className="flex h-11 items-center gap-1.5 rounded-lg bg-finno-green px-4 font-bold text-finno-green-ink hover:brightness-110"
+          className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-finno-green px-4 font-bold text-finno-green-ink hover:brightness-110 max-sm:w-full"
           onClick={onNewTransaction}
           type="button"
         >

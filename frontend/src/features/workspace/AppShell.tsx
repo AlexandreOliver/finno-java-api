@@ -37,13 +37,14 @@ export default function AppShell({ current, onNavigate, onSignOut, totalBalance,
           <Logo />
           {signOutButton('flex h-10 items-center gap-2 rounded-lg px-2 text-finno-muted hover:text-finno-ink lg:hidden')}
         </div>
-        <nav aria-label="Principal" className="flex flex-wrap gap-1 lg:flex-col">
+        {/* No celular, as quatro seções cabem numa linha, com o ícone acima do nome. */}
+        <nav aria-label="Principal" className="grid grid-cols-4 gap-1 lg:flex lg:flex-col">
           {navItems.map(item => {
             const active = item.page === current;
             return (
               <button
                 aria-current={active ? 'page' : undefined}
-                className={`flex h-10 items-center gap-2.5 rounded-lg px-3 text-left ${
+                className={`flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] lg:h-10 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-3 lg:text-left lg:text-sm ${
                   active ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:bg-finno-raised/60 hover:text-finno-ink'
                 }`}
                 key={item.page}
@@ -51,7 +52,7 @@ export default function AppShell({ current, onNavigate, onSignOut, totalBalance,
                 type="button"
               >
                 {item.icon}
-                {item.label}
+                <span className="max-w-full truncate">{item.label}</span>
               </button>
             );
           })}
