@@ -1,11 +1,13 @@
 package api.financas.services;
 
 import api.financas.dtos.request.SaveGoalRequest;
+import api.financas.dtos.request.UpdateGoalRequest;
 import api.financas.dtos.response.GoalProgressResponse;
 import api.financas.dtos.response.GoalResponse;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.GoalEntity;
 import api.financas.entity.UserEntity;
+import api.financas.enums.GoalChangeScope;
 import api.financas.enums.GoalPeriod;
 import api.financas.enums.GoalStatus;
 import api.financas.enums.MovementKind;
@@ -26,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +36,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Metas de gasto e de receita (ADR 0027). A meta guarda só o valor; o progresso é calculado com as
- * mesmas somas dos resumos (cada parcela no mês dela) e com os planejados pendentes.
+ * Metas de gasto e de receita (ADR 0027), com vigência. A meta guarda o valor e os períodos em que
+ * vale; o progresso é calculado com as mesmas somas dos resumos (cada parcela no mês dela) e com os
+ * planejados pendentes.
  */
 @Service
 @RequiredArgsConstructor
@@ -44,46 +48,139 @@ public class GoalService {
   private final MovementRepository movementRepository;
   private final PlannedItemService plannedItemService;
 
+  /** As metas que valem no mês: as mensais nele, as anuais no ano dele. */
   @Transactional(readOnly = true)
-  public List<GoalResponse> findAll(UserEntity owner) {
-    return goalRepository.findAllOwned(owner.getId()).stream().map(GoalService::toResponse).toList();
-  }
-
-  @Transactional
-  public GoalResponse create(UserEntity owner, SaveGoalRequest request) {
-    GoalEntity goal = new GoalEntity();
-    goal.setOwner(owner);
-    goal.setCreatedAt(Instant.now());
-    apply(owner, goal, request);
-    return toResponse(goalRepository.save(goal));
-  }
-
-  @Transactional
-  public GoalResponse update(UserEntity owner, UUID id, SaveGoalRequest request) {
-    GoalEntity goal = findOwned(owner, id);
-    apply(owner, goal, request);
-    return toResponse(goalRepository.save(goal));
-  }
-
-  @Transactional
-  public void delete(UserEntity owner, UUID id) {
-    goalRepository.delete(findOwned(owner, id));
+  public List<GoalResponse> findAll(UserEntity owner, YearMonth month) {
+    requireMonth(month);
+    return inEffect(owner, month).stream().map(GoalService::toResponse).toList();
   }
 
   /**
-   * Progresso de cada meta no período que contém o mês: o próprio mês, numa meta mensal; o ano
-   * inteiro, numa anual. Metas atuais aplicadas a qualquer mês: mudar o valor muda também como os
-   * meses passados aparecem.
+   * Cria uma meta a partir do mês (numa anual, do ano dele), ou só nele. Se já existe uma meta igual
+   * nesse período, responde 409; se existe uma que começa depois, a nova vale até o período antes dela.
+   */
+  @Transactional
+  public GoalResponse create(UserEntity owner, SaveGoalRequest request) {
+    requireMonth(request.month());
+    CategoryEntity category = categoryFor(owner, request);
+    LocalDate unit = unitOf(request.period(), request.month());
+    LocalDate end;
+    List<GoalEntity> same = goalRepository.findAllOwned(owner.getId()).stream()
+        .filter(goal -> goal.getKind() == request.type()
+            && goal.getPeriod() == request.period()
+            && Objects.equals(categoryIdOf(goal), request.categoryId()))
+        .toList();
+    if (same.stream().anyMatch(goal -> covers(goal, unit))) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Já existe uma meta " + (request.period() == GoalPeriod.MONTHLY ? "mensal" : "anual")
+              + " para " + (category == null ? "o total" : "esta categoria")
+              + (request.period() == GoalPeriod.MONTHLY ? " neste mês" : " neste ano") + ". Edite a que existe."
+      );
+    }
+    if (Boolean.TRUE.equals(request.onlyThisPeriod())) {
+      end = unit;
+    } else {
+      end = same.stream()
+          .map(GoalEntity::getStartsOn)
+          .filter(start -> start.isAfter(unit))
+          .min(LocalDate::compareTo)
+          .map(start -> previous(request.period(), start))
+          .orElse(null);
+    }
+    GoalEntity goal = new GoalEntity();
+    goal.setOwner(owner);
+    goal.setKind(request.type());
+    goal.setCategory(category);
+    goal.setPeriod(request.period());
+    goal.setAmount(request.amountCents());
+    goal.setStartsOn(unit);
+    goal.setEndsOn(end);
+    goal.setCreatedAt(Instant.now());
+    goal.setUpdatedAt(Instant.now());
+    return toResponse(goalRepository.save(goal));
+  }
+
+  /**
+   * Muda o valor só no mês (ou ano) ou dele em diante. A vigência se divide: os períodos anteriores
+   * continuam com o valor antigo, e, em "só neste", os seguintes também.
+   */
+  @Transactional
+  public GoalResponse update(UserEntity owner, UUID id, UpdateGoalRequest request) {
+    requireMonth(request.month());
+    GoalEntity goal = findOwned(owner, id);
+    LocalDate unit = requireCovered(goal, request.month());
+    LocalDate oldStart = goal.getStartsOn();
+    LocalDate oldEnd = goal.getEndsOn();
+    switch (request.scope()) {
+      case FROM_THIS -> {
+        if (oldStart.isBefore(unit)) {
+          goalRepository.save(copyOf(goal, oldStart, previous(goal.getPeriod(), unit)));
+        }
+        goal.setStartsOn(unit);
+      }
+      case ONLY_THIS -> {
+        if (oldStart.isBefore(unit)) {
+          goalRepository.save(copyOf(goal, oldStart, previous(goal.getPeriod(), unit)));
+        }
+        if (oldEnd == null || oldEnd.isAfter(unit)) {
+          goalRepository.save(copyOf(goal, next(goal.getPeriod(), unit), oldEnd));
+        }
+        goal.setStartsOn(unit);
+        goal.setEndsOn(unit);
+      }
+      case ALL -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escolha só neste período ou a partir dele.");
+    }
+    goal.setAmount(request.amountCents());
+    goal.setUpdatedAt(Instant.now());
+    return toResponse(goalRepository.save(goal));
+  }
+
+  /**
+   * Tira a meta só do mês (ou ano), encerra a partir dele ou a exclui em todos os períodos
+   * ({@code ALL}, o padrão).
+   */
+  @Transactional
+  public void delete(UserEntity owner, UUID id, YearMonth month, GoalChangeScope scope) {
+    GoalEntity goal = findOwned(owner, id);
+    if (scope == null || scope == GoalChangeScope.ALL) {
+      goalRepository.delete(goal);
+      return;
+    }
+    requireMonth(month);
+    LocalDate unit = requireCovered(goal, month);
+    GoalPeriod period = goal.getPeriod();
+    LocalDate oldEnd = goal.getEndsOn();
+    boolean startsHere = goal.getStartsOn().equals(unit);
+    boolean endsHere = unit.equals(oldEnd);
+    if (scope == GoalChangeScope.FROM_THIS || (startsHere && endsHere)) {
+      if (startsHere) {
+        goalRepository.delete(goal);
+        return;
+      }
+      goal.setEndsOn(previous(period, unit));
+    } else if (startsHere) {
+      goal.setStartsOn(next(period, unit));
+    } else if (endsHere) {
+      goal.setEndsOn(previous(period, unit));
+    } else {
+      goalRepository.save(copyOf(goal, next(period, unit), oldEnd));
+      goal.setEndsOn(previous(period, unit));
+    }
+    goal.setUpdatedAt(Instant.now());
+    goalRepository.save(goal);
+  }
+
+  /**
+   * Progresso das metas que valem no mês, cada uma no período que o contém: o próprio mês, numa
+   * meta mensal; o ano inteiro, numa anual. Cada período é comparado com o valor que valia nele.
    */
   @Transactional(readOnly = true)
   public List<GoalProgressResponse> progress(UserEntity owner, YearMonth month, String timeZone) {
     if (month == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o mês, como 2026-12.");
     }
-    if (month.getYear() < SummaryService.MIN_YEAR || month.getYear() > SummaryService.MAX_YEAR) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ano fora do intervalo aceito.");
-    }
-    List<GoalEntity> goals = goalRepository.findAllOwned(owner.getId());
+    requireMonth(month);
+    List<GoalEntity> goals = inEffect(owner, month);
     if (goals.isEmpty()) {
       return List.of();
     }
@@ -182,29 +279,84 @@ public class GoalService {
     return period == GoalPeriod.MONTHLY ? month.atEndOfMonth() : LocalDate.of(month.getYear(), 12, 31);
   }
 
-  private void apply(UserEntity owner, GoalEntity goal, SaveGoalRequest request) {
-    CategoryEntity category = null;
-    if (request.categoryId() != null) {
-      category = categoryRepository.findVisibleById(request.categoryId(), owner.getId())
-          .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
-      if (category.getAppliesTo() != request.type()) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            request.type() == TransactionType.ENTRADA ? "Escolha uma categoria de receita." : "Escolha uma categoria de despesa."
-        );
-      }
+  private CategoryEntity categoryFor(UserEntity owner, SaveGoalRequest request) {
+    if (request.categoryId() == null) {
+      return null;
     }
-    if (goalRepository.existsSame(owner.getId(), request.type(), request.period(), request.categoryId(), goal.getId())) {
+    CategoryEntity category = categoryRepository.findVisibleById(request.categoryId(), owner.getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
+    if (category.getAppliesTo() != request.type()) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Já existe uma meta " + (request.period() == GoalPeriod.MONTHLY ? "mensal" : "anual")
-              + " para " + (category == null ? "o total" : "esta categoria") + ". Edite a que existe."
+          HttpStatus.BAD_REQUEST,
+          request.type() == TransactionType.ENTRADA ? "Escolha uma categoria de receita." : "Escolha uma categoria de despesa."
       );
     }
-    goal.setKind(request.type());
-    goal.setCategory(category);
-    goal.setPeriod(request.period());
-    goal.setAmount(request.amountCents());
-    goal.setUpdatedAt(Instant.now());
+    return category;
+  }
+
+  private List<GoalEntity> inEffect(UserEntity owner, YearMonth month) {
+    // Gastos antes de receitas, mensais antes de anuais, o total antes das categorias.
+    return goalRepository.findAllOwned(owner.getId()).stream()
+        .filter(goal -> covers(goal, unitOf(goal.getPeriod(), month)))
+        .sorted(Comparator.comparing((GoalEntity goal) -> goal.getKind() == TransactionType.SAIDA ? 0 : 1)
+            .thenComparing(GoalEntity::getPeriod)
+            .thenComparing(goal -> goal.getCategory() == null ? "" : goal.getCategory().getLabel(), String.CASE_INSENSITIVE_ORDER))
+        .toList();
+  }
+
+  private static void requireMonth(YearMonth month) {
+    if (month == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o mês, como 2026-12.");
+    }
+    if (month.getYear() < SummaryService.MIN_YEAR || month.getYear() > SummaryService.MAX_YEAR) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ano fora do intervalo aceito.");
+    }
+  }
+
+  private static LocalDate requireCovered(GoalEntity goal, YearMonth month) {
+    LocalDate unit = unitOf(goal.getPeriod(), month);
+    if (!covers(goal, unit)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, goal.getPeriod() == GoalPeriod.MONTHLY ? "A meta não vale neste mês." : "A meta não vale neste ano."
+      );
+    }
+    return unit;
+  }
+
+  /** O primeiro dia do período da meta que contém o mês: o mês, ou janeiro do ano dele. */
+  private static LocalDate unitOf(GoalPeriod period, YearMonth month) {
+    return period == GoalPeriod.MONTHLY ? month.atDay(1) : LocalDate.of(month.getYear(), 1, 1);
+  }
+
+  private static LocalDate previous(GoalPeriod period, LocalDate unit) {
+    return period == GoalPeriod.MONTHLY ? unit.minusMonths(1) : unit.minusYears(1);
+  }
+
+  private static LocalDate next(GoalPeriod period, LocalDate unit) {
+    return period == GoalPeriod.MONTHLY ? unit.plusMonths(1) : unit.plusYears(1);
+  }
+
+  private static boolean covers(GoalEntity goal, LocalDate unit) {
+    return !unit.isBefore(goal.getStartsOn()) && (goal.getEndsOn() == null || !unit.isAfter(goal.getEndsOn()));
+  }
+
+  private static UUID categoryIdOf(GoalEntity goal) {
+    return goal.getCategory() == null ? null : goal.getCategory().getId();
+  }
+
+  /** Outra vigência da mesma meta, com o valor atual. */
+  private static GoalEntity copyOf(GoalEntity goal, LocalDate startsOn, LocalDate endsOn) {
+    GoalEntity copy = new GoalEntity();
+    copy.setOwner(goal.getOwner());
+    copy.setKind(goal.getKind());
+    copy.setCategory(goal.getCategory());
+    copy.setPeriod(goal.getPeriod());
+    copy.setAmount(goal.getAmount());
+    copy.setStartsOn(startsOn);
+    copy.setEndsOn(endsOn);
+    copy.setCreatedAt(goal.getCreatedAt());
+    copy.setUpdatedAt(Instant.now());
+    return copy;
   }
 
   private GoalEntity findOwned(UserEntity owner, UUID id) {
@@ -219,7 +371,9 @@ public class GoalService {
         goal.getCategory() == null ? null : goal.getCategory().getId(),
         goal.getCategory() == null ? null : goal.getCategory().getLabel(),
         goal.getPeriod(),
-        goal.getAmount()
+        goal.getAmount(),
+        YearMonth.from(goal.getStartsOn()),
+        goal.getEndsOn() == null ? null : YearMonth.from(goal.getEndsOn())
     );
   }
 }

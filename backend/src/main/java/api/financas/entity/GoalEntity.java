@@ -8,11 +8,13 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
  * Meta de gasto (teto) ou de receita (mínimo), por mês ou por ano, de uma categoria ou do total
- * (ADR 0027). O progresso não é guardado: sai do livro-razão e dos planejados.
+ * (ADR 0027), com vigência: vale de {@code startsOn} até {@code endsOn}. O progresso não é guardado:
+ * sai do livro-razão e dos planejados.
  */
 @Getter
 @Setter
@@ -46,6 +48,14 @@ public class GoalEntity {
   /** Valor da meta, positivo, em centavos. */
   @Column(nullable = false)
   private Integer amount;
+
+  /** Primeiro dia do primeiro mês (ou ano) em que a meta vale. */
+  @Column(name = "starts_on", nullable = false)
+  private LocalDate startsOn;
+
+  /** Primeiro dia do último mês (ou ano) em que vale; nulo quando não tem fim. */
+  @Column(name = "ends_on")
+  private LocalDate endsOn;
 
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;

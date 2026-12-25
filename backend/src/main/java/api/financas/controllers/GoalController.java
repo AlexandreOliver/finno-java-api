@@ -1,9 +1,11 @@
 package api.financas.controllers;
 
 import api.financas.dtos.request.SaveGoalRequest;
+import api.financas.dtos.request.UpdateGoalRequest;
 import api.financas.dtos.response.GoalProgressResponse;
 import api.financas.dtos.response.GoalResponse;
 import api.financas.entity.UserEntity;
+import api.financas.enums.GoalChangeScope;
 import api.financas.services.GoalService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,9 +24,10 @@ import java.util.UUID;
 public class GoalController {
   private final GoalService goalService;
 
+  /** As metas que valem no mês ("2026-12"): as mensais nele, as anuais no ano dele. */
   @GetMapping
-  public List<GoalResponse> findAll(@AuthenticationPrincipal UserEntity owner) {
-    return goalService.findAll(owner);
+  public List<GoalResponse> findAll(@AuthenticationPrincipal UserEntity owner, @RequestParam YearMonth month) {
+    return goalService.findAll(owner, month);
   }
 
   @PostMapping
@@ -37,15 +40,21 @@ public class GoalController {
   public GoalResponse update(
       @AuthenticationPrincipal UserEntity owner,
       @PathVariable UUID id,
-      @Valid @RequestBody SaveGoalRequest request
+      @Valid @RequestBody UpdateGoalRequest request
   ) {
     return goalService.update(owner, id, request);
   }
 
+  /** Tira a meta só do mês, encerra a partir dele ou, sem {@code scope} ou com {@code ALL}, a exclui de vez. */
   @DeleteMapping("/{id}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void delete(@AuthenticationPrincipal UserEntity owner, @PathVariable UUID id) {
-    goalService.delete(owner, id);
+  public void delete(
+      @AuthenticationPrincipal UserEntity owner,
+      @PathVariable UUID id,
+      @RequestParam(required = false) YearMonth month,
+      @RequestParam(required = false) GoalChangeScope scope
+  ) {
+    goalService.delete(owner, id, month, scope);
   }
 
   /** Progresso das metas no mês ("2026-12"): as mensais nesse mês, as anuais no ano dele. */

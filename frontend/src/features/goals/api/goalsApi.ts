@@ -1,6 +1,6 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
 import { authorizedFetch } from '../../auth/api/authApi';
-import type { Goal, GoalProgress, SaveGoalInput } from '../model/goal';
+import type { Goal, GoalChangeScope, GoalProgress, SaveGoalInput, UpdateGoalInput } from '../model/goal';
 
 const BASE = '/api/v1/goals';
 const STATUSES = ['WITHIN', 'AT_RISK', 'EXCEEDED', 'REACHED', 'ON_TRACK', 'BELOW'];
@@ -18,7 +18,11 @@ function hasGoalFields(value: Record<string, unknown>): boolean {
 }
 
 function isGoal(value: unknown): value is Goal {
-  return isRecord(value) && typeof value.id === 'string' && hasGoalFields(value);
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && hasGoalFields(value)
+    && typeof value.startsOn === 'string'
+    && (value.endsOn === null || typeof value.endsOn === 'string');
 }
 
 function isProgress(value: unknown): value is GoalProgress {
@@ -40,15 +44,16 @@ async function readJson<T>(response: Response, check: (value: unknown) => value 
   return result;
 }
 
-export async function fetchGoals(): Promise<Goal[]> {
-  const response = await authorizedFetch(BASE);
+/** As metas que valem no mês ("2026-12"): as mensais nele, as anuais no ano dele. */
+export async function fetchGoals(month: string): Promise<Goal[]> {
+  const response = await authorizedFetch(`${BASE}?${new URLSearchParams({ month }).toString()}`);
   if (!response.ok) {
     return throwResponseError(response, 'Não foi possível carregar as metas.');
   }
   return readJson(response, (value): value is Goal[] => Array.isArray(value) && value.every(isGoal), 'A API retornou metas inválidas.');
 }
 
-async function save(url: string, method: 'POST' | 'PUT', input: SaveGoalInput): Promise<Goal> {
+async function save(url: string, method: 'POST' | 'PUT', input: SaveGoalInput | UpdateGoalInput): Promise<Goal> {
   const response = await authorizedFetch(url, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -61,10 +66,12 @@ async function save(url: string, method: 'POST' | 'PUT', input: SaveGoalInput): 
 }
 
 export const createGoal = (input: SaveGoalInput) => save(BASE, 'POST', input);
-export const updateGoal = (id: string, input: SaveGoalInput) => save(`${BASE}/${encodeURIComponent(id)}`, 'PUT', input);
+export const updateGoal = (id: string, input: UpdateGoalInput) => save(`${BASE}/${encodeURIComponent(id)}`, 'PUT', input);
 
-export async function deleteGoal(id: string): Promise<void> {
-  const response = await authorizedFetch(`${BASE}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+/** Tira a meta só do mês, encerra a partir dele ou a exclui de vez (`ALL`). */
+export async function deleteGoal(id: string, month: string, scope: GoalChangeScope): Promise<void> {
+  const search = new URLSearchParams({ month, scope });
+  const response = await authorizedFetch(`${BASE}/${encodeURIComponent(id)}?${search.toString()}`, { method: 'DELETE' });
   if (!response.ok) {
     return throwResponseError(response, 'Não foi possível excluir a meta.');
   }

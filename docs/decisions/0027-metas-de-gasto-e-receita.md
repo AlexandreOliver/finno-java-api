@@ -13,8 +13,19 @@ Segunda fase do planejamento ([rascunho](inProgress/metas-criterios-e-analise.md
 - Uma meta tem um tipo: **gasto** é um teto (gastar no máximo); **receita** é um mínimo (receber pelo menos).
 - Vale para **uma categoria** ou para o **total** do tipo.
 - O período é **mensal** (cada mês do calendário) ou **anual** (de janeiro a dezembro).
-- Há uma meta por tipo, categoria e período. A mesma categoria pode ter uma meta mensal e outra anual. Repetir responde `409`.
-- A tabela `goals` (V12) guarda só a regra e o valor. O progresso é sempre calculado.
+- A tabela `goals` (V12) guarda o valor e a **vigência**. O progresso é sempre calculado.
+
+### Vigência
+
+Pedido do usuário: as metas mensais devem valer para um mês específico, e no mês seguinte deve ser possível criar outras ou manter as antigas.
+
+- Cada linha de `goals` vale do período de início (`starts_on`) ao de fim (`ends_on`, ou sem fim). Numa meta anual, o período é o ano.
+- **Criar** uma meta no mês escolhido: ela vale **a partir dele**, e continua nos seguintes sem nenhuma ação, ou **só nele**. Se já existe uma meta igual (mesmo tipo, categoria e período) nesse mês, responde `409`. Se existe uma que começa depois, a nova vale até o período anterior a ela.
+- **Mudar o valor** no mês escolhido, **só nele** ou **dele em diante**: a vigência se divide, e os períodos anteriores (e, em "só nele", os seguintes) continuam com o valor antigo.
+- **Tirar** a meta **só do mês**, **encerrar a partir dele**, ou **excluir de vez** em todos os períodos.
+- Tipo, categoria e período não mudam numa meta existente: tira-se uma e cria-se outra.
+- Cada mês passado é comparado com o valor que valia nele.
+- Duas vigências da mesma meta nunca se sobrepõem; o serviço garante isso ao criar e ao dividir.
 
 ### Progresso
 
@@ -28,13 +39,15 @@ Segunda fase do planejamento ([rascunho](inProgress/metas-criterios-e-analise.md
 
 ### Telas
 
-- **Planejamento:** o bloco **Metas**, abaixo dos planejados, com criar e editar no painel lateral e excluir com confirmação.
+- **Planejamento:** o bloco **Metas**, abaixo dos planejados, com setas de mês. Mostra as metas que valem no mês escolhido, com a vigência de cada uma ("desde dez/2026", "só em jan/2027"). Criar e mudar o valor abrem o painel lateral; tirar oferece "só deste mês", "encerrar a partir deste mês" e "excluir de vez".
 - **Visão geral:** o bloco **Metas** do mês escolhido (as anuais no ano dele), com uma barra por meta: o lançado em cor cheia, o planejado em cor clara e um traço no valor da meta. Some quando não há metas.
 - Uma categoria com meta não pode ser excluída (`409`): exclui-se a meta antes, como acontece com os planejados.
 
 ## Alternativas descartadas
 
-- **Guardar o histórico de valores da meta.** Mudar o valor de uma meta muda também como os meses passados aparecem. Guardar uma vigência para cada valor resolveria, mas complicaria cadastro e consulta para pouco ganho agora; pode ser revisto se o usuário sentir falta.
+- **Uma meta sem vigência, com um valor só.** Foi a primeira versão, antes do merge: mudar o valor mudava também como os meses passados apareciam, e não havia como ter um valor diferente num mês só.
+- **Metas presas a cada mês, com "copiar do mês anterior".** Exigiria uma ação todo mês; esquecida, o mês ficaria sem metas. Com a vigência, a meta continua sozinha até ser mudada.
+- **Uma regra de unicidade no banco.** Com vigências, a regra é "sem sobreposição no tempo", que exigiria uma restrição de exclusão no Postgres; fica no serviço, como outras regras de negócio.
 - **Contar só o lançado.** Sem o planejado, a meta só avisaria depois de estourar. Com ele, aparece "em risco" antes.
 - **Meta anual proporcional ao mês ("até dezembro, 1/12 por mês").** Gastos e receitas não se distribuem por igual (13º, IPVA); a meta anual compara o ano inteiro, e o planejado mostra o que ainda vem.
 - **Metas por conta.** Não foi pedido; categorias e total cobrem os critérios previstos.
@@ -44,3 +57,5 @@ Segunda fase do planejamento ([rascunho](inProgress/metas-criterios-e-analise.md
 - O usuário vê, mês a mês, se está dentro dos tetos e perto das metas de receita, já contando o que está planejado.
 - A fase 3 pode usar o mesmo cálculo para os critérios de meta, sobre o realizado e sobre os meses projetados.
 - Uma consulta a mais na visão geral, com somas agrupadas e o cálculo dos planejados do período.
+- Mudanças "só neste mês" criam até três linhas para a mesma meta (antes, o mês e depois). Linhas vizinhas com o mesmo valor não são juntadas; isso não muda nenhum resultado.
+- As compras no cartão contam pela data da compra, não pelo vencimento da fatura: o pagamento da fatura é uma transferência ([ADR 0025](0025-cartao-de-credito-e-compras-parceladas.md)) e não conta de novo.

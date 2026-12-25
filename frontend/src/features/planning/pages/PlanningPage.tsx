@@ -237,7 +237,7 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
             );
           })}
         </section>
-          <GoalsPanel />
+          <GoalsPanel initialMonth={month} />
         </div>
       </div>
 
