@@ -38,6 +38,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0032: Seleção em lote e filtro de várias contas em Transações](0032-selecao-em-lote-e-filtro-de-varias-contas.md)
 - [ADR 0033: Variações acima de 100% mostradas em vezes](0033-variacoes-altas-em-vezes.md)
 - [ADR 0034: Gráficos e lista mensal no Planejamento](0034-grafico-e-lista-mensal-no-planejamento.md)
+- [ADR 0035: Troca de categoria em lote](0035-troca-de-categoria-em-lote.md)
 
 ## Modelo para novas decisões
 

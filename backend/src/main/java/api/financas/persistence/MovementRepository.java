@@ -95,4 +95,19 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
       @Param("ownerId") UUID ownerId,
       @Param("kinds") Collection<MovementKind> kinds
   );
+
+  /** O mesmo para várias, sempre na mesma ordem, para duas trocas simultâneas não se travarem. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("""
+      select movement from MovementEntity movement
+      where movement.id in :movementIds
+        and movement.owner.id = :ownerId
+        and movement.kind in :kinds
+      order by movement.id
+      """)
+  List<MovementEntity> findAllOwnedByIdForUpdate(
+      @Param("movementIds") Collection<UUID> movementIds,
+      @Param("ownerId") UUID ownerId,
+      @Param("kinds") Collection<MovementKind> kinds
+  );
 }

@@ -52,7 +52,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   tabela mostra quantos lançamentos ele tem. Cada linha tem uma caixa de seleção:
   com algo marcado, a faixa mostra o subtotal só dos marcados e permite excluí-los
   juntos, com confirmação; mudar um filtro limpa a seleção
-  ([ADR 0032](../docs/decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)). Transferências aparecem
+  ([ADR 0032](../docs/decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)). A mesma faixa abre um
+  painel que troca a categoria dos marcados de uma vez, quando são todos do mesmo tipo ([ADR 0035](../docs/decisions/0035-troca-de-categoria-em-lote.md)). Transferências aparecem
   com a marca "⇄ Transferência", o caminho entre as contas e o valor sem sinal,
   porque não mudam o total ([ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md)).
   "Nova transação" e "Transferir" abrem o painel lateral; a edição de uma

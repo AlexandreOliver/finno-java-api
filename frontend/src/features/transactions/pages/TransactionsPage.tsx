@@ -9,14 +9,15 @@ import { formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { deleteTransfer as apiDeleteTransfer } from '../../transfers/api/transfersApi';
 import { useFinanceData } from '../../finance/FinanceDataContext';
-import type { SaveTransactionInput, SaveTransferInput, Transaction } from '../../finance/model';
+import type { Category, SaveTransactionInput, SaveTransferInput, Transaction } from '../../finance/model';
 import { monthRange } from '../../finance/summary';
 import { fetchMovements } from '../../movements/api/movementsApi';
 import MovementsTable from '../../movements/components/MovementsTable';
 import { movementKey, type Movement, type MovementType } from '../../movements/model/movement';
 import TransferForm from '../../transfers/components/TransferForm';
-import { deleteTransaction as apiDeleteTransaction } from '../api/transactionsApi';
+import { changeTransactionsCategory, deleteTransaction as apiDeleteTransaction } from '../api/transactionsApi';
 import MovementTotals from '../components/MovementTotals';
+import BulkCategoryForm from '../components/BulkCategoryForm';
 import TransactionForm from '../components/TransactionForm';
 
 type TransactionsPageProps = {
@@ -31,7 +32,7 @@ type TransactionsPageProps = {
 };
 
 type TypeFilter = 'all' | MovementType;
-type Panel = { kind: 'transaction'; editing: Transaction | null } | { kind: 'transfer' };
+type Panel = { kind: 'transaction'; editing: Transaction | null } | { kind: 'transfer' } | { kind: 'category' };
 
 export const PAGE_SIZE = 20;
 const SEARCH_DELAY_MS = 300;
@@ -80,7 +81,7 @@ function useDebounced(value: string, delay: number): string {
  * 0022). Filtros, paginação e totais são feitos pela API (ADR 0012): a tela só mostra a página
  * pedida e os totais do filtro inteiro. Abre no mês atual; o mês vira `from` e `to`. Os
  * formulários abrem no painel lateral. As caixas de seleção valem entre as páginas do mesmo filtro
- * e servem ao subtotal e à exclusão em lote (ADR 0032).
+ * e servem ao subtotal, à exclusão (ADR 0032) e à troca de categoria em lote (ADR 0035).
  */
 export default function TransactionsPage({ now, onManageCategories, timeZone = browserTimeZone(), initialFilters }: TransactionsPageProps) {
   const { accounts, categories, version, createTransaction, updateTransaction, deleteTransaction, createTransfer, deleteTransfer, runWrite } = useFinanceData();
@@ -101,6 +102,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
   /** Itens marcados, por `movementKey`; guarda o item porque ele pode estar em outra página. */
   const [selection, setSelection] = useState<ReadonlyMap<string, Movement>>(new Map());
   const [confirmingBulk, setConfirmingBulk] = useState(false);
+  const [changingCategory, setChangingCategory] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<number | null>(null);
   const search = useDebounced(query.trim(), SEARCH_DELAY_MS);
   const editing = panel?.kind === 'transaction' ? panel.editing : null;
@@ -268,6 +270,33 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     }
   }
 
+  /** Troca a categoria de todos os marcados numa chamada só (ADR 0035). */
+  async function handleBulkCategory(category: Category): Promise<string> {
+    // Parcelas da mesma compra têm o mesmo id e mudam juntas (ADR 0025).
+    const ids = new Set(selected.map(movement => movement.id));
+    let changed = false;
+    setNotice('');
+    setActionError('');
+    setChangingCategory(true);
+    try {
+      await runWrite(async () => {
+        await changeTransactionsCategory([...ids], category.id);
+        changed = true;
+      });
+    } catch (reason) {
+      if (!changed) {
+        return errorMessage(reason, 'Não foi possível trocar a categoria.');
+      }
+      setActionError('Não foi possível atualizar o saldo das contas. Recarregue a página.');
+    } finally {
+      setChangingCategory(false);
+    }
+    setPanel(null);
+    deselect(ids);
+    setNotice(ids.size === 1 ? `1 lançamento foi para ${category.label}.` : `${ids.size} lançamentos foram para ${category.label}.`);
+    return '';
+  }
+
   function openPanel(next: Panel) {
     setNotice('');
     setTransferError('');
@@ -318,6 +347,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
           deletedSoFar={bulkProgress}
           onAskDelete={() => setConfirmingBulk(true)}
           onCancelDelete={() => setConfirmingBulk(false)}
+          onChangeCategory={() => openPanel({ kind: 'category' })}
           onClear={() => updateSelection(() => new Map())}
           onConfirmDelete={() => void handleBulkDelete()}
           selected={selected}
@@ -474,6 +504,17 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
             onManageCategories={onManageCategories}
             onSubmit={handleSubmit}
             timeZone={timeZone}
+          />
+        </SidePanel>
+      )}
+      {panel?.kind === 'category' && (
+        // Durante a gravação o painel não fecha, para o resultado não se perder.
+        <SidePanel onClose={() => !changingCategory && setPanel(null)} title="Trocar categoria">
+          <BulkCategoryForm
+            categories={categories}
+            onCancel={() => setPanel(null)}
+            onSubmit={handleBulkCategory}
+            selected={selected}
           />
         </SidePanel>
       )}

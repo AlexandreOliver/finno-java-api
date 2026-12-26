@@ -49,6 +49,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Troca de categoria de vários lançamentos de uma vez, em Transações ([ADR 0035](decisions/0035-troca-de-categoria-em-lote.md)).
 - [x] Planejamento com a evolução do patrimônio, o saldo e as receitas e despesas de cada mês em gráficos, lista do mês escolhido e metas em duas colunas ([ADR 0034](decisions/0034-grafico-e-lista-mensal-no-planejamento.md)).
 - [x] Variações acima de 100% em vezes ("+2x" a "4x", "−2x" a "−4x") na Visão geral e em Categorias ([ADR 0033](decisions/0033-variacoes-altas-em-vezes.md)).
 - [x] Seleção de lançamentos em Transações, com subtotal e exclusão em lote, e filtro por várias contas ([ADR 0032](decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)).

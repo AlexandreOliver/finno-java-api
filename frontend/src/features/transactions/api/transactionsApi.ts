@@ -56,3 +56,15 @@ export async function deleteTransaction(id: string): Promise<void> {
     await throwResponseError(response, 'Não foi possível excluir a movimentação.');
   }
 }
+
+/** Troca a categoria de várias receitas ou despesas do mesmo tipo; ou todas mudam, ou nenhuma (ADR 0035). */
+export async function changeTransactionsCategory(transactionIds: string[], categoryId: string): Promise<void> {
+  const response = await authorizedFetch('/api/v1/transactions/category', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transactionIds, categoryId }),
+  });
+  if (!response.ok) {
+    await throwResponseError(response, 'Não foi possível trocar a categoria.');
+  }
+}
