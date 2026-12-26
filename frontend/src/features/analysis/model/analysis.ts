@@ -41,7 +41,16 @@ export type ProjectionMonth = {
   expenseCents: number;
   surplusCents: number;
   installmentsCents: number;
+  /** Patrimônio: a soma do disponível, da reserva e do investido. */
   endBalanceCents: number;
+  /** Já sem o que a previsão manda guardar (ADR 0037). */
+  availableCents: number;
+  reserveCents: number;
+  investedCents: number;
+  /** O que a previsão supõe guardar no mês: o que falta da meta de poupança e cabe no disponível. */
+  plannedSavingsCents: number;
+  /** A parte da meta de poupança que não cabe no disponível. */
+  missingSavingsCents: number;
   checks: Check[];
 };
 
@@ -75,12 +84,19 @@ export type SimulationOption = {
   lastMonth: string;
   minBalanceCents: number;
   minBalanceMonth: string;
+  /** O menor disponível no fim de um mês (ADR 0037). */
+  minAvailableCents: number;
+  minAvailableMonth: string;
+  /** Só cabe usando a reserva ou os investimentos. */
+  usesReserve: boolean;
+  /** Quanto a compra faz guardar a menos da meta de poupança. */
+  savingsCutCents: number;
   passesRequired: boolean;
   newRequiredFailures: number;
   newDesirableFailures: number;
   existingFailures: number;
   failures: SimulationFailure[];
-  months: { month: string; surplusCents: number; endBalanceCents: number }[];
+  months: { month: string; surplusCents: number; endBalanceCents: number; availableCents: number }[];
 };
 
 export type SimulationResult = {
@@ -104,7 +120,7 @@ export const criterionTitle: Record<CriterionKind, string> = {
 /** O que cada tipo testa, para quem escolhe um critério novo. */
 export const criterionHint: Record<CriterionKind, string> = {
   MIN_SURPLUS: 'Receitas menos despesas do mês ficam pelo menos neste valor.',
-  MIN_RESERVE: 'A reserva de emergência no fim do mês cobre um valor ou alguns meses do gasto médio (6 meses anteriores). Sem contas de reserva, vale o patrimônio total.',
+  MIN_RESERVE: 'A reserva de emergência no fim do mês cobre um valor ou alguns meses do gasto médio (6 meses anteriores). Conta também o que falta guardar da meta de poupança. Sem contas de reserva, vale o patrimônio total.',
   CATEGORY_GOALS: 'Nenhuma meta de gasto por categoria passa do teto.',
   TOTAL_SPENDING_GOALS: 'A meta de gasto total, mensal ou anual, não passa do teto.',
   REVENUE_GOALS: 'As metas de receita chegam ao mínimo.',

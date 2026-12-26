@@ -18,7 +18,8 @@ function isAccount(value: unknown): value is Account {
     && typeof value.openedOn === 'string'
     && (value.closingDay === null || Number.isInteger(value.closingDay))
     && (value.dueDay === null || Number.isInteger(value.dueDay))
-    && typeof value.emergencyReserve === 'boolean';
+    && typeof value.emergencyReserve === 'boolean'
+    && typeof value.countsAsAvailable === 'boolean';
 }
 
 function isCardInvoices(value: unknown): value is CardInvoices {

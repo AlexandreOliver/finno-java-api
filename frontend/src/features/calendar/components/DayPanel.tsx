@@ -1,5 +1,5 @@
 import { formatBRL } from '../../../shared/lib/format';
-import { describeDate, statusOf, type CalendarEntry, type DailyBudget } from '../model/dailyBudget';
+import { describeDate, isIncome, statusOf, type CalendarEntry, type DailyBudget } from '../model/dailyBudget';
 
 function describeEntry(entry: CalendarEntry): string {
   const parts = [entry.categoryLabel];
@@ -11,6 +11,9 @@ function describeEntry(entry: CalendarEntry): string {
   }
   if (entry.kind === 'COMMITTED') {
     parts.push('separado, não gasta o limite');
+  }
+  if (entry.kind === 'OUTSIDE_INCOME' || entry.kind === 'OUTSIDE_EXPENSE') {
+    parts.push('na reserva ou em investimentos, não muda o limite');
   }
   return parts.join(' · ');
 }
@@ -88,10 +91,10 @@ export default function DayPanel({ budget, selectedDate }: { budget: DailyBudget
             <li className="flex justify-between gap-3 py-2" key={position}>
               <span className="min-w-0">
                 <span className="block break-words font-medium">{entry.description}</span>
-                <span className={`block text-xs ${entry.kind === 'COMMITTED' ? 'text-finno-blue' : 'text-finno-muted'}`}>{describeEntry(entry)}</span>
+                <span className={`block text-xs ${entry.kind !== 'INCOME' && entry.kind !== 'DAILY' ? 'text-finno-blue' : 'text-finno-muted'}`}>{describeEntry(entry)}</span>
               </span>
-              <span className={`num whitespace-nowrap ${entry.kind === 'INCOME' ? 'text-finno-green' : ''}`}>
-                {formatBRL(entry.kind === 'INCOME' ? entry.amountCents : -entry.amountCents, { signed: true })}
+              <span className={`num whitespace-nowrap ${isIncome(entry.kind) ? 'text-finno-green' : ''}`}>
+                {formatBRL(isIncome(entry.kind) ? entry.amountCents : -entry.amountCents, { signed: true })}
               </span>
             </li>
           ))}

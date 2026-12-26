@@ -28,6 +28,7 @@ Um teto de gasto ou um mínimo de receita, de uma categoria ou do total, por mê
 ### Poupança e reserva de emergência
 
 - O alvo da poupança também define a economia do calendário de limite diário ([ADR 0036](../decisions/0036-calendario-de-limite-diario.md)).
+- Com a reserva completa, as transferências para investimentos fora do disponível também contam como guardado, e o progresso traz `reserveComplete`. Receitas que caem direto na reserva ou nesses investimentos não entram na base do percentual ([ADR 0037](../decisions/0037-saldo-disponivel-reserva-e-investido.md)).
 - Ambas são só mensais e são mínimos (`REACHED`, `ON_TRACK`, `BELOW`).
 - **Poupança:** o alvo é o valor ou `percent` × as receitas do mês na base (todas, ou a categoria escolhida; lançadas e planejadas pendentes), arredondado para cima. O realizado são as transferências do mês para as contas da [reserva](Account.md), menos as que saíram delas. Rendimentos não contam. Sem contas de reserva, o realizado é a sobra do mês (receitas − despesas), e os planejados pendentes são o pendente.
 - **Reserva:** o alvo é o valor ou `months` × o gasto médio dos 6 meses anteriores (meses encerrados só com o lançado, sem os meses antes da primeira conta). O realizado é o saldo das contas da reserva no fim do mês, com os planejados pendentes nelas como pendente; sem contas de reserva, o patrimônio total. Uma por mês (`409`).

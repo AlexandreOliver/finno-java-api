@@ -8,6 +8,7 @@ import api.financas.dtos.response.MonthlySummaryResponse.CategoryAmount;
 import api.financas.dtos.response.MonthlySummaryResponse.MonthTotals;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
+import api.financas.enums.MoneyBucket;
 import api.financas.enums.MovementKind;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.LedgerEntryRepository;
@@ -15,7 +16,6 @@ import api.financas.persistence.MovementRepository;
 import api.financas.persistence.summary.AccountMonthTotal;
 import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
 import api.financas.persistence.summary.SummaryProjections.KindTotal;
-import api.financas.persistence.summary.SummaryProjections.MonthNet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -101,59 +101,43 @@ public class SummaryService {
   }
 
   /**
-   * Saldo total no fim de cada mês do ano, calculado de trás para frente: o saldo atual menos
-   * o que as linhas do livro-razão mudaram depois de cada mês, menos o saldo inicial das contas
-   * abertas depois dele (ADR 0014). As duas linhas de uma transferência se anulam, então ela não
-   * muda o total (ADR 0007). A consulta lê só as linhas a partir de janeiro do ano pedido.
+   * Saldo total no fim de cada mês do ano, com a divisão em disponível, reserva e investido (ADR
+   * 0037): a soma, por mês, dos saldos de {@link #accountBalanceHistory}. As duas linhas de uma
+   * transferência se anulam no total (ADR 0007), mas mudam a divisão quando as contas são de partes
+   * diferentes.
    *
    * @param timeZone fuso IANA de quem consulta, para saber qual é o mês corrente
    */
   @Transactional(readOnly = true)
   public BalanceHistoryResponse balanceHistory(UserEntity owner, Integer year, String timeZone) {
-    if (year == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o ano, como 2026.");
-    }
-    requireYearInRange(year);
-    ZoneId zone = OccurrenceTime.zone(timeZone);
-    YearMonth currentMonth = YearMonth.from(LocalDate.now(zone));
-    if (year > currentMonth.getYear()) {
+    YearMonth lastMonth = lastMonthOf(year, timeZone);
+    if (lastMonth == null) {
       return new BalanceHistoryResponse(year, List.of());
     }
-    YearMonth lastMonth = year < currentMonth.getYear() ? YearMonth.of(year, 12) : currentMonth;
-
     List<AccountEntity> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
-    long currentTotal = accounts.stream().mapToLong(AccountEntity::getBalance).sum();
-    Map<YearMonth, Long> netByMonth = ledgerEntryRepository
-        .sumNetByMonthSince(owner.getId(), startOf(YearMonth.of(year, 1)))
-        .stream()
-        .collect(Collectors.toMap(
-            row -> YearMonth.of(row.year(), row.month()),
-            MonthNet::netCents
-        ));
-
-    long changedAfterLastMonth = netByMonth.entrySet().stream()
-        .filter(entry -> entry.getKey().isAfter(lastMonth))
-        .mapToLong(Map.Entry::getValue)
-        .sum();
-    long balance = currentTotal - changedAfterLastMonth;
-
-    List<BalanceHistoryResponse.Point> points = new ArrayList<>();
-    for (YearMonth month = lastMonth; month.getYear() == year; month = month.minusMonths(1)) {
-      LocalDate monthEnd = month.atEndOfMonth();
-      long openedLater = accounts.stream()
-          .filter(account -> account.getOpenedOn().isAfter(monthEnd))
-          .mapToLong(AccountEntity::getOpeningBalance)
-          .sum();
-      points.add(new BalanceHistoryResponse.Point(month.toString(), balance - openedLater));
-      balance -= netByMonth.getOrDefault(month, 0L);
+    Map<UUID, Map<YearMonth, AccountMonthTotal>> totals = monthTotals(owner, year);
+    long[][] sums = new long[lastMonth.getMonthValue()][MoneyBucket.values().length];
+    for (AccountEntity account : accounts) {
+      List<AccountBalanceHistoryResponse.Point> points =
+          accountHistory(account, totals.getOrDefault(account.getId(), Map.of()), year, lastMonth).points();
+      for (int index = 0; index < points.size(); index++) {
+        sums[index][account.bucket().ordinal()] += points.get(index).balanceCents();
+      }
     }
-    Collections.reverse(points);
+    List<BalanceHistoryResponse.Point> points = new ArrayList<>();
+    for (int index = 0; index < sums.length; index++) {
+      long available = sums[index][MoneyBucket.AVAILABLE.ordinal()];
+      long reserve = sums[index][MoneyBucket.RESERVE.ordinal()];
+      long invested = sums[index][MoneyBucket.INVESTED.ordinal()];
+      points.add(new BalanceHistoryResponse.Point(
+          YearMonth.of(year, index + 1).toString(), available + reserve + invested, available, reserve, invested));
+    }
     return new BalanceHistoryResponse(year, points);
   }
 
   /**
    * Saldo de cada conta no fim de cada mês do ano, com as receitas, despesas e transferências do
-   * mês (ADR 0021). Calculado como {@link #balanceHistory}, de trás para frente a partir do saldo
+   * mês (ADR 0021). Calculado de trás para frente a partir do saldo
    * atual de cada conta, numa só consulta agrupada por conta e mês. Meses que terminam antes da
    * abertura não contam o saldo inicial (ADR 0014), então a soma das contas em cada mês é o saldo
    * total do mesmo mês.
@@ -162,24 +146,11 @@ public class SummaryService {
    */
   @Transactional(readOnly = true)
   public AccountBalanceHistoryResponse accountBalanceHistory(UserEntity owner, Integer year, String timeZone) {
-    if (year == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o ano, como 2026.");
-    }
-    requireYearInRange(year);
-    ZoneId zone = OccurrenceTime.zone(timeZone);
-    YearMonth currentMonth = YearMonth.from(LocalDate.now(zone));
-    if (year > currentMonth.getYear()) {
+    YearMonth lastMonth = lastMonthOf(year, timeZone);
+    if (lastMonth == null) {
       return new AccountBalanceHistoryResponse(year, List.of());
     }
-    YearMonth lastMonth = year < currentMonth.getYear() ? YearMonth.of(year, 12) : currentMonth;
-
-    Map<UUID, Map<YearMonth, AccountMonthTotal>> totals = ledgerEntryRepository
-        .sumByAccountAndMonthSince(owner.getId(), startOf(YearMonth.of(year, 1)))
-        .stream()
-        .collect(Collectors.groupingBy(
-            AccountMonthTotal::accountId,
-            Collectors.toMap(row -> YearMonth.of(row.year(), row.month()), row -> row)
-        ));
+    Map<UUID, Map<YearMonth, AccountMonthTotal>> totals = monthTotals(owner, year);
 
     List<AccountBalanceHistoryResponse.AccountHistory> accounts = accountRepository
         .findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())
@@ -187,6 +158,31 @@ public class SummaryService {
         .map(account -> accountHistory(account, totals.getOrDefault(account.getId(), Map.of()), year, lastMonth))
         .toList();
     return new AccountBalanceHistoryResponse(year, accounts);
+  }
+
+  /** O último mês do ano já iniciado no fuso informado; nulo num ano futuro. */
+  private static YearMonth lastMonthOf(Integer year, String timeZone) {
+    if (year == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o ano, como 2026.");
+    }
+    requireYearInRange(year);
+    ZoneId zone = OccurrenceTime.zone(timeZone);
+    YearMonth currentMonth = YearMonth.from(LocalDate.now(zone));
+    if (year > currentMonth.getYear()) {
+      return null;
+    }
+    return year < currentMonth.getYear() ? YearMonth.of(year, 12) : currentMonth;
+  }
+
+  /** As somas de cada conta em cada mês, desde janeiro do ano. */
+  private Map<UUID, Map<YearMonth, AccountMonthTotal>> monthTotals(UserEntity owner, int year) {
+    return ledgerEntryRepository
+        .sumByAccountAndMonthSince(owner.getId(), startOf(YearMonth.of(year, 1)))
+        .stream()
+        .collect(Collectors.groupingBy(
+            AccountMonthTotal::accountId,
+            Collectors.toMap(row -> YearMonth.of(row.year(), row.month()), row -> row)
+        ));
   }
 
   private static AccountBalanceHistoryResponse.AccountHistory accountHistory(

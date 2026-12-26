@@ -81,8 +81,8 @@ class GoalIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = thisMonth.minusMonths(6).atDay(1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null));
-    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null, null));
+    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null, null));
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
   }

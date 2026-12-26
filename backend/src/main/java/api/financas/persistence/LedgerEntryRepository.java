@@ -3,7 +3,6 @@ package api.financas.persistence;
 import api.financas.entity.LedgerEntryEntity;
 import api.financas.persistence.summary.AccountMonthTotal;
 import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
-import api.financas.persistence.summary.SummaryProjections.MonthNet;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -72,26 +71,6 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       @Param("ownerId") UUID ownerId,
       @Param("fromAt") LocalDateTime fromAt,
       @Param("toExclusive") LocalDateTime toExclusive
-  );
-
-  /**
-   * Variação do saldo total em cada mês a partir de {@code fromAt}, pela data local de cada linha.
-   * As duas linhas de uma transferência se anulam, então só receitas e despesas mudam o total.
-   * Só meses com linhas aparecem.
-   */
-  @Query("""
-      select new api.financas.persistence.summary.SummaryProjections$MonthNet(
-          extract(year from entry.occurredAt),
-          extract(month from entry.occurredAt),
-          sum(entry.amount))
-      from LedgerEntryEntity entry
-      where entry.account.owner.id = :ownerId
-        and entry.occurredAt >= :fromAt
-      group by extract(year from entry.occurredAt), extract(month from entry.occurredAt)
-      """)
-  List<MonthNet> sumNetByMonthSince(
-      @Param("ownerId") UUID ownerId,
-      @Param("fromAt") LocalDateTime fromAt
   );
 
   /**
@@ -184,6 +163,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
           movement.kind,
           movement.description,
           category.label,
+          entry.account.id,
           (select count(other) from LedgerEntryEntity other where other.movement = movement),
           (select count(occurrence) from PlannedOccurrenceEntity occurrence where occurrence.movement = movement)
       )
@@ -236,5 +216,27 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       @Param("ownerId") UUID ownerId,
       @Param("accountIds") java.util.Collection<UUID> accountIds,
       @Param("fromAt") LocalDateTime fromAt
+  );
+
+  /**
+   * Receitas lançadas nas contas indicadas entre as datas, por categoria: as que ficam fora da base da
+   * poupança, porque já caíram na reserva ou num investimento (ADR 0037).
+   */
+  @Query("""
+      select new api.financas.persistence.summary.SummaryProjections$CategoryTotal(
+          category.id, category.label, sum(entry.amount))
+      from LedgerEntryEntity entry
+      join entry.movement movement
+      join movement.category category
+      where entry.account.owner.id = :ownerId and entry.account.id in :accountIds
+        and movement.kind = api.financas.enums.MovementKind.ENTRADA
+        and entry.occurredAt >= :fromAt and entry.occurredAt < :toAt
+      group by category.id, category.label
+      """)
+  List<api.financas.persistence.summary.SummaryProjections.CategoryTotal> sumRevenueInAccounts(
+      @Param("ownerId") UUID ownerId,
+      @Param("accountIds") java.util.Collection<UUID> accountIds,
+      @Param("fromAt") LocalDateTime fromAt,
+      @Param("toAt") LocalDateTime toAt
   );
 }

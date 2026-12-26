@@ -1,5 +1,7 @@
-/** Como um lançamento conta no calendário (ADR 0036). */
-export type CalendarEntryKind = 'INCOME' | 'DAILY' | 'COMMITTED';
+/** Como um lançamento conta no calendário (ADR 0036). `OUTSIDE_*` é da reserva ou de um investimento, fora do limite (ADR 0037). */
+export type CalendarEntryKind = 'INCOME' | 'DAILY' | 'COMMITTED' | 'OUTSIDE_INCOME' | 'OUTSIDE_EXPENSE';
+
+export const isIncome = (kind: CalendarEntryKind) => kind === 'INCOME' || kind === 'OUTSIDE_INCOME';
 
 export type CalendarEntry = {
   kind: CalendarEntryKind;

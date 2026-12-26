@@ -37,14 +37,15 @@ As duas rotas exigem `Authorization: Bearer <accessToken>` e consideram só as c
 {
   "year": 2026,
   "points": [
-    { "month": "2026-01", "balanceCents": 120000 },
-    { "month": "2026-12", "balanceCents": 848100 }
+    { "month": "2026-01", "balanceCents": 120000, "availableCents": 120000, "reserveCents": 0, "investedCents": 0 },
+    { "month": "2026-12", "balanceCents": 848100, "availableCents": 548100, "reserveCents": 300000, "investedCents": 0 }
   ]
 }
 ```
 
 - Há um ponto por mês, de janeiro até o mês corrente no fuso informado (até dezembro, para anos passados). Para anos futuros, `points` vem vazio.
 - `balanceCents` é a soma dos saldos de todas as contas no fim do mês. No mês corrente, é o saldo de agora.
+- `availableCents`, `reserveCents` e `investedCents` somam `balanceCents`, com as marcas de hoje das contas ([ADR 0037](../decisions/0037-saldo-disponivel-reserva-e-investido.md)).
 - O cálculo parte do saldo atual, desconta o que as movimentações mudaram depois de cada mês e tira o saldo inicial das contas abertas depois dele ([ADR 0014](../decisions/0014-saldo-inicial-e-data-de-abertura.md)). As duas linhas de uma transferência se anulam, então ela não muda o total.
 - Uma conta aberta em 15 de junho com R$ 1.000 entra com esses R$ 1.000 a partir de junho. Lançamentos dela com data anterior à abertura contam na própria data.
 

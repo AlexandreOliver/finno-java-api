@@ -29,11 +29,16 @@ function details(goal: GoalProgress): string[] {
     }
     if (!goal.usesReserveAccounts) {
       lines.push('sem contas de reserva: conta a sobra do mês');
+    } else if (goal.reserveComplete) {
+      lines.push('reserva completa: conta também o que vai para investimentos fora do disponível');
     }
   }
   if (goal.type === 'EMERGENCY_RESERVE') {
     if (goal.months !== null && goal.baseCents !== null) {
       lines.push(`${goal.months} × gasto médio de ${formatBRL(goal.baseCents)}`);
+    }
+    if (goal.reserveComplete) {
+      lines.push('reserva completa: o que você guardar agora pode ir para um investimento');
     }
     if (goal.estimatedCompletion) {
       lines.push(`no ritmo atual, completa em ${formatShortMonth(goal.estimatedCompletion)}/${goal.estimatedCompletion.slice(0, 4)}`);

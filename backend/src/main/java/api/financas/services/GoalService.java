@@ -12,6 +12,7 @@ import api.financas.enums.GoalChangeScope;
 import api.financas.enums.GoalKind;
 import api.financas.enums.GoalPeriod;
 import api.financas.enums.GoalStatus;
+import api.financas.enums.MoneyBucket;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
@@ -35,6 +36,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -213,13 +215,21 @@ public class GoalService {
         totals.put(period, totals(owner, startOf(month, period), endOf(month, period), timeZone));
       }
     }
-    Set<UUID> reserveAccounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()).stream()
-        .filter(AccountEntity::isEmergencyReserve)
-        .map(AccountEntity::getId)
-        .collect(Collectors.toSet());
+    List<AccountEntity> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
+    Set<UUID> reserveAccounts = idsIn(accounts, MoneyBucket.RESERVE);
+    Set<UUID> investedAccounts = idsIn(accounts, MoneyBucket.INVESTED);
     ReserveStatus reserve = goals.stream().anyMatch(goal -> goal.getKind() == GoalKind.EMERGENCY_RESERVE)
         ? analysisService.reserveStatus(owner, month, timeZone)
         : null;
+    boolean reserveComplete = !reserveAccounts.isEmpty() && goals.stream()
+        .filter(goal -> goal.getKind() == GoalKind.EMERGENCY_RESERVE)
+        .anyMatch(goal -> AnalysisEngine.isReserveComplete(
+            reserve.realizedCents(), reserveTargetOf(goal, reserve.averageExpenseCents())));
+    // Com a reserva completa, guardar é também mandar para um investimento (ADR 0037).
+    Set<UUID> savingsAccounts = new HashSet<>(reserveAccounts);
+    if (reserveComplete) {
+      savingsAccounts.addAll(investedAccounts);
+    }
     return goals.stream().map(goal -> {
       UUID categoryId = categoryIdOf(goal);
       LocalDate from = startOf(month, goal.getPeriod());
@@ -238,7 +248,7 @@ public class GoalService {
         }
         case SAVINGS -> {
           Totals periodTotals = totals.get(goal.getPeriod());
-          base = periodTotals.realized(TransactionType.ENTRADA, categoryId) + periodTotals.pending(TransactionType.ENTRADA, categoryId);
+          base = savingsBase(owner, periodTotals, outsideAvailable(accounts), categoryId, from, to);
           target = savingsTargetOf(goal, base);
           if (reserveAccounts.isEmpty()) {
             // Sem contas de reserva, guardar é o que sobra do mês.
@@ -246,13 +256,13 @@ public class GoalService {
             pending = periodTotals.pending(TransactionType.ENTRADA, null) - periodTotals.pending(TransactionType.SAIDA, null);
           } else {
             realized = ledgerEntryRepository.sumTransfersInAccounts(
-                owner.getId(), reserveAccounts, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
+                owner.getId(), savingsAccounts, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
             pending = 0;
           }
         }
         case EMERGENCY_RESERVE -> {
           base = reserve.averageExpenseCents();
-          target = goal.getAmount() != null ? goal.getAmount() : (long) goal.getMonths() * base;
+          target = reserveTargetOf(goal, base);
           realized = reserve.realizedCents();
           pending = reserve.pendingCents();
           if (realized + pending < target && reserve.monthlyGrowthCents() > 0) {
@@ -279,6 +289,7 @@ public class GoalService {
           pending,
           statusOf(goal.getKind(), target, realized, pending),
           !reserveAccounts.isEmpty(),
+          reserveComplete,
           estimated
       );
     }).toList();
@@ -301,11 +312,12 @@ public class GoalService {
       return Optional.empty();
     }
     Totals totals = totals(owner, month.atDay(1), month.atEndOfMonth(), timeZone);
+    Set<UUID> outside = outsideAvailable(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()));
     long total = 0;
     long byCategory = 0;
     for (GoalEntity goal : goals) {
       UUID categoryId = categoryIdOf(goal);
-      long base = totals.realized(TransactionType.ENTRADA, categoryId) + totals.pending(TransactionType.ENTRADA, categoryId);
+      long base = savingsBase(owner, totals, outside, categoryId, month.atDay(1), month.atEndOfMonth());
       if (categoryId == null) {
         total += savingsTargetOf(goal, base);
       } else {
@@ -314,6 +326,41 @@ public class GoalService {
     }
     Integer percent = goals.size() == 1 && goals.getFirst().getCategory() == null ? goals.getFirst().getPercent() : null;
     return Optional.of(new SavingsTarget(Math.max(total, byCategory), percent));
+  }
+
+  private static Set<UUID> idsIn(List<AccountEntity> accounts, MoneyBucket bucket) {
+    return accounts.stream().filter(account -> account.bucket() == bucket).map(AccountEntity::getId).collect(Collectors.toSet());
+  }
+
+  private static Set<UUID> outsideAvailable(List<AccountEntity> accounts) {
+    return accounts.stream().filter(account -> account.bucket() != MoneyBucket.AVAILABLE)
+        .map(AccountEntity::getId).collect(Collectors.toSet());
+  }
+
+  /**
+   * As receitas do período que são a base da poupança, lançadas e pendentes. O que cai direto na
+   * reserva ou num investimento, como um rendimento, já está guardado e fica de fora (ADR 0037).
+   */
+  private long savingsBase(UserEntity owner, Totals totals, Set<UUID> outside, UUID categoryId, LocalDate from, LocalDate to) {
+    long revenue = totals.realized(TransactionType.ENTRADA, categoryId) + totals.pending(TransactionType.ENTRADA, categoryId);
+    if (outside.isEmpty()) {
+      return revenue;
+    }
+    long recorded = ledgerEntryRepository
+        .sumRevenueInAccounts(owner.getId(), outside, from.atStartOfDay(), to.plusDays(1).atStartOfDay()).stream()
+        .filter(row -> categoryId == null || categoryId.equals(row.categoryId()))
+        .mapToLong(CategoryTotal::totalCents)
+        .sum();
+    long pending = totals.pending().stream()
+        .filter(amount -> amount.type() == TransactionType.ENTRADA && outside.contains(amount.accountId())
+            && (categoryId == null || categoryId.equals(amount.categoryId())))
+        .mapToLong(PendingAmount::amountCents)
+        .sum();
+    return revenue - recorded - pending;
+  }
+
+  private static long reserveTargetOf(GoalEntity goal, long averageExpense) {
+    return goal.getAmount() != null ? goal.getAmount() : goal.getMonths() * averageExpense;
   }
 
   private static long savingsTargetOf(GoalEntity goal, long base) {

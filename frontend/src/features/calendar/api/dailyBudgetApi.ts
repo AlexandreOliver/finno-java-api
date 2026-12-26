@@ -11,7 +11,7 @@ const isIntOrNull = (value: unknown) => value === null || Number.isInteger(value
 
 function isEntry(value: unknown): boolean {
   return isRecord(value)
-    && (value.kind === 'INCOME' || value.kind === 'DAILY' || value.kind === 'COMMITTED')
+    && ['INCOME', 'DAILY', 'COMMITTED', 'OUTSIDE_INCOME', 'OUTSIDE_EXPENSE'].includes(value.kind as string)
     && typeof value.description === 'string'
     && typeof value.categoryLabel === 'string'
     && typeof value.pending === 'boolean'

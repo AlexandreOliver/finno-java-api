@@ -39,7 +39,7 @@ function isBalanceHistory(value: unknown): value is BalanceHistory {
     && Array.isArray(value.points)
     && value.points.every(point => isRecord(point)
       && typeof point.month === 'string'
-      && Number.isInteger(point.balanceCents));
+      && ['balanceCents', 'availableCents', 'reserveCents', 'investedCents'].every(key => Number.isInteger(point[key])));
 }
 
 function isAccountBalanceHistory(value: unknown): value is AccountBalanceHistory {

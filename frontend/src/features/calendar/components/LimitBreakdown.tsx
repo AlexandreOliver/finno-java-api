@@ -30,7 +30,7 @@ export default function LimitBreakdown({ budget, onOpenPlanning }: { budget: Dai
       <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-2 text-[13px] leading-normal text-finno-muted">
         <h3 className="font-semibold text-finno-ink">O limite se ajusta</h3>
         <p>O que resta do mês é dividido de novo, a cada dia, pelos dias que faltam: gastar menos num dia aumenta os próximos, e gastar mais os diminui.</p>
-        <p>As despesas do Planejamento e as parcelas do cartão saem antes da conta. Compras à vista no cartão contam no dia da compra.</p>
+        <p>As despesas do Planejamento e as parcelas do cartão saem antes da conta. Compras à vista no cartão contam no dia da compra. O que entra ou sai da reserva e dos investimentos fica de fora.</p>
         <button
           className="mt-1 self-start rounded-md py-1 font-semibold text-finno-green underline-offset-2 hover:underline"
           onClick={onOpenPlanning}

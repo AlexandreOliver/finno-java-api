@@ -2,6 +2,8 @@ import { useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight, CalendarClock, CalendarDays, ChartNoAxesCombined, LayoutDashboard, LogOut, Menu, SquarePercent, Tags, Wallet, X,
 } from 'lucide-react';
+import { formatBRL } from '../../shared/lib/format';
+import type { BalanceParts } from '../accounts/model/account';
 import Logo from '../../shared/components/Logo';
 import { useModalFocus } from '../../shared/lib/useModalFocus';
 
@@ -11,7 +13,8 @@ type AppShellProps = {
   current: WorkspacePage;
   onNavigate: (page: WorkspacePage) => void;
   onSignOut: () => void;
-  totalBalance: string;
+  /** O saldo de hoje, dividido em disponível, reserva e investido (ADR 0037). */
+  balance: BalanceParts;
   signOutError?: string;
   /** Nome de quem está logado, quando já carregado. */
   userName?: string;
@@ -29,10 +32,14 @@ const navItems: { page: WorkspacePage; label: string; icon: ReactNode }[] = [
   { page: 'categories', label: 'Categorias', icon: <Tags aria-hidden="true" size={17} /> },
 ];
 
-type SidebarProps = Pick<AppShellProps, 'current' | 'onNavigate' | 'onSignOut' | 'totalBalance' | 'userName'>;
+type SidebarProps = Pick<AppShellProps, 'current' | 'onNavigate' | 'onSignOut' | 'balance' | 'userName'>;
 
-/** O conteúdo do menu: as seções, quem entrou, o saldo total e o botão de sair. */
-function Sidebar({ current, onNavigate, onSignOut, totalBalance, userName }: SidebarProps) {
+/** O conteúdo do menu: as seções, quem entrou, o saldo disponível e o botão de sair. */
+function Sidebar({ current, onNavigate, onSignOut, balance, userName }: SidebarProps) {
+  const others = [
+    { label: 'Reserva', cents: balance.reserveCents },
+    { label: 'Investido', cents: balance.investedCents },
+  ].filter(part => part.cents !== 0);
   return (
     <>
       <nav aria-label="Principal" className="flex flex-col gap-1">
@@ -56,8 +63,18 @@ function Sidebar({ current, onNavigate, onSignOut, totalBalance, userName }: Sid
       </nav>
       {userName && <p className="truncate px-3 pt-3 text-xs text-finno-muted">Olá, <span className="text-finno-ink">{userName}</span></p>}
       <div className="mt-4 rounded-[10px] border border-finno-line p-3">
-        <p className="text-xs text-finno-muted">Saldo total</p>
-        <p className="num mt-0.5 text-base font-semibold">{totalBalance}</p>
+        <p className="text-xs text-finno-muted">Saldo disponível</p>
+        <p className={`num mt-0.5 text-base font-semibold ${balance.availableCents < 0 ? 'text-finno-red' : ''}`}>{formatBRL(balance.availableCents)}</p>
+        {others.length > 0 && (
+          <dl className="mt-2 flex flex-col gap-0.5 border-t border-finno-line-soft pt-2 text-[11px]">
+            {[...others, { label: 'Patrimônio', cents: balance.totalCents }].map(part => (
+              <div className="flex justify-between gap-2" key={part.label}>
+                <dt className="text-finno-muted">{part.label}</dt>
+                <dd className="num">{formatBRL(part.cents)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
       <button
         className="mt-auto flex h-10 items-center gap-2.5 rounded-lg px-3 text-finno-muted hover:bg-finno-raised/60 hover:text-finno-ink"
@@ -104,10 +121,10 @@ function MobileMenu({ onClose, ...props }: SidebarProps & { onClose: () => void 
   );
 }
 
-export default function AppShell({ current, onNavigate, onSignOut, totalBalance, signOutError, userName, children }: AppShellProps) {
+export default function AppShell({ current, onNavigate, onSignOut, balance, signOutError, userName, children }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const currentLabel = navItems.find(item => item.page === current)?.label ?? '';
-  const sidebar = { current, onSignOut, totalBalance, userName };
+  const sidebar = { current, onSignOut, balance, userName };
 
   return (
     <div className="flex min-h-screen flex-col bg-finno-bg text-sm lg:flex-row">

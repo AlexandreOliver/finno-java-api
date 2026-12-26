@@ -40,6 +40,7 @@ function isProgress(value: unknown): value is GoalProgress {
     && Number.isInteger(value.targetCents)
     && intOrNull(value.baseCents)
     && typeof value.usesReserveAccounts === 'boolean'
+    && typeof value.reserveComplete === 'boolean'
     && (value.estimatedCompletion === null || typeof value.estimatedCompletion === 'string')
     && STATUSES.includes(value.status as string);
 }

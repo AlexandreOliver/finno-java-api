@@ -1,6 +1,7 @@
 package api.financas.entity;
 
 import api.financas.enums.AccountType;
+import api.financas.enums.MoneyBucket;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -63,10 +64,22 @@ public class AccountEntity {
   @Column(name = "emergency_reserve", nullable = false)
   private boolean emergencyReserve;
 
+  /** Conta como saldo disponível; só num investimento que não é reserva (ADR 0037). */
+  @Column(name = "counts_as_available", nullable = false)
+  private boolean countsAsAvailable;
+
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
+
+  /** Em qual parte do patrimônio o saldo entra (ADR 0037). */
+  public MoneyBucket bucket() {
+    if (emergencyReserve) {
+      return MoneyBucket.RESERVE;
+    }
+    return type == AccountType.INVESTMENT && !countsAsAvailable ? MoneyBucket.INVESTED : MoneyBucket.AVAILABLE;
+  }
 
 }

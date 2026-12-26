@@ -24,7 +24,7 @@ const progress = (overrides: Partial<GoalProgress>): GoalProgress => ({
   goalId: 'g1', type: 'SAIDA', categoryId: 'cat-food', categoryLabel: 'Alimentação', period: 'MONTHLY', amountCents: 100000,
   percent: null, months: null, targetCents: overrides.amountCents ?? 100000, baseCents: null,
   periodStart: '2026-12-01', periodEnd: '2026-12-31', realizedCents: 30000, pendingCents: 0, status: 'WITHIN',
-  usesReserveAccounts: false, estimatedCompletion: null, ...overrides,
+  usesReserveAccounts: false, reserveComplete: false, estimatedCompletion: null, ...overrides,
 });
 
 afterEach(() => {
@@ -140,6 +140,21 @@ describe('metas', () => {
     expect(items[0].textContent).toMatch(/Poupança do Salário.*no mês.*R\$\s1\.000,00 de R\$\s1\.500,00.*faltam R\$\s500,00.*30% de R\$\s5\.000,00 de Salário/);
     expect(items[1].textContent).toMatch(/Reserva de emergência.*Abaixo.*R\$\s9\.000,00 de R\$\s15\.000,00/);
     expect(items[1].textContent).toMatch(/6 × gasto médio de R\$\s2\.500,00.*completa em jun\/2027.*usa o patrimônio total/);
+  });
+
+  test('com a reserva completa, sugere mudar o destino do que se guarda', () => {
+    render(
+      <GoalProgressList
+        goals={[
+          progress({ goalId: 's', type: 'SAVINGS', usesReserveAccounts: true, reserveComplete: true }),
+          progress({ goalId: 'r', type: 'EMERGENCY_RESERVE', status: 'REACHED', usesReserveAccounts: true, reserveComplete: true }),
+        ]}
+        label="Progresso"
+      />,
+    );
+    const items = within(screen.getByRole('list', { name: 'Progresso' })).getAllByRole('listitem');
+    expect(items[0].textContent).toMatch(/conta também o que vai para investimentos/);
+    expect(items[1].textContent).toMatch(/pode ir para um investimento/);
   });
 
   test('descreve o alvo de cada tipo de meta', () => {

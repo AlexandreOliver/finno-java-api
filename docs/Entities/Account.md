@@ -17,6 +17,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 | `closingDay`      | `Integer?`      | `integer`       | Dia de fechamento da fatura (1 a 31); obrigatório no cartão e nulo nos outros tipos. |
 | `dueDay`          | `Integer?`      | `integer`       | Dia de vencimento da fatura (1 a 31); obrigatório no cartão e nulo nos outros tipos. |
 | `emergencyReserve` | `boolean`     | `emergency_reserve` | Faz parte da reserva de emergência; falsa por padrão e proibida no cartão ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)). |
+| `countsAsAvailable` | `boolean`    | `counts_as_available` | Investimento que conta como saldo disponível; falsa por padrão ([ADR 0037](../decisions/0037-saldo-disponivel-reserva-e-investido.md)). |
 | `createdAt`       | `Instant`       | `timestamp`     | Data de criação.                                        |
 | `updatedAt`       | `Instant`       | `timestamp`     | Data de atualização.                                    |
 
@@ -32,11 +33,11 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 - Uma pessoa pode ter várias carteiras e contas bancárias.
 - Nome e instituição são normalizados (sem espaços nas pontas e sem espaços repetidos); instituição em branco vira nula.
 - A combinação nome e instituição, sem diferenciar maiúsculas, não se repete entre os locais do usuário (`409`). "Reserva" do Nubank e "Reserva" do Itaú podem coexistir; duas "Espécie" sem instituição, não.
-- Corrente ou poupança não são distinguidas: o tipo é `CASH`, `BANK`, `INVESTMENT` ou `CREDIT_CARD`. Um investimento é uma conta como as outras: entra no saldo total, recebe transferências e lançamentos, e os rendimentos são lançados à mão como receita, numa categoria de receita do usuário (como Rendimentos).
+- Corrente ou poupança não são distinguidas: o tipo é `CASH`, `BANK`, `INVESTMENT` ou `CREDIT_CARD`. Um investimento é uma conta como as outras: entra no patrimônio, recebe transferências e lançamentos, e os rendimentos são lançados à mão como receita, numa categoria de receita do usuário (como Rendimentos).
 - O saldo pode ser negativo, por exemplo, quando uma conta bancária usa limite.
 - A conta “Principal” criada junto com o usuário é uma carteira (`CASH`) com saldo zero, aberta no dia do cadastro em UTC. A migração classifica contas existentes como `CASH` sem apagar seus dados.
-- `GET /api/v1/accounts` lista os locais do usuário autenticado. `POST /api/v1/accounts` cria um local; nome, tipo, instituição (opcional, não vale para `CASH`), saldo inicial (`openingBalanceCents`), data de abertura (`openedOn`), `emergencyReserve` (opcional, falso por padrão) e, no cartão, `closingDay` e `dueDay` são informados no corpo. A resposta traz `balanceCents`, `upcomingCents`, `openingBalanceCents`, `openedOn`, `closingDay`, `dueDay` e `emergencyReserve`.
-- `PUT /api/v1/accounts/{id}` edita nome, instituição, saldo inicial, data de abertura, `emergencyReserve` (nulo mantém o valor) e, no cartão, os dias de fechamento e vencimento, com as mesmas validações do cadastro. O tipo não muda. O saldo atual muda pela mesma diferença do saldo inicial, porque é o saldo inicial mais os lançamentos ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)).
+- `GET /api/v1/accounts` lista os locais do usuário autenticado. `POST /api/v1/accounts` cria um local; nome, tipo, instituição (opcional, não vale para `CASH`), saldo inicial (`openingBalanceCents`), data de abertura (`openedOn`), `emergencyReserve` e `countsAsAvailable` (opcionais, falsos por padrão) e, no cartão, `closingDay` e `dueDay` são informados no corpo. A resposta traz `balanceCents`, `upcomingCents`, `openingBalanceCents`, `openedOn`, `closingDay`, `dueDay`, `emergencyReserve` e `countsAsAvailable`.
+- `PUT /api/v1/accounts/{id}` edita nome, instituição, saldo inicial, data de abertura, `emergencyReserve` e `countsAsAvailable` (nulos mantêm o valor) e, no cartão, os dias de fechamento e vencimento, com as mesmas validações do cadastro. O tipo não muda. O saldo atual muda pela mesma diferença do saldo inicial, porque é o saldo inicial mais os lançamentos ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)).
 - `DELETE /api/v1/accounts/{id}` exclui o local permanentemente, mas só com saldo zero e sem movimentações nem transferências, ou seja, sem nenhuma linha no livro-razão, e sem receitas ou despesas planejadas ([ADR 0026](../decisions/0026-receitas-e-despesas-planejadas.md)). Caso contrário, responde `409`. Local de outro usuário responde `404`.
 - Os endpoints exigem JWT Bearer. A API obtém o proprietário da identidade autenticada e não recebe `ownerId` do cliente.
 
@@ -44,6 +45,11 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 
 - Qualquer conta que não seja cartão pode ser marcada como reserva de emergência (`400` no cartão). As contas marcadas formam a reserva: o saldo delas é o realizado da meta de reserva e do critério de reserva mínima, e as transferências para elas, menos as que saem, são o guardado da meta de poupança ([metas](./Goal.md)). Rendimentos aumentam a reserva, mas não contam como guardado.
 - Sem nenhuma conta marcada, a reserva é o patrimônio total, e a poupança é a sobra do mês ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
+
+### Disponível, reserva e investido
+
+- O patrimônio se divide em três ([ADR 0037](../decisions/0037-saldo-disponivel-reserva-e-investido.md)): a **reserva** são as contas marcadas; o **investido**, os investimentos que não são reserva nem têm `countsAsAvailable`; o **disponível**, todas as outras, com a dívida dos cartões descontada.
+- `countsAsAvailable` só vale num investimento que não é reserva (`400` nos outros casos). Marcar a conta como reserva desliga a opção.
 
 ### Cartão de crédito
 
@@ -55,7 +61,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 
 ## Persistência e codigo
 
-- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V3__accounts.sql`, com o tipo, a instituição, a unicidade, os `CHECK`, o saldo inicial e a data de abertura. A `V9__credit_cards.sql` acrescenta `CREDIT_CARD` e os dias de fechamento e vencimento; a `V14__emergency_reserve.sql`, o tipo `INVESTMENT`, e a coluna `emergency_reserve`.
+- Tabela: `accounts`, criada em `backend/src/main/resources/db/migration/V3__accounts.sql`, com o tipo, a instituição, a unicidade, os `CHECK`, o saldo inicial e a data de abertura. A `V9__credit_cards.sql` acrescenta `CREDIT_CARD` e os dias de fechamento e vencimento; a `V14__emergency_reserve.sql`, o tipo `INVESTMENT`, e a coluna `emergency_reserve`; a `V16__available_investments.sql`, a coluna `counts_as_available`.
 - Modelo de domínio: `backend/src/main/java/api/financas/domain/AccountDomain.java`.
 - Entidade JPA: `backend/src/main/java/api/financas/entity/AccountEntity.java`.
 - Tipo: `backend/src/main/java/api/financas/enums/AccountType.java`.

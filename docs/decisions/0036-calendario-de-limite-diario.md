@@ -1,6 +1,6 @@
 # ADR 0036: Calendário de limite diário
 
-- Status: Adotada
+- Status: Adotada; a reserva e os investimentos saíram da conta pela [ADR 0037](0037-saldo-disponivel-reserva-e-investido.md)
 
 ## Contexto
 

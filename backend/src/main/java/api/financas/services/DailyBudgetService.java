@@ -3,10 +3,13 @@ package api.financas.services;
 import api.financas.dtos.response.DailyBudgetResponse;
 import api.financas.dtos.response.DailyBudgetResponse.Day;
 import api.financas.dtos.response.DailyBudgetResponse.Entry;
+import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.CalendarEntryKind;
+import api.financas.enums.MoneyBucket;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
+import api.financas.persistence.AccountRepository;
 import api.financas.persistence.LedgerEntryRepository;
 import api.financas.persistence.summary.CalendarEntry;
 import api.financas.services.GoalService.SavingsTarget;
@@ -22,6 +25,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -35,6 +41,7 @@ public class DailyBudgetService {
   private final LedgerEntryRepository ledgerEntryRepository;
   private final PlannedItemService plannedItemService;
   private final GoalService goalService;
+  private final AccountRepository accountRepository;
 
   @Transactional(readOnly = true)
   public DailyBudgetResponse monthly(UserEntity owner, YearMonth month, String timeZone) {
@@ -44,14 +51,20 @@ public class DailyBudgetService {
     int length = month.lengthOfMonth();
     int elapsed = (int) Math.clamp(ChronoUnit.DAYS.between(month.atDay(1), today) + 1, 0, length);
 
+    // O que entra ou sai da reserva e dos investimentos aparece no dia, mas não muda o limite (ADR 0037).
+    Set<UUID> outside = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()).stream()
+        .filter(account -> account.bucket() != MoneyBucket.AVAILABLE)
+        .map(AccountEntity::getId)
+        .collect(Collectors.toSet());
+
     List<List<Entry>> entries = IntStream.range(0, length).mapToObj(day -> (List<Entry>) new ArrayList<Entry>()).toList();
     for (CalendarEntry row : ledgerEntryRepository.findForCalendar(
         owner.getId(), month.atDay(1).atStartOfDay(), month.plusMonths(1).atDay(1).atStartOfDay())) {
-      entries.get(row.occurredAt().getDayOfMonth() - 1).add(toEntry(row));
+      entries.get(row.occurredAt().getDayOfMonth() - 1).add(toEntry(row, outside.contains(row.accountId())));
     }
     for (PendingAmount pending : plannedItemService.pendingAmounts(owner, month.atDay(1), month.atEndOfMonth(), timeZone)) {
       entries.get(pending.date().getDayOfMonth() - 1).add(new Entry(
-          pending.type() == TransactionType.ENTRADA ? CalendarEntryKind.INCOME : CalendarEntryKind.COMMITTED,
+          pendingKind(pending.type(), outside.contains(pending.accountId())),
           pending.description(), pending.categoryLabel(), pending.amountCents(), true,
           pending.installment(), pending.installments()));
     }
@@ -85,10 +98,19 @@ public class DailyBudgetService {
     );
   }
 
-  private static Entry toEntry(CalendarEntry row) {
+  private static CalendarEntryKind pendingKind(TransactionType type, boolean outside) {
+    if (outside) {
+      return type == TransactionType.ENTRADA ? CalendarEntryKind.OUTSIDE_INCOME : CalendarEntryKind.OUTSIDE_EXPENSE;
+    }
+    return type == TransactionType.ENTRADA ? CalendarEntryKind.INCOME : CalendarEntryKind.COMMITTED;
+  }
+
+  private static Entry toEntry(CalendarEntry row, boolean outside) {
     int installments = row.installments().intValue();
     CalendarEntryKind kind;
-    if (row.kind() == MovementKind.ENTRADA) {
+    if (outside) {
+      kind = row.kind() == MovementKind.ENTRADA ? CalendarEntryKind.OUTSIDE_INCOME : CalendarEntryKind.OUTSIDE_EXPENSE;
+    } else if (row.kind() == MovementKind.ENTRADA) {
       kind = CalendarEntryKind.INCOME;
     } else {
       kind = installments > 1 || row.planned() > 0 ? CalendarEntryKind.COMMITTED : CalendarEntryKind.DAILY;

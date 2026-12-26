@@ -15,6 +15,7 @@ import java.util.UUID;
  * @param openingBalanceCents saldo na data de abertura (ADR 0014).
  * @param openedOn            data local de abertura, como "2026-01-15".
  * @param emergencyReserve    faz parte da reserva de emergência (ADR 0030).
+ * @param countsAsAvailable   um investimento que conta como saldo disponível (ADR 0037).
  */
 public record AccountResponse(
     UUID id,
@@ -27,5 +28,6 @@ public record AccountResponse(
     LocalDate openedOn,
     Integer closingDay,
     Integer dueDay,
-    boolean emergencyReserve
+    boolean emergencyReserve,
+    boolean countsAsAvailable
 ) { }

@@ -37,7 +37,7 @@ const kindOptions: { kind: GoalKind; label: string; active: string; hint: string
     kind: 'SAVINGS',
     label: 'Poupança',
     active: 'bg-[#16362a] font-semibold text-finno-green',
-    hint: 'Guardar por mês: conta o que você transfere para as contas de reserva de emergência.',
+    hint: 'Guardar por mês: conta o que você transfere para as contas de reserva de emergência e, com a reserva completa, também para investimentos fora do disponível.',
   },
   {
     kind: 'EMERGENCY_RESERVE',

@@ -12,13 +12,15 @@ type BalanceChartProps = {
   selectedMonth?: string;
   /** Mês corrente: o ponto dele é o saldo de agora, e não o do fim do mês. */
   currentMonth?: string;
+  /** Há reserva ou investimentos à parte: mostra também a linha do disponível (ADR 0037). */
+  divided?: boolean;
 };
 
 /**
- * Saldo total no fim de cada mês do ano. Ao passar o mouse (ou o dedo, ou as setas do
+ * Patrimônio no fim de cada mês do ano e, quando há reserva ou investimentos à parte, o disponível. Ao passar o mouse (ou o dedo, ou as setas do
  * teclado com o gráfico em foco), mostra o saldo do mês e a variação sobre o anterior.
  */
-export default function BalanceChart({ points, selectedMonth, currentMonth }: BalanceChartProps) {
+export default function BalanceChart({ points, selectedMonth, currentMonth, divided = false }: BalanceChartProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   if (points.length < 2) {
@@ -27,7 +29,7 @@ export default function BalanceChart({ points, selectedMonth, currentMonth }: Ba
 
   const first = points[0];
   const last = points[points.length - 1];
-  const maxValue = niceCeil(Math.max(...points.map(point => point.balanceCents)) / 100);
+  const maxValue = niceCeil(Math.max(...points.map(point => (divided ? Math.max(point.balanceCents, point.availableCents) : point.balanceCents))) / 100);
   /** Posição de cada ponto em porcentagem da área do gráfico. */
   const positions = points.map((point, index) => ({
     left: (index / (points.length - 1)) * 100,
@@ -35,6 +37,10 @@ export default function BalanceChart({ points, selectedMonth, currentMonth }: Ba
   }));
   const coords = positions.map(({ left, top }) => `${((left / 100) * WIDTH).toFixed(1)} ${((top / 100) * HEIGHT).toFixed(1)}`);
   const line = `M${coords.join(' L')}`;
+  const availableLine = `M${points.map((point, index) => {
+    const top = Math.min(100, Math.max(0, 100 - (point.availableCents / 100 / maxValue) * 100));
+    return `${((positions[index].left / 100) * WIDTH).toFixed(1)} ${((top / 100) * HEIGHT).toFixed(1)}`;
+  }).join(' L')}`;
   const growth = last.balanceCents - first.balanceCents;
   const selectedIndex = points.findIndex(point => point.month === selectedMonth);
 
@@ -69,7 +75,13 @@ export default function BalanceChart({ points, selectedMonth, currentMonth }: Ba
   return (
     <div className="panel min-w-0 flex-[2_1_520px]">
       <div className="mb-3 flex flex-wrap justify-between gap-2">
-        <h2 className="text-sm font-semibold">Saldo acumulado em {last.month.slice(0, 4)}</h2>
+        <h2 className="text-sm font-semibold">{divided ? 'Patrimônio e disponível' : 'Saldo acumulado'} em {last.month.slice(0, 4)}</h2>
+        {divided && (
+          <span className="flex gap-3 text-xs text-finno-muted">
+            <span><span aria-hidden="true" className="text-finno-green">● </span>Patrimônio</span>
+            <span><span aria-hidden="true" className="text-finno-blue">● </span>Disponível</span>
+          </span>
+        )}
         <span className={`num text-sm ${growth >= 0 ? 'text-finno-green' : 'text-finno-red'}`}>
           {formatBRL(growth, { signed: true })} desde {formatShortMonth(first.month)}
         </span>
@@ -107,6 +119,7 @@ export default function BalanceChart({ points, selectedMonth, currentMonth }: Ba
             </defs>
             <path d={`${line} L${WIDTH} ${HEIGHT} L0 ${HEIGHT} Z`} fill="url(#balance-fill)" />
             <path d={line} fill="none" stroke="#4fd08f" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+            {divided && <path className="fill-none stroke-finno-blue" d={availableLine} strokeWidth="2" vectorEffect="non-scaling-stroke" />}
           </svg>
 
           {selectedIndex >= 0 && (
@@ -138,6 +151,7 @@ export default function BalanceChart({ points, selectedMonth, currentMonth }: Ba
                   {formatMonthLabel(active.month)} · {active.month === currentMonth ? 'saldo até agora' : 'saldo no fim do mês'}
                 </p>
                 <p className="num text-sm font-semibold">{formatBRL(active.balanceCents)}</p>
+                {divided && <p className="num text-[11px] text-finno-blue">{formatBRL(active.availableCents)} disponível</p>}
                 {activeChange !== null && (
                   <p className={`num text-[11px] ${activeChange > 0 ? 'text-finno-green' : activeChange < 0 ? 'text-finno-red' : 'text-finno-muted'}`}>
                     {activeChange === 0 ? 'sem variação no mês' : `${formatBRL(activeChange, { signed: true })} no mês`}

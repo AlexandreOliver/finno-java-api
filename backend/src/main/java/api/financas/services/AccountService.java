@@ -69,6 +69,8 @@ public class AccountService {
     requireCardDays(request.type(), request.closingDay(), request.dueDay());
     boolean reserve = Boolean.TRUE.equals(request.emergencyReserve());
     requireReserveAllowed(request.type(), reserve);
+    boolean available = Boolean.TRUE.equals(request.countsAsAvailable());
+    requireAvailableAllowed(request.type(), reserve, available);
     if (accountRepository.existsWithLabelAndInstitution(
         owner.getId(), label, institutionName == null ? "" : institutionName)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
@@ -85,6 +87,7 @@ public class AccountService {
     account.setClosingDay(request.closingDay());
     account.setDueDay(request.dueDay());
     account.setEmergencyReserve(reserve);
+    account.setCountsAsAvailable(available);
     account.setCreatedAt(now);
     account.setUpdatedAt(now);
     account.setOwner(owner);
@@ -114,6 +117,10 @@ public class AccountService {
     requireCardDays(account.getType(), request.closingDay(), request.dueDay());
     boolean reserve = request.emergencyReserve() == null ? account.isEmergencyReserve() : request.emergencyReserve();
     requireReserveAllowed(account.getType(), reserve);
+    boolean available = request.countsAsAvailable() == null
+        ? account.isCountsAsAvailable() && !reserve
+        : request.countsAsAvailable();
+    requireAvailableAllowed(account.getType(), reserve, available);
     if (accountRepository.existsWithLabelAndInstitutionExcept(
         owner.getId(), accountId, label, institutionName == null ? "" : institutionName)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
@@ -134,6 +141,7 @@ public class AccountService {
     account.setClosingDay(request.closingDay());
     account.setDueDay(request.dueDay());
     account.setEmergencyReserve(reserve);
+    account.setCountsAsAvailable(available);
     account.setBalance(balance);
     account.setUpdatedAt(Instant.now());
 
@@ -200,6 +208,17 @@ public class AccountService {
     }
   }
 
+  /**
+   * Só um investimento escolhe se é disponível (ADR 0037): a reserva nunca é, e as outras contas
+   * sempre são.
+   */
+  private static void requireAvailableAllowed(AccountType type, boolean reserve, boolean available) {
+    if (available && (type != AccountType.INVESTMENT || reserve)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Só um investimento que não é reserva pode ser marcado como saldo disponível.");
+    }
+  }
+
   /** O cartão precisa dos dias de fechamento e de vencimento, de 1 a 31; os outros tipos, não os têm (ADR 0025). */
   private static void requireCardDays(AccountType type, Integer closingDay, Integer dueDay) {
     if (type != AccountType.CREDIT_CARD) {
@@ -241,7 +260,8 @@ public class AccountService {
         account.getOpenedOn(),
         account.getClosingDay(),
         account.getDueDay(),
-        account.isEmergencyReserve()
+        account.isEmergencyReserve(),
+        account.isCountsAsAvailable()
     );
   }
 }

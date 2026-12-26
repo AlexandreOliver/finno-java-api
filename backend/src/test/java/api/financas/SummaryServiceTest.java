@@ -1,5 +1,6 @@
 package api.financas;
 
+import api.financas.dtos.response.BalanceHistoryResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
@@ -11,7 +12,6 @@ import api.financas.persistence.summary.AccountMonthTotal;
 import api.financas.persistence.summary.SummaryProjections.AccountChangeTotal;
 import api.financas.persistence.summary.SummaryProjections.CategoryTotal;
 import api.financas.persistence.summary.SummaryProjections.KindTotal;
-import api.financas.persistence.summary.SummaryProjections.MonthNet;
 import api.financas.services.SummaryService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -125,15 +125,16 @@ class SummaryServiceTest {
   void walksBackFromTheCurrentBalanceForAPastYear() {
     UserEntity owner = owner();
     int year = YearMonth.now(ZoneId.of(TIME_ZONE)).getYear() - 1;
+    AccountEntity bank = account(owner, "Conta", AccountType.BANK, 100_000);
     when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId())).thenReturn(List.of(
-        account(owner, "Conta", AccountType.BANK, 100_000),
+        bank,
         account(owner, "Carteira", AccountType.CASH, 5_000)
     ));
-    when(ledgerEntryRepository.sumNetByMonthSince(owner.getId(), LocalDate.of(year, 1, 1).atStartOfDay()))
+    when(ledgerEntryRepository.sumByAccountAndMonthSince(owner.getId(), LocalDate.of(year, 1, 1).atStartOfDay()))
         .thenReturn(List.of(
-            new MonthNet(year, 3, 20_000L),
-            new MonthNet(year, 12, -5_000L),
-            new MonthNet(year + 1, 2, 30_000L)
+            new AccountMonthTotal(bank.getId(), year, 3, 20_000L, 20_000L, 0L, 0L, 0L),
+            new AccountMonthTotal(bank.getId(), year, 12, -5_000L, 0L, 5_000L, 0L, 0L),
+            new AccountMonthTotal(bank.getId(), year + 1, 2, 30_000L, 30_000L, 0L, 0L, 0L)
         ));
 
     var result = summaryService.balanceHistory(owner, year, TIME_ZONE);
@@ -161,7 +162,7 @@ class SummaryServiceTest {
         account(owner, "Reserva", AccountType.BANK, 100_000, 100_000, LocalDate.of(year, 6, 15)),
         account(owner, "Carteira", AccountType.CASH, 2_000)
     ));
-    when(ledgerEntryRepository.sumNetByMonthSince(any(), any())).thenReturn(List.of());
+    when(ledgerEntryRepository.sumByAccountAndMonthSince(any(), any())).thenReturn(List.of());
 
     var result = summaryService.balanceHistory(owner, year, TIME_ZONE);
 
@@ -171,12 +172,38 @@ class SummaryServiceTest {
   }
 
   @Test
+  void splitsTheBalanceIntoAvailableReserveAndInvested() {
+    UserEntity owner = owner();
+    int year = YearMonth.now(ZoneId.of(TIME_ZONE)).getYear() - 1;
+    AccountEntity bank = account(owner, "Conta", AccountType.BANK, 60_000);
+    AccountEntity reserve = account(owner, "CDB", AccountType.INVESTMENT, 40_000);
+    reserve.setEmergencyReserve(true);
+    AccountEntity liquid = account(owner, "Caixinha", AccountType.INVESTMENT, 5_000);
+    liquid.setCountsAsAvailable(true);
+    AccountEntity invested = account(owner, "Tesouro", AccountType.INVESTMENT, 30_000);
+    AccountEntity card = account(owner, "Cartão", AccountType.CREDIT_CARD, -10_000);
+    when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()))
+        .thenReturn(List.of(bank, reserve, liquid, invested, card));
+    // Em dezembro, 40.000 foram do banco para a reserva.
+    when(ledgerEntryRepository.sumByAccountAndMonthSince(any(), any())).thenReturn(List.of(
+        new AccountMonthTotal(bank.getId(), year, 12, -40_000L, 0L, 0L, 0L, 40_000L),
+        new AccountMonthTotal(reserve.getId(), year, 12, 40_000L, 0L, 0L, 40_000L, 0L)
+    ));
+
+    var points = summaryService.balanceHistory(owner, year, TIME_ZONE).points();
+
+    assertEquals(new BalanceHistoryResponse.Point(year + "-11", 125_000, 95_000, 0, 30_000), points.get(10));
+    assertEquals(new BalanceHistoryResponse.Point(year + "-12", 125_000, 55_000, 40_000, 30_000), points.get(11),
+        "guardar muda a divisão, não o patrimônio");
+  }
+
+  @Test
   void stopsAtTheCurrentMonthForTheCurrentYear() {
     UserEntity owner = owner();
     YearMonth current = YearMonth.now(ZoneId.of(TIME_ZONE));
     when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()))
         .thenReturn(List.of(account(owner, "Conta", AccountType.BANK, 42_000)));
-    when(ledgerEntryRepository.sumNetByMonthSince(any(), any())).thenReturn(List.of());
+    when(ledgerEntryRepository.sumByAccountAndMonthSince(any(), any())).thenReturn(List.of());
 
     var result = summaryService.balanceHistory(owner, current.getYear(), TIME_ZONE);
 
@@ -219,12 +246,6 @@ class SummaryServiceTest {
             new AccountMonthTotal(bank.getId(), year, 8, -200_000L, 0L, 0L, 0L, 200_000L),
             new AccountMonthTotal(cash.getId(), year, 8, 150_000L, 0L, 50_000L, 200_000L, 0L),
             new AccountMonthTotal(bank.getId(), year + 1, 2, 300_000L, 300_000L, 0L, 0L, 0L)
-        ));
-    when(ledgerEntryRepository.sumNetByMonthSince(owner.getId(), LocalDate.of(year, 1, 1).atStartOfDay()))
-        .thenReturn(List.of(
-            new MonthNet(year, 7, 500_000L),
-            new MonthNet(year, 8, -50_000L),
-            new MonthNet(year + 1, 2, 300_000L)
         ));
 
     var result = summaryService.accountBalanceHistory(owner, year, TIME_ZONE);

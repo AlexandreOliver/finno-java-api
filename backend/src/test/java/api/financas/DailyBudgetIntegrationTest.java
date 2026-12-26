@@ -76,8 +76,8 @@ class DailyBudgetIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = last.minusMonths(3).atDay(1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null));
-    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null, null));
+    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null, null));
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
   }
@@ -120,6 +120,28 @@ class DailyBudgetIntegrationTest {
     assertEquals(0, budget.days().get(10).spentCents());
     assertFalse(budget.days().get(10).entries().getFirst().pending());
     assertTrue(budget.days().get(14).entries().getFirst().pending());
+  }
+
+  @Test
+  void whatHappensInTheReserveDoesNotChangeTheLimit() {
+    record("Salário", TransactionType.ENTRADA, salary, 200_000, bank, last.atDay(5), null);
+    goalService.create(owner, new SaveGoalRequest(GoalKind.SAVINGS, null, GoalPeriod.MONTHLY, null, 30, null, last, null));
+    DailyBudgetResponse before = budget(last);
+    AccountResponse reserve = accountService.create(owner, new CreateAccountRequest("CDB", AccountType.INVESTMENT, null,
+        100_000, last.minusMonths(3).atDay(1), null, null, true, null));
+    record("Rendimento", TransactionType.ENTRADA, salary, 7_000, reserve, last.atDay(2), null);
+    record("Conserto do carro", TransactionType.SAIDA, food, 50_000, reserve, last.atDay(3), null);
+
+    DailyBudgetResponse budget = budget(last);
+
+    assertEquals(200_000, budget.incomeCents());
+    assertEquals(60_000, budget.savingsCents(), "o rendimento também não aumenta a economia pedida");
+    assertEquals(before.freeCents(), budget.freeCents());
+    assertEquals(before.averageSpentCents(), budget.averageSpentCents());
+    assertEquals(before.days().get(3).limitCents(), budget.days().get(3).limitCents());
+    assertEquals(0, budget.days().get(2).spentCents());
+    assertEquals(CalendarEntryKind.OUTSIDE_INCOME, budget.days().get(1).entries().getFirst().kind());
+    assertEquals(CalendarEntryKind.OUTSIDE_EXPENSE, budget.days().get(2).entries().getFirst().kind());
   }
 
   @Test

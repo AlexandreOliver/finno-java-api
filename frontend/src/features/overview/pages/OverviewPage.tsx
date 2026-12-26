@@ -4,6 +4,7 @@ import MonthNavigator from '../../../shared/components/MonthNavigator';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { formatBRL, formatChange, formatMonthLabel, formatPercent } from '../../../shared/lib/format';
 import { useAsync } from '../../../shared/lib/useAsync';
+import { isOutsideAvailable, splitBalance, type BalanceParts } from '../../accounts/model/account';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { monthRange, previousMonthOf, savingsRate } from '../../finance/summary';
 import { fetchMovements } from '../../movements/api/movementsApi';
@@ -64,10 +65,14 @@ export default function OverviewPage({
   );
 
   const balanceAt = (target: string) =>
-    [...(history.data?.points ?? []), ...(previousHistory.data?.points ?? [])].find(point => point.month === target)?.balanceCents;
+    [...(history.data?.points ?? []), ...(previousHistory.data?.points ?? [])].find(point => point.month === target);
   // No mês corrente, o saldo de agora vem das contas; nos anteriores, o do fim do mês.
-  const totalBalance = isCurrent ? accounts.reduce((sum, account) => sum + account.balanceCents, 0) : balanceAt(month);
+  const today = splitBalance(accounts);
+  const past = balanceAt(month);
+  const balance: BalanceParts | undefined = isCurrent ? today : past && { ...past, totalCents: past.balanceCents };
   const previousBalance = balanceAt(previousMonth);
+  // Sem reserva nem investimentos à parte, o disponível é o patrimônio inteiro: basta um número.
+  const divided = accounts.some(isOutsideAvailable);
   const monthName = formatMonthLabel(month).split(' ')[0].toLowerCase();
   const versus = (change: string | null) => (change ? `${change} vs mês anterior` : null);
   const tone = (good: boolean) => (good ? 'good' : 'bad');
@@ -75,6 +80,17 @@ export default function OverviewPage({
 
   const current = summary.data?.month;
   const previous = summary.data?.previousMonth;
+
+  const availableCard = (
+    <KpiCard
+      label={isCurrent ? 'Saldo disponível' : 'Disponível no fim do mês'}
+      note={balance && previousBalance ? versus(formatChange(balance.availableCents, previousBalance.availableCents)) : null}
+      // Guardar também diminui o disponível: a queda não é boa nem ruim.
+      noteTone={divided ? 'neutral' : tone(!balance || !previousBalance || balance.availableCents >= previousBalance.availableCents)}
+      tone={divided ? 'positive' : 'neutral'}
+      value={balance ? formatBRL(balance.availableCents) : '—'}
+    />
+  );
 
   return (
     <>
@@ -109,14 +125,23 @@ export default function OverviewPage({
       {summary.error && <ErrorNote message={summary.error} onRetry={summary.reload} />}
       {!summary.data && summary.loading && <LoadingNote>Carregando o resumo do mês...</LoadingNote>}
 
+      {divided && (
+        <section aria-label="Seu dinheiro" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-2.5">
+          {availableCard}
+          <KpiCard label="Reserva de emergência" note="Fora do disponível" value={balance ? formatBRL(balance.reserveCents) : '—'} />
+          <KpiCard label="Investido" note="Fora do disponível" value={balance ? formatBRL(balance.investedCents) : '—'} />
+          <KpiCard
+            label="Patrimônio"
+            note={balance && previousBalance ? versus(formatChange(balance.totalCents, previousBalance.balanceCents)) : null}
+            noteTone={tone(!balance || !previousBalance || balance.totalCents >= previousBalance.balanceCents)}
+            value={balance ? formatBRL(balance.totalCents) : '—'}
+          />
+        </section>
+      )}
+
       {current && previous && (
         <section aria-label="Indicadores do mês" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-2.5">
-          <KpiCard
-            label={isCurrent ? 'Saldo total' : 'Saldo no fim do mês'}
-            note={totalBalance === undefined || previousBalance === undefined ? null : versus(formatChange(totalBalance, previousBalance))}
-            noteTone={tone(totalBalance === undefined || previousBalance === undefined || totalBalance >= previousBalance)}
-            value={totalBalance === undefined ? '—' : formatBRL(totalBalance)}
-          />
+          {!divided && availableCard}
           <KpiCard
             label="Receitas"
             note={versus(formatChange(current.revenueCents, previous.revenueCents))}
@@ -155,7 +180,7 @@ export default function OverviewPage({
         {history.error ? (
           <div className="flex-[2_1_520px]"><ErrorNote message={history.error} onRetry={history.reload} /></div>
         ) : (
-          history.data && <BalanceChart currentMonth={currentMonth} points={history.data.points} selectedMonth={month} />
+          history.data && <BalanceChart currentMonth={currentMonth} divided={divided} points={history.data.points} selectedMonth={month} />
         )}
         {summary.data && current && (
           <CategoryBreakdown

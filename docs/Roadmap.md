@@ -50,6 +50,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 ### 3. Organizar e consultar dados financeiros
 
 - [x] Calendário com a receita e o gasto médios por dia e o limite de gasto de cada dia, que se ajusta ao longo do mês ([ADR 0036](decisions/0036-calendario-de-limite-diario.md)).
+- [x] Saldo disponível separado da reserva de emergência e dos investimentos sem liquidez, na Visão geral, em Contas, no Planejamento, no Simulador e no Calendário ([ADR 0037](decisions/0037-saldo-disponivel-reserva-e-investido.md)).
 - [x] Troca de categoria de vários lançamentos de uma vez, em Transações ([ADR 0035](decisions/0035-troca-de-categoria-em-lote.md)).
 - [x] Planejamento com a evolução do patrimônio, o saldo e as receitas e despesas de cada mês em gráficos, lista do mês escolhido e metas em duas colunas ([ADR 0034](decisions/0034-grafico-e-lista-mensal-no-planejamento.md)).
 - [x] Variações acima de 100% em vezes ("+2x" a "4x", "−2x" a "−4x") na Visão geral e em Categorias ([ADR 0033](decisions/0033-variacoes-altas-em-vezes.md)).

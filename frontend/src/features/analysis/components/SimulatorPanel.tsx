@@ -28,6 +28,9 @@ function OptionStatus({ option, recommended }: { option: SimulationOption; recom
   if (!option.passesRequired) {
     return <span className="whitespace-nowrap rounded-full border border-finno-red/40 px-2 py-0.5 text-[11px] text-finno-red">Descartada</span>;
   }
+  if (option.usesReserve) {
+    return <span className="whitespace-nowrap rounded-full border border-finno-yellow/40 px-2 py-0.5 text-[11px] text-finno-yellow">Usa a reserva</span>;
+  }
   if (option.newDesirableFailures > 0) {
     return (
       <span className="whitespace-nowrap rounded-full border border-finno-yellow/40 px-2 py-0.5 text-[11px] text-finno-yellow">
@@ -221,6 +224,11 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
               Nenhuma opção cumpre os critérios obrigatórios. Veja abaixo o que falha em cada uma.
             </p>
           )}
+          {recommended?.usesReserve && (
+            <p className="rounded-lg border border-finno-yellow/40 bg-finno-yellow/10 px-3 py-2.5 text-sm text-finno-yellow">
+              Atenção: esta compra só cabe usando a reserva ou os investimentos. {result.options.length > 1 ? 'Nenhuma opção que cumpre os critérios obrigatórios evita isso.' : ''}
+            </p>
+          )}
           <p className="text-[11px] text-finno-muted">
             Avaliado de {shortMonthYear(result.fromMonth)} a {shortMonthYear(result.toMonth)}. Sem juros, o total é o mesmo em qualquer número de parcelas; muda quando o dinheiro sai.
           </p>
@@ -243,9 +251,9 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
                       <span className="num text-xs">{formatBRL(option.firstInstallmentCents)}</span>
                     </span>
                     <span className="num text-right text-xs">
-                      <span className="block text-[10px] uppercase tracking-wide text-finno-muted">Menor patrimônio</span>
-                      <span className={option.minBalanceCents < 0 ? 'text-finno-red' : 'text-finno-ink'}>
-                        {formatBRL(option.minBalanceCents)} <span className="text-finno-muted">em {formatShortMonth(option.minBalanceMonth)}</span>
+                      <span className="block text-[10px] uppercase tracking-wide text-finno-muted">Menor disponível</span>
+                      <span className={option.minAvailableCents < 0 ? 'text-finno-red' : 'text-finno-ink'}>
+                        {formatBRL(option.minAvailableCents)} <span className="text-finno-muted">em {formatShortMonth(option.minAvailableMonth)}</span>
                       </span>
                     </span>
                     <span className="flex w-full justify-end sm:w-36">
@@ -259,6 +267,21 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
                           ? `Total de ${formatBRL(option.amountCents)} em ${shortMonthYear(option.lastMonth)}.`
                           : `${option.installments} parcelas de ${formatBRL(option.installmentCents)}${option.firstInstallmentCents !== option.installmentCents ? ` (a primeira de ${formatBRL(option.firstInstallmentCents)})` : ''}, total de ${formatBRL(option.amountCents)}, até ${shortMonthYear(option.lastMonth)}.`}
                       </span>
+                      <span className="text-finno-muted">
+                        Menor patrimônio: {formatBRL(option.minBalanceCents)} em {shortMonthYear(option.minBalanceMonth)}.
+                      </span>
+                      {option.usesReserve && (
+                        <span className="text-finno-yellow">
+                          {option.minAvailableCents < 0
+                            ? `Só cabe usando a reserva ou os investimentos: faltam ${formatBRL(-option.minAvailableCents)} no disponível em ${shortMonthYear(option.minAvailableMonth)}.`
+                            : 'Sai de uma conta da reserva ou de investimentos.'}
+                        </span>
+                      )}
+                      {option.savingsCutCents > 0 && (
+                        <span className="text-finno-yellow">
+                          Com esta compra, você guardaria {formatBRL(option.savingsCutCents)} a menos da meta de poupança até {shortMonthYear(result.toMonth)}.
+                        </span>
+                      )}
                       {option.failures.length === 0 ? (
                         <span className="text-finno-green">Nenhum critério passa a falhar com esta compra.</span>
                       ) : (

@@ -63,6 +63,9 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
   const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : '');
   const [openedOn, setOpenedOn] = useState(editing?.openedOn ?? today);
   const [emergencyReserve, setEmergencyReserve] = useState(editing?.emergencyReserve ?? false);
+  const [countsAsAvailable, setCountsAsAvailable] = useState(editing?.countsAsAvailable ?? false);
+  /** A reserva nunca é disponível, e as outras contas sempre são (ADR 0037). */
+  const canBeAvailable = type === 'INVESTMENT' && !emergencyReserve;
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -104,6 +107,7 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
       closingDay: isCard ? closing : null,
       dueDay: isCard ? due : null,
       emergencyReserve: !isCard && emergencyReserve,
+      countsAsAvailable: canBeAvailable && countsAsAvailable,
     };
     setSubmitting(true);
     const error = editing ? await onUpdate(editing.id, fields) : await onCreate({ ...fields, type });
@@ -260,9 +264,28 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
               É reserva de emergência
             </label>
             <p className="text-[11px] text-finno-muted">
-              O saldo desta conta conta na meta de reserva, e as transferências para ela, na meta de poupança.
+              Fica fora do saldo disponível. O saldo desta conta conta na meta de reserva, e as transferências para ela, na meta de poupança.
               Prefira algo com resgate rápido, como um CDB com liquidez diária. Lance os rendimentos como
               receita nesta conta.
+            </p>
+          </div>
+        )}
+
+        {canBeAvailable && (
+          <div className="flex flex-col gap-1 rounded-lg border border-finno-line bg-finno-field px-3 py-2.5">
+            <label className="flex items-center gap-2.5 text-[13px] text-finno-ink">
+              <input
+                checked={countsAsAvailable}
+                className="size-4 accent-[var(--color-finno-green)]"
+                name="countsAsAvailable"
+                onChange={event => setCountsAsAvailable(event.target.checked)}
+                type="checkbox"
+              />
+              Conta como saldo disponível
+            </label>
+            <p className="text-[11px] text-finno-muted">
+              Marque só se você consegue resgatar o dinheiro a qualquer momento e pretende usá-lo no dia a dia.
+              Desmarcada, a conta aparece em Investido.
             </p>
           </div>
         )}
