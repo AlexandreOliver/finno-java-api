@@ -9,6 +9,7 @@ import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { splitBalance } from '../../accounts/model/account';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { fetchProjection } from '../../analysis/api/analysisApi';
+import { noIncomeMonths } from '../../analysis/model/analysis';
 import { createPlannedItem, deletePlannedItem, fetchOccurrences, fetchPlannedItems, updatePlannedItem } from '../api/plannedApi';
 import GoalsPanel from '../../goals/components/GoalsPanel';
 import MonthBalanceChart from '../components/MonthBalanceChart';
@@ -149,7 +150,7 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
         <div className="flex flex-wrap items-baseline gap-x-2.5">
           <h2 className="text-sm font-semibold" id="planning-worth-title">Evolução do patrimônio e do disponível</h2>
           <span className="text-xs text-finno-muted">
-            no fim de cada mês, com o já lançado, os planejados e a meta de poupança guardada todo mês; gastos que você não planejou ficam de fora
+            no fim de cada mês, com o já lançado, os planejados e a meta de poupança guardada nos meses com renda; gastos que você não planejou ficam de fora
           </span>
         </div>
         {projection.error && <ErrorNote message={projection.error} onRetry={projection.reload} />}
@@ -172,7 +173,7 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
           </div>
           {occurrences.error && <ErrorNote message={occurrences.error} onRetry={occurrences.reload} />}
           {!occurrences.data && occurrences.loading && <LoadingNote>Carregando os planejados por mês...</LoadingNote>}
-          {occurrences.data && <PlannedChart months={totals} onSelect={setSelectedMonth} selectedMonth={selectedMonth} />}
+          {occurrences.data && <PlannedChart months={totals} noIncome={projection.data ? noIncomeMonths(projection.data.months) : undefined} onSelect={setSelectedMonth} selectedMonth={selectedMonth} />}
         </section>
 
         <section aria-labelledby="planning-balance-title" className="panel flex flex-col gap-2">

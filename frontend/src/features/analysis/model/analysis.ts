@@ -34,7 +34,16 @@ export type ProjectionMonth = {
   plannedSavingsCents: number;
   /** A parte da meta de poupança que não cabe no disponível. */
   missingSavingsCents: number;
+  /** Sem renda prevista, a previsão não guarda nada e cobre o que falta com a reserva (ADR 0039). */
+  hasIncome: boolean;
+  /** Quanto a previsão tira da reserva num mês sem renda. */
+  reserveUsedCents: number;
 };
+
+/** Os meses da projeção sem renda prevista. */
+export function noIncomeMonths(months: ProjectionMonth[]): Set<string> {
+  return new Set(months.filter(month => !month.hasIncome).map(month => month.month));
+}
 
 export type Projection = { today: string; months: ProjectionMonth[] };
 
@@ -63,6 +72,14 @@ export type SimulationOption = {
   usesReserve: boolean;
   /** Quanto a compra faz guardar a menos da meta de poupança. */
   savingsCutCents: number;
+  /** Parcelas depois do último mês com renda (ADR 0039). */
+  installmentsWithoutIncome: number;
+  /** Quanto dessas parcelas passa do que sobra no disponível no fim daquele mês. */
+  uncoveredCents: number;
+  /** Até que mês sem renda a reserva cobre as despesas, com a compra. */
+  reserveCoversUntil: string | null;
+  /** Quanto a mais sairia da reserva nesses meses. */
+  extraReserveCents: number;
   /** Metas que já não seriam cumpridas sem a compra: não pesam na recomendação. */
   alreadyBrokenGoals: number;
   brokenGoals: BrokenGoal[];
@@ -71,7 +88,15 @@ export type SimulationOption = {
 
 export type SimulationResult = {
   fromMonth: string;
+  /** O último mês julgado: o último com renda prevista, ou o atual sem nenhuma (ADR 0039). */
   toMonth: string;
+  hasIncome: boolean;
+  /** O primeiro mês sem renda depois de `toMonth`; `null` quando não há. */
+  noIncomeFrom: string | null;
+  /** O disponível negativo que já existiria sem a compra. */
+  shortage: { month: string; cents: number } | null;
+  /** Até que mês sem renda a reserva cobre as despesas, sem a compra. */
+  reserveCoversUntil: string | null;
   /** `null` quando todas as opções só cabem usando a reserva ou os investimentos. */
   recommendedInstallments: number | null;
   /** Sem metas, a recomendação só olha o disponível. */

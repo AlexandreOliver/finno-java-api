@@ -24,12 +24,34 @@ type SimulatorPanelProps = {
 /** Uma meta mensal pode ser descumprida em vários meses: conta-se em vezes, não em metas. */
 const times = (count: number) => (count === 1 ? '1 vez' : `${count} vezes`);
 
+/** Por que a opção não é recomendada: o que falta, e em que mês. */
+function reserveReason(option: SimulationOption, result: SimulationResult): string {
+  if (option.minAvailableCents < 0) {
+    return `Só cabe usando a reserva ou os investimentos: faltam ${formatBRL(-option.minAvailableCents)} no disponível em ${shortMonthYear(option.minAvailableMonth)}.`;
+  }
+  if (option.uncoveredCents > 0) {
+    return `As parcelas depois de ${shortMonthYear(result.toMonth)} não cabem no que sobra até lá: faltam ${formatBRL(option.uncoveredCents)}.`;
+  }
+  return 'Sai da reserva ou dos investimentos.';
+}
+
+/** O efeito da compra nos meses sem renda, que ficam fora do julgamento (ADR 0039). */
+function reserveEffect(option: SimulationOption, result: SimulationResult): string {
+  const shorter = option.reserveCoversUntil !== result.reserveCoversUntil && result.reserveCoversUntil !== null;
+  const used = option.extraReserveCents > 0 ? `você usaria ${formatBRL(option.extraReserveCents)} a mais da reserva` : '';
+  const covers = shorter
+    ? `suas despesas ficariam cobertas ${option.reserveCoversUntil ? `até ${shortMonthYear(option.reserveCoversUntil)}` : 'por nenhum desses meses'}, em vez de até ${shortMonthYear(result.reserveCoversUntil ?? '')}`
+    : '';
+  const effects = [used, covers].filter(Boolean).join(', e ');
+  return effects && `Se você ficar sem renda a partir de ${shortMonthYear(result.noIncomeFrom ?? '')}, ${effects}.`;
+}
+
 function OptionStatus({ option, recommended, hasGoals }: { option: SimulationOption; recommended: boolean; hasGoals: boolean }) {
   if (recommended) {
     return <span className="whitespace-nowrap rounded-full bg-finno-green px-2 py-0.5 text-[11px] font-semibold text-finno-green-ink">Recomendada</span>;
   }
   if (option.usesReserve) {
-    return <span className="whitespace-nowrap rounded-full border border-finno-red/40 px-2 py-0.5 text-[11px] text-finno-red">Usa a reserva</span>;
+    return <span className="whitespace-nowrap rounded-full border border-finno-red/40 px-2 py-0.5 text-[11px] text-finno-red">{option.minAvailableCents >= 0 && option.uncoveredCents > 0 ? 'Sem renda depois' : 'Usa a reserva'}</span>;
   }
   if (option.brokenGoals.length > 0) {
     return (
@@ -223,11 +245,22 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
             </p>
           ) : (
             <p className="rounded-lg border border-finno-red/40 bg-[#3a1f1c] px-3 py-2.5 text-sm text-finno-red">
-              {result.options.length > 1 ? 'Nenhuma opção cabe' : 'A compra não cabe'} no saldo disponível: só usando a reserva ou os investimentos.
+              {result.shortage
+                ? `Mesmo sem a compra, já faltam ${formatBRL(result.shortage.cents)} no disponível em ${shortMonthYear(result.shortage.month)}. Qualquer compra aumenta essa falta, por isso nenhuma opção é recomendada.`
+                : `${result.options.length > 1 ? 'Nenhuma opção cabe' : 'A compra não cabe'} no saldo disponível: só usando a reserva ou os investimentos.`}
+            </p>
+          )}
+          {recommended && recommended.installmentsWithoutIncome > 0 && (
+            <p className="rounded-lg border border-finno-yellow/40 bg-finno-yellow/10 px-3 py-2.5 text-sm text-finno-yellow">
+              {recommended.installmentsWithoutIncome === 1 ? '1 parcela cai' : `${recommended.installmentsWithoutIncome} parcelas caem`} depois de {shortMonthYear(result.toMonth)}, sem renda planejada. O que sobra até lá cobre {recommended.installmentsWithoutIncome === 1 ? 'essa parcela' : 'essas parcelas'}, sem contar as outras despesas desses meses. {reserveEffect(recommended, result)}
             </p>
           )}
           <p className="text-[11px] text-finno-muted">
-            Avaliado de {shortMonthYear(result.fromMonth)} a {shortMonthYear(result.toMonth)}. Sem juros, o total é o mesmo em qualquer número de parcelas; muda quando o dinheiro sai.
+            {result.fromMonth === result.toMonth ? `Avaliado só em ${shortMonthYear(result.toMonth)}` : `Avaliado de ${shortMonthYear(result.fromMonth)} a ${shortMonthYear(result.toMonth)}`}
+            {!result.hasIncome
+              ? ', porque não há renda planejada. Planeje seu salário para avaliar os próximos meses.'
+              : result.noIncomeFrom ? ', o último mês com renda planejada.' : '.'}{' '}
+            Sem juros, o total é o mesmo em qualquer número de parcelas; muda quando o dinheiro sai.
           </p>
           <ul aria-label="Opções de parcelamento" className="flex flex-col">
             {result.options.map(option => {
@@ -269,11 +302,15 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
                       </span>
                       {option.usesReserve && (
                         <span className="text-finno-yellow">
-                          {option.minAvailableCents < 0
-                            ? `Só cabe usando a reserva ou os investimentos: faltam ${formatBRL(-option.minAvailableCents)} no disponível em ${shortMonthYear(option.minAvailableMonth)}.`
-                            : 'Sai de uma conta da reserva ou de investimentos.'}
+                          {reserveReason(option, result)}
                         </span>
                       )}
+                      {option.installmentsWithoutIncome > 0 && (
+                        <span className="text-finno-muted">
+                          {option.installmentsWithoutIncome === 1 ? '1 parcela cai' : `${option.installmentsWithoutIncome} parcelas caem`} depois de {shortMonthYear(result.toMonth)}, sem renda planejada.
+                        </span>
+                      )}
+                      {reserveEffect(option, result) && <span className="text-finno-muted">{reserveEffect(option, result)}</span>}
                       {option.savingsCutCents > 0 && (
                         <span className="text-finno-yellow">
                           Com esta compra, você guardaria {formatBRL(option.savingsCutCents)} a menos da meta de poupança até {shortMonthYear(result.toMonth)}.

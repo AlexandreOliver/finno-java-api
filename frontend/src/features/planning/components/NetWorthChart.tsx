@@ -2,8 +2,8 @@ import { TrendingDown, TrendingUp } from 'lucide-react';
 import { positionIn, scaleWithZero } from '../../../shared/lib/chart';
 import { formatBRL, formatChange, formatShortMonth } from '../../../shared/lib/format';
 import type { BalanceParts } from '../../accounts/model/account';
-import type { ProjectionMonth } from '../../analysis/model/analysis';
-import MonthChart from './MonthChart';
+import { noIncomeMonths, type ProjectionMonth } from '../../analysis/model/analysis';
+import MonthChart, { NO_INCOME_PATTERN } from './MonthChart';
 
 type NetWorthChartProps = {
   months: ProjectionMonth[];
@@ -25,16 +25,39 @@ function warnings(months: ProjectionMonth[]): string[] {
     lines.push(`A meta de poupança não cabe em ${monthYear(missing[0].month)}: faltam ${formatBRL(missing[0].missingSavingsCents)} no disponível.${
       missing.length > 1 ? ` O mesmo acontece em mais ${missing.length - 1} ${missing.length === 2 ? 'mês' : 'meses'}.` : ''}`);
   }
-  const negative = months.find(month => month.availableCents < 0);
+  const negative = months.find(month => month.hasIncome && month.availableCents < 0);
   if (negative) {
     lines.push(`O disponível fica negativo em ${monthYear(negative.month)}: as despesas previstas passam do que você teria sem mexer na reserva e nos investimentos.`);
   }
   return lines;
 }
 
+/** O que cobre as despesas nos meses sem renda planejada, e até quando (ADR 0039). */
+function noIncomeNote(months: ProjectionMonth[]): string {
+  const without = months.filter(month => !month.hasIncome);
+  if (without.length === 0) {
+    return '';
+  }
+  const first = months.indexOf(without[0]);
+  const together = without.every((month, index) => months[first + index] === month);
+  const last = without[without.length - 1];
+  const where = without.length === 1
+    ? `em ${monthYear(without[0].month)}`
+    : together ? `de ${monthYear(without[0].month)} a ${monthYear(last.month)}` : `em ${without.length} meses`;
+  const used = without.find(month => month.reserveUsedCents > 0);
+  const short = without.find(month => month.availableCents < 0);
+  let cover = 'o disponível cobre as despesas previstas.';
+  if (short) {
+    cover = `${used ? `a reserva entra em uso em ${monthYear(used.month)} e não basta` : 'o disponível não basta, e não há reserva para usar,'} em ${monthYear(short.month)}: faltariam ${formatBRL(-short.availableCents)}.`;
+  } else if (used) {
+    cover = `a reserva entra em uso em ${monthYear(used.month)} e cobre as despesas até ${monthYear(last.month)}, quando restariam ${formatBRL(last.reserveCents)}.`;
+  }
+  return `Sem renda planejada ${where}: ${cover} Quando você planejar o salário desses meses, a previsão se ajusta.`;
+}
+
 /**
  * Patrimônio previsto no fim de cada mês, com quanto ele cresce ou diminui a partir de hoje (ADR 0034),
- * e a linha do disponível, que supõe a meta de poupança guardada todo mês (ADR 0037).
+ * e a linha do disponível, que supõe a meta de poupança guardada nos meses com renda (ADRs 0037 e 0039).
  */
 export default function NetWorthChart({ months, today, selectedMonth, onSelect }: NetWorthChartProps) {
   if (months.length === 0) {
@@ -87,6 +110,7 @@ export default function NetWorthChart({ months, today, selectedMonth, onSelect }
         describe={index => `patrimônio de ${formatBRL(months[index].endBalanceCents)} no fim do mês${divided ? `, ${formatBRL(months[index].availableCents)} disponível` : ''}`}
         label="Patrimônio previsto por mês"
         months={months.map(month => month.month)}
+        noIncome={noIncomeMonths(months)}
         onSelect={onSelect}
         overlay={(
           <>
@@ -115,8 +139,15 @@ export default function NetWorthChart({ months, today, selectedMonth, onSelect }
             { label: 'Investido', value: formatBRL(months[index].investedCents) },
           ] : []),
           ...(months[index].plannedSavingsCents > 0 ? [{ label: 'A guardar no mês', value: formatBRL(months[index].plannedSavingsCents) }] : []),
+          ...(months[index].reserveUsedCents > 0 ? [{ label: 'Usado da reserva', value: formatBRL(months[index].reserveUsedCents) }] : []),
         ]}
       />
+      {noIncomeNote(months) && (
+        <p className="flex gap-2 text-xs text-finno-muted">
+          <span aria-hidden="true" className="mt-0.5 size-3 shrink-0 rounded-[3px] border border-finno-line" style={{ backgroundImage: NO_INCOME_PATTERN }} />
+          <span>{noIncomeNote(months)}</span>
+        </p>
+      )}
       {warnings(months).map(line => <p className="text-xs text-finno-yellow" key={line}>{line}</p>)}
     </div>
   );

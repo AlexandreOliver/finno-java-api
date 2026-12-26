@@ -167,7 +167,8 @@ class AnalysisEngineTest {
     Savings savings = new Savings(Set.of(invested), Map.of(DEC, 40_000L), Map.of(), Map.of(DEC, 25_000L),
         List.of(new SavingsGoal(null, 30_000L, null, DEC.atDay(1), null)),
         List.of(new ReserveGoal(UUID.randomUUID(), 100_000L, null, DEC.atDay(1), null)));
-    Data data = new Data(TODAY, List.of(), Map.of(DEC, 300_000L), List.of(), Set.of(reserve),
+    List<Flow> flows = List.of(new Flow(LocalDate.of(2026, 12, 5), TransactionType.ENTRADA, BANK, SALARY, 100_000, false, false));
+    Data data = new Data(TODAY, flows, Map.of(DEC, 300_000L), List.of(), Set.of(reserve),
         Map.of(DEC, 100_000L), null, savings);
     assertMonth(AnalysisEngine.evaluate(data, List.of(DEC)).getFirst(), 155_000, 100_000, 45_000, 5_000, 0);
   }
@@ -177,7 +178,10 @@ class AnalysisEngineTest {
     YearMonth november = YearMonth.of(2026, 11);
     Savings savings = new Savings(Set.of(), Map.of(), Map.of(), Map.of(),
         List.of(new SavingsGoal(null, 30_000L, null, november.atDay(1), null)), List.of());
-    List<Flow> flows = List.of(new Flow(LocalDate.of(2027, 1, 5), TransactionType.SAIDA, BANK, FOOD, 5_000, false, true));
+    List<Flow> flows = List.of(
+        new Flow(LocalDate.of(2026, 12, 5), TransactionType.ENTRADA, BANK, SALARY, 10_000, false, false),
+        new Flow(LocalDate.of(2027, 1, 5), TransactionType.ENTRADA, BANK, SALARY, 10_000, false, true),
+        new Flow(LocalDate.of(2027, 1, 5), TransactionType.SAIDA, BANK, FOOD, 15_000, false, true));
     Data data = new Data(TODAY, flows, Map.of(november, 50_000L, DEC, 20_000L, JAN, 20_000L), List.of(),
         Set.of(), Map.of(), null, savings);
     List<Month> months = AnalysisEngine.evaluate(data, List.of(november, DEC, JAN));
@@ -188,6 +192,35 @@ class AnalysisEngineTest {
     assertEquals(new GoalCheck(null, GoalKind.SAVINGS, null, GoalPeriod.MONTHLY, 0, 30_000, false), check(months.get(0), GoalKind.SAVINGS));
     assertEquals(20_000, check(months.get(1), GoalKind.SAVINGS).actualCents());
     assertFalse(check(months.get(1), GoalKind.SAVINGS).met());
+  }
+
+  @Test
+  void monthsWithoutIncomeSaveNothingAndUseTheReserve() {
+    UUID reserve = UUID.randomUUID();
+    YearMonth feb = YearMonth.of(2027, 2);
+    YearMonth mar = YearMonth.of(2027, 3);
+    List<Flow> flows = List.of(
+        new Flow(LocalDate.of(2026, 12, 5), TransactionType.ENTRADA, BANK, SALARY, 200_000, false, false),
+        // Janeiro só tem um rendimento pequeno: não é renda.
+        new Flow(LocalDate.of(2027, 1, 5), TransactionType.ENTRADA, BANK, SALARY, 1_000, false, true),
+        new Flow(LocalDate.of(2027, 1, 8), TransactionType.SAIDA, BANK, FOOD, 61_000, false, true),
+        new Flow(LocalDate.of(2027, 2, 8), TransactionType.SAIDA, BANK, FOOD, 60_000, false, true),
+        new Flow(LocalDate.of(2027, 3, 8), TransactionType.SAIDA, BANK, FOOD, 60_000, false, true)
+    );
+    // 150.000 no total: 100.000 na reserva e 50.000 disponíveis; dezembro ainda guarda 20.000.
+    Savings savings = new Savings(Set.of(), Map.of(), Map.of(), Map.of(),
+        List.of(new SavingsGoal(null, 20_000L, null, DEC.atDay(1), null)), List.of());
+    Data data = new Data(TODAY, flows, Map.of(DEC, 150_000L, JAN, 150_000L, feb, 150_000L, mar, 150_000L), List.of(),
+        Set.of(reserve), Map.of(DEC, 100_000L, JAN, 100_000L, feb, 100_000L, mar, 100_000L), null, savings);
+
+    List<Month> months = AnalysisEngine.evaluate(data, List.of(DEC, JAN, feb, mar));
+    assertMonth(months.get(0), 30_000, 120_000, 0, 20_000, 0);
+    assertMonth(months.get(1), 0, 90_000, 0, 0, 0);
+    assertMonth(months.get(2), 0, 30_000, 0, 0, 0);
+    assertMonth(months.get(3), -30_000, 0, 0, 0, 0);
+    assertEquals(List.of(true, false, false, false), months.stream().map(Month::hasIncome).toList());
+    assertEquals(List.of(0L, 30_000L, 60_000L, 30_000L), months.stream().map(Month::reserveUsedCents).toList());
+    assertTrue(months.get(1).goals().isEmpty(), "sem renda, a poupança não é avaliada");
   }
 
   private static void assertMonth(Month month, long available, long reserve, long invested, long planned, long missing) {

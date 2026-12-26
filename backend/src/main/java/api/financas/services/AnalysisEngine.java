@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * Motor da análise financeira (ADRs 0028 e 0038): avalia as metas mês a mês sobre os fluxos (lançados,
@@ -72,8 +73,11 @@ final class AnalysisEngine {
     static final Savings NONE = new Savings(Set.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of());
   }
 
-  /** As três partes do patrimônio no fim de um mês, o que a previsão guarda nele e o que não coube. */
-  record Parts(long available, long reserve, long invested, long plannedSavings, long missingSavings) { }
+  /**
+   * As três partes do patrimônio no fim de um mês, o que a previsão guarda nele, o que não coube e, num
+   * mês sem renda, o que saiu da reserva (ADR 0039).
+   */
+  record Parts(long available, long reserve, long invested, long plannedSavings, long missingSavings, long reserveUsed) { }
 
   /** Quantos meses anteriores entram no gasto médio da reserva (ADR 0030). */
   static final int AVERAGE_MONTHS = 6;
@@ -123,6 +127,9 @@ final class AnalysisEngine {
    * completar a meta de reserva, e depois para os investimentos. Só guarda o que cabe no disponível:
    * o resto da meta fica em {@code missingSavings} e não passa para o mês seguinte. O patrimônio não
    * muda. Num mês encerrado, valem os saldos lançados.
+   *
+   * <p>Num mês sem renda (ADR 0039), não supõe nada guardado, e o que falta no disponível sai da reserva,
+   * enquanto houver.
    */
   static Map<YearMonth, Parts> parts(Data data, List<YearMonth> months) {
     Map<YearMonth, Parts> result = new HashMap<>();
@@ -133,6 +140,7 @@ final class AnalysisEngine {
         result.put(month, recordedParts(data, month));
       }
     }
+    Set<YearMonth> income = incomeMonths(data, last);
     long toReserve = 0;
     long toInvested = 0;
     // A previsão acumula desde o mês atual, mesmo que o primeiro mês pedido seja depois dele.
@@ -140,6 +148,12 @@ final class AnalysisEngine {
       Parts recorded = recordedParts(data, month);
       long reserve = recorded.reserve() + toReserve;
       long available = recorded.available() - toReserve - toInvested;
+      if (!income.contains(month)) {
+        long used = Math.min(Math.max(0, -available), Math.max(0, reserve));
+        toReserve -= used;
+        result.put(month, new Parts(available + used, reserve - used, recorded.invested() + toInvested, 0, 0, used));
+        continue;
+      }
       long missing = Math.max(0, savingsTarget(data, month) - Math.max(0, savedIn(data, month)));
       long planned = Math.min(missing, Math.max(0, available));
       Long target = reserveTarget(data, month);
@@ -147,9 +161,41 @@ final class AnalysisEngine {
       toReserve += reservePart;
       toInvested += planned - reservePart;
       result.put(month, new Parts(available - planned, reserve + reservePart,
-          recorded.invested() + toInvested, planned, missing - planned));
+          recorded.invested() + toInvested, planned, missing - planned, 0));
     }
     return result;
+  }
+
+  /** Um mês tem renda quando recebe pelo menos 1/{@value} da receita mensal típica (ADR 0039). */
+  static final int INCOME_FRACTION = 3;
+
+  /**
+   * Os meses com renda até {@code last}, a partir de 6 meses antes do atual (ADR 0039): os que recebem, fora
+   * da reserva e dos investimentos, pelo menos um terço da receita típica. Assim, um rendimento ou uma venda
+   * pequena não vale como salário. A típica é a maior entre a média dos meses encerrados e a dos meses do
+   * atual em diante, sem contar os que não recebem nada.
+   */
+  static Set<YearMonth> incomeMonths(Data data, YearMonth last) {
+    YearMonth current = YearMonth.from(data.today());
+    Map<YearMonth, Long> received = new HashMap<>();
+    for (YearMonth month = current.minusMonths(AVERAGE_MONTHS); !month.isAfter(last); month = month.plusMonths(1)) {
+      YearMonth target = month;
+      boolean ended = month.isBefore(current);
+      received.put(month, sum(data, flow -> inMonth(flow, target) && flow.type() == TransactionType.ENTRADA
+          && !(ended && flow.pending()) && !data.reserveAccounts().contains(flow.accountId())
+          && !data.savings().investedAccounts().contains(flow.accountId())));
+    }
+    double typical = Math.max(averageReceived(received, month -> month.isBefore(current)),
+        averageReceived(received, month -> !month.isBefore(current)));
+    return received.entrySet().stream()
+        .filter(entry -> entry.getValue() > 0 && entry.getValue() * INCOME_FRACTION >= typical)
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
+  }
+
+  private static double averageReceived(Map<YearMonth, Long> received, Predicate<YearMonth> filter) {
+    return received.entrySet().stream().filter(entry -> filter.test(entry.getKey()) && entry.getValue() > 0)
+        .mapToLong(Map.Entry::getValue).average().orElse(0);
   }
 
   /** As três partes com o lançado e os pendentes de cada conta, sem supor nada guardado. */
@@ -159,7 +205,7 @@ final class AnalysisEngine {
         + pendingUntil(data, month, flow -> data.reserveAccounts().contains(flow.accountId()));
     long invested = data.savings().realizedInvestedEnd().getOrDefault(month, 0L)
         + pendingUntil(data, month, flow -> investedAccounts.contains(flow.accountId()));
-    return new Parts(endBalance(data, month) - reserve - invested, reserve, invested, 0, 0);
+    return new Parts(endBalance(data, month) - reserve - invested, reserve, invested, 0, 0, 0);
   }
 
   /**
@@ -230,6 +276,8 @@ final class AnalysisEngine {
    */
   static List<Month> evaluate(Data data, List<YearMonth> months) {
     Map<YearMonth, Parts> parts = parts(data, months);
+    Set<YearMonth> income = incomeMonths(data, months.getLast());
+    YearMonth current = YearMonth.from(data.today());
     List<long[]> totals = new ArrayList<>();
     for (YearMonth month : months) {
       long revenue = sum(data, flow -> inMonth(flow, month) && flow.type() == TransactionType.ENTRADA);
@@ -250,10 +298,14 @@ final class AnalysisEngine {
       long balance = row[3];
       long surplus = revenue - expense;
       List<GoalCheck> goals = flowGoals(data, month);
-      savingsCheck(data, month, split, surplus).ifPresent(goals::add);
+      // Num mês sem renda, a previsão não supõe nada guardado: a poupança não é avaliada (ADR 0039).
+      if (month.isBefore(current) || income.contains(month)) {
+        savingsCheck(data, month, split, surplus).ifPresent(goals::add);
+      }
       reserveCheck(data, month, reserve).ifPresent(goals::add);
       result.add(new Month(month.toString(), revenue, expense, surplus, installments, balance, split.available(),
-          split.reserve(), split.invested(), split.plannedSavings(), split.missingSavings(), goals));
+          split.reserve(), split.invested(), split.plannedSavings(), split.missingSavings(), income.contains(month),
+          split.reserveUsed(), goals));
     }
     return result;
   }

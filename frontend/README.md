@@ -90,8 +90,10 @@ dados de exemplo. Como os dados são carregados e atualizados está na
 - **Planejamento:** receitas e despesas planejadas (uma vez, mensal ou anual),
   que não mudam saldo até serem lançadas. No alto, a **Evolução do patrimônio**
   mostra em linha o patrimônio previsto no fim de cada mês e quanto ele cresce ou diminui a partir
-  de hoje, com a linha do disponível, que supõe a meta de poupança guardada todo mês e avisa quando ela
-  não cabe ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)), e o **Saldo de cada mês**, em barras acima ou abaixo do zero, o que sobra ou falta. O gráfico
+  de hoje, com a linha do disponível, que supõe a meta de poupança guardada nos meses com renda e avisa quando ela
+  não cabe ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)), e o **Saldo de cada mês**, em barras acima ou abaixo do zero, o que sobra ou falta. Nos três gráficos, os meses sem renda planejada
+  têm um fundo listrado, e um texto diz quando a reserva entra em uso e até que mês cobre as despesas
+  ([ADR 0039](../docs/decisions/0039-meses-sem-renda.md)). O gráfico
   **Planejado por mês** traz duas barras por mês, receitas e despesas previstas, dos
   próximos doze meses; clicar num mês de qualquer gráfico (ou usar as setas) abre a lista **Planejados do mês**,
   com os totais, as ocorrências e, recolhidas, as atrasadas dos últimos doze meses
@@ -122,7 +124,9 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   para cada número de parcelas, o valor da parcela, o menor disponível e as metas
   que deixariam de ser cumpridas. Uma compra que só cabe usando a reserva ou os
   investimentos nunca é recomendada
-  ([ADR 0038](../docs/decisions/0038-metas-no-lugar-dos-criterios.md)).
+  ([ADR 0038](../docs/decisions/0038-metas-no-lugar-dos-criterios.md)). O julgamento vai até o último mês
+  com renda planejada; a tela avisa das parcelas depois dele, do efeito na reserva e de um disponível que já
+  seria negativo sem a compra ([ADR 0039](../docs/decisions/0039-meses-sem-renda.md)).
 - **Análise financeira:** os **Indicadores** (gasto médio de 6 e de 12 meses, gasto em 12 meses, no ano
   e no ano anterior, receita média, taxa de poupança e a reserva de emergência em meses de gasto,
   [ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)). A evolução dos próximos meses

@@ -160,9 +160,46 @@ class AnalysisIntegrationTest {
     // Só os 100.000 da conta, sem receitas nem metas.
     SimulationResponse result = simulate(150_000, null, 2);
     assertFalse(result.hasGoals());
+    assertFalse(result.hasIncome());
+    assertEquals(thisMonth.toString(), result.toMonth(), "sem renda, julga só o mês atual");
     assertNull(result.recommendedInstallments());
     assertTrue(result.options().stream().allMatch(Option::usesReserve));
     assertEquals(1, simulate(50_000, null, 2).recommendedInstallments(), "sem metas, a de menos parcelas que cabe");
+  }
+
+  @Test
+  void thePurchaseIsJudgedOnlyUntilTheLastMonthWithPlannedIncome() {
+    // Salário só por três meses; as despesas continuam. O disponível fica negativo depois deles.
+    planUntil("Salário", TransactionType.ENTRADA, 200_000, bank, salary, today.plusMonths(2));
+    plan("Contas", TransactionType.SAIDA, 170_000, bank, food, null);
+    SimulationResponse result = simulate(60_000, null, 6);
+    assertTrue(result.hasIncome());
+    assertEquals(thisMonth.plusMonths(2).toString(), result.toMonth());
+    assertEquals(thisMonth.plusMonths(3).toString(), result.noIncomeFrom());
+    assertNull(result.shortage());
+    // 190.000 no fim do terceiro mês cobrem um mês de despesas; com a compra, nenhum.
+    assertEquals(thisMonth.plusMonths(3).toString(), result.reserveCoversUntil());
+    assertEquals(1, result.recommendedInstallments());
+    assertNull(result.options().getFirst().reserveCoversUntil());
+    assertEquals(0, result.options().get(2).installmentsWithoutIncome());
+    assertEquals(3, result.options().get(5).installmentsWithoutIncome());
+    assertFalse(result.options().get(5).usesReserve(), "as 3 parcelas depois cabem no que sobra");
+
+    // 300.000 em 6x: até o terceiro mês saem 150.000 e sobram 40.000, menos que os 150.000 que faltam.
+    Option six = simulate(300_000, null, 6).options().get(5);
+    assertEquals(110_000, six.uncoveredCents());
+    assertTrue(six.usesReserve());
+  }
+
+  @Test
+  void aShortageThatAlreadyExistsIsReportedApart() {
+    plan("Salário", TransactionType.ENTRADA, 100_000, bank, salary, null);
+    plan("Contas", TransactionType.SAIDA, 110_000, bank, food, null);
+    SimulationResponse result = simulate(1_000, null, 1);
+    assertEquals(thisMonth.plusMonths(11).toString(), result.shortage().month());
+    assertEquals(20_000, result.shortage().cents());
+    assertNull(result.recommendedInstallments());
+    assertNull(result.noIncomeFrom());
   }
 
   private SimulationResponse simulate(int amountCents, Integer cashAmountCents, int maxInstallments) {
@@ -173,6 +210,11 @@ class AnalysisIntegrationTest {
   private void goal(GoalKind kind, CategoryEntity category, GoalPeriod period, int amountCents) {
     goalService.create(owner, new SaveGoalRequest(
         kind, category == null ? null : category.getId(), period, amountCents, null, null, thisMonth, null));
+  }
+
+  private void planUntil(String description, TransactionType type, int amountCents, AccountResponse account, CategoryEntity category, LocalDate endsOn) {
+    plannedItemService.create(owner, new SavePlannedItemRequest(
+        description, type, amountCents, account.id(), category.getId(), PlannedFrequency.MONTHLY, today, endsOn, null, null));
   }
 
   private void plan(String description, TransactionType type, int amountCents, AccountResponse account, CategoryEntity category, Integer installments) {

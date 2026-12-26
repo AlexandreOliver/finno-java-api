@@ -16,14 +16,19 @@ type MonthChartProps = {
   column?: (index: number) => ReactNode;
   /** Desenho sobre todas as colunas, como uma linha; a coluna `i` tem centro em (i + 0,5) / n. */
   overlay?: ReactNode;
+  /** Meses sem renda planejada, com um fundo listrado (ADR 0039). */
+  noIncome?: ReadonlySet<string>;
   tooltip: (index: number) => { label: string; value: string; color?: string }[];
 };
+
+/** O fundo dos meses sem renda planejada, também na legenda. */
+export const NO_INCOME_PATTERN = 'repeating-linear-gradient(135deg, rgb(255 255 255 / 0.09) 0 2px, transparent 2px 7px)';
 
 /**
  * Base dos gráficos do Planejamento (ADR 0034): o eixo, uma coluna por mês e o balão. Passar o mouse
  * ou focar mostra os valores; clicar escolhe o mês.
  */
-export default function MonthChart({ label, months, scale, selectedMonth, onSelect, describe, column, overlay, tooltip }: MonthChartProps) {
+export default function MonthChart({ label, months, scale, selectedMonth, onSelect, describe, column, overlay, noIncome, tooltip }: MonthChartProps) {
   const [active, setActive] = useState<number | null>(null);
   const left = active === null ? 0 : ((active + 0.5) / months.length) * 100;
   // O balão alinha à esquerda ou à direita perto das bordas para não sair do gráfico.
@@ -52,7 +57,7 @@ export default function MonthChart({ label, months, scale, selectedMonth, onSele
           const selected = month === selectedMonth;
           return (
             <button
-              aria-label={`${formatMonthLabel(month)}: ${describe(index)}`}
+              aria-label={`${formatMonthLabel(month)}: ${describe(index)}${noIncome?.has(month) ? ', sem renda planejada' : ''}`}
               aria-pressed={selected}
               className={`relative min-w-0 flex-1 rounded-md ${selected ? 'bg-finno-ink/8' : 'hover:bg-finno-ink/4'}`}
               key={month}
@@ -63,6 +68,7 @@ export default function MonthChart({ label, months, scale, selectedMonth, onSele
               onPointerLeave={() => setActive(null)}
               type="button"
             >
+              {noIncome?.has(month) && <span aria-hidden="true" className="absolute inset-x-0 top-0 h-52" data-testid="no-income" style={{ backgroundImage: NO_INCOME_PATTERN }} />}
               <span className="relative flex h-52 justify-center gap-0.5 px-0.5">{column?.(index)}</span>
               <span className={`block pb-1 pt-1.5 text-[11px] leading-tight ${selected ? 'font-semibold text-finno-ink' : 'text-finno-muted'}`}>
                 {formatShortMonth(month)}
@@ -84,6 +90,7 @@ export default function MonthChart({ label, months, scale, selectedMonth, onSele
             style={{ left: `${left}%` }}
           >
             <p className="mb-0.5 text-[11px] text-finno-muted">{formatMonthLabel(months[active])}</p>
+            {noIncome?.has(months[active]) && <p className="mb-0.5 text-[11px] text-finno-yellow">Sem renda planejada</p>}
             {tooltip(active).map(row => (
               <p className="flex items-center gap-1.5" key={row.label}>
                 {row.color && <span aria-hidden="true" className={`size-2 rounded-[2px] ${row.color}`} />}

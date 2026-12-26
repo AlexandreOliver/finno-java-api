@@ -49,7 +49,7 @@ const occurrence = (dueOn: string, overrides: Partial<PlannedOccurrence> = {}): 
 
 const projected = (month: string, surplusCents: number, endBalanceCents: number): ProjectionMonth => ({
   month, revenueCents: 480000, expenseCents: 480000 - surplusCents, surplusCents, installmentsCents: 0, endBalanceCents,
-  availableCents: endBalanceCents, reserveCents: 0, investedCents: 0, plannedSavingsCents: 0, missingSavingsCents: 0,
+  availableCents: endBalanceCents, reserveCents: 0, investedCents: 0, plannedSavingsCents: 0, missingSavingsCents: 0, hasIncome: true, reserveUsedCents: 0,
 });
 const allAvailable = (cents: number) => ({ availableCents: cents, reserveCents: 0, investedCents: 0, totalCents: cents });
 const projection = { today: '2026-12-20', months: [projected('2026-12', 480000, 580000), projected('2027-01', -80000, 500000)] };
@@ -250,6 +250,25 @@ describe('planejamento', () => {
     expect(screen.getByTestId('chart-tooltip').textContent).toMatch(/DisponívelR\$\s0,00ReservaR\$\s4\.000,00InvestidoR\$\s0,00A guardar no mêsR\$\s3\.000,00/);
     expect(screen.getByText(/não cabe em dez\/2026: faltam R\$\s200,00 no disponível\. O mesmo acontece em mais 1 mês\./)).toBeTruthy();
     expect(screen.getByText(/O disponível fica negativo em jan\/2027/)).toBeTruthy();
+  });
+
+  test('marca os meses sem renda planejada e diz até quando a reserva cobre', () => {
+    const split = { availableCents: 100000, reserveCents: 200000, investedCents: 0, totalCents: 300000 };
+    const months = [
+      projected('2026-12', 0, 300000),
+      { ...projected('2027-01', -150000, 150000), availableCents: 0, reserveCents: 150000, hasIncome: false, reserveUsedCents: 50000 },
+      { ...projected('2027-02', -100000, 50000), availableCents: 0, reserveCents: 50000, hasIncome: false, reserveUsedCents: 100000 },
+    ];
+    const { rerender } = render(<NetWorthChart months={months} onSelect={vi.fn()} selectedMonth="2026-12" today={split} />);
+    expect(screen.getByText(/Sem renda planejada de jan\/2027 a fev\/2027: a reserva entra em uso em jan\/2027 e cobre as despesas até fev\/2027, quando restariam R\$\s500,00/)).toBeTruthy();
+    expect(screen.getAllByTestId('no-income')).toHaveLength(2);
+    fireEvent.focus(screen.getByRole('button', { name: /^Janeiro de 2027: .*sem renda planejada$/ }));
+    expect(screen.getByTestId('chart-tooltip').textContent).toMatch(/Sem renda planejada.*Usado da reservaR\$\s500,00/);
+
+    const short = [...months.slice(0, 2), { ...months[2], availableCents: -30000, reserveCents: 0 }];
+    rerender(<NetWorthChart months={short} onSelect={vi.fn()} selectedMonth="2026-12" today={split} />);
+    expect(screen.getByText(/entra em uso em jan\/2027 e não basta em fev\/2027: faltariam R\$\s300,00/)).toBeTruthy();
+    expect(screen.queryByText(/O disponível fica negativo/)).toBeNull();
   });
 
   test('o saldo de cada mês desce abaixo do zero quando falta dinheiro', () => {
