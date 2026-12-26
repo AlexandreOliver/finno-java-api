@@ -20,6 +20,9 @@ public record ProjectionResponse(String today, List<Month> months) {
    * @param plannedSavingsCents  quanto a previsão supõe guardar no mês: o que falta da meta de poupança e
    *                             cabe no disponível; zero num mês encerrado
    * @param missingSavingsCents  a parte da meta de poupança que não cabe no disponível
+   * @param hasIncome            se o mês tem renda: do atual em diante, sem ela a previsão não guarda nada
+   *                             e cobre o que falta com a reserva (ADR 0039)
+   * @param reserveUsedCents     quanto a previsão tira da reserva num mês sem renda
    * @param goals                as metas que valem no mês
    */
   public record Month(
@@ -34,6 +37,8 @@ public record ProjectionResponse(String today, List<Month> months) {
       long investedCents,
       long plannedSavingsCents,
       long missingSavingsCents,
+      boolean hasIncome,
+      long reserveUsedCents,
       List<GoalCheck> goals
   ) { }
 
