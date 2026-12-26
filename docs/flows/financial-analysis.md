@@ -1,0 +1,27 @@
+# Análise financeira
+
+A projeção dos próximos meses, o simulador de compras e os indicadores. A projeção e o simulador avaliam as [metas](../Entities/Goal.md) de cada mês ([ADR 0038](../decisions/0038-metas-no-lugar-dos-criterios.md)); os números do mês são os da [ADR 0028](../decisions/0028-criterios-projecao-e-simulacao.md), e a divisão entre disponível, reserva e investido, da [ADR 0037](../decisions/0037-saldo-disponivel-reserva-e-investido.md).
+
+## Projeção
+
+`GET /api/v1/analysis/projection?from=YYYY-MM&months=12&timeZone=`: cada mês com `revenueCents`, `expenseCents`, `surplusCents`, `installmentsCents`, `endBalanceCents` (o patrimônio), `availableCents`, `reserveCents`, `investedCents`, `plannedSavingsCents`, `missingSavingsCents` e `goals`. Cada meta traz `goalId` (nulo na poupança, que junta todas), `type`, `label` (a categoria, ou nulo), `period`, `actualCents`, `targetCents` e `met`.
+
+## Simulador
+
+`POST /api/v1/analysis/simulation?timeZone=`: corpo com `description`, `amountCents`, `cashAmountCents`, `accountId`, `categoryId`, `date` e `maxInstallments`. Nada é gravado. Devolve:
+
+- `recommendedInstallments`: a opção que não usa a reserva nem os investimentos e faz descumprir menos metas; no empate, a de menos parcelas. Nulo quando nenhuma cabe no disponível.
+- `hasGoals`: se alguma meta foi avaliada, além da de reserva.
+- `options`: para cada número de parcelas, a parcela, o último mês, o menor patrimônio, o menor disponível (`minAvailableCents`), se usa a reserva (`usesReserve`), quanto se guardaria a menos (`savingsCutCents`), as metas que a compra faz descumprir (`brokenGoals`, uma por mês, ou por ano nas anuais) e quantas já não seriam cumpridas sem ela (`alreadyBrokenGoals`).
+
+A meta de reserva não conta em `brokenGoals` nem em `alreadyBrokenGoals`.
+
+## Indicadores
+
+`GET /api/v1/statistics?month=YYYY-MM&timeZone=` (mês opcional; padrão, o atual) devolve `averageMonthlyExpense6Cents` e `averageMonths6`, `averageMonthlyExpense12Cents` e `averageMonths12`, `averageMonthlyRevenue12Cents`, `averageSavingsRate12Percent` (nulo sem receitas), `last12MonthsExpenseCents`, `yearToDateExpenseCents`, `previousYearExpenseCents`, `reserveCents`, `usesReserveAccounts` e `reserveMonths` (nulo sem gasto). As médias usam os meses completos antes do mês, só com o lançado ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
+
+## Código
+
+- Cálculo em `services/AnalysisEngine.java` (sem banco) e `services/AnalysisService.java` (carrega os dados e escolhe a recomendação); rotas em `controllers/AnalysisController.java` e `controllers/StatisticsController.java`.
+- A tabela `criteria` (V13) ficou no banco sem uso.
+- Testes: `AnalysisEngineTest`, `AnalysisIntegrationTest`, `ReserveIntegrationTest`; no frontend, `src/features/analysis/analysis.test.tsx`.

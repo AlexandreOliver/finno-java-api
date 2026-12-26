@@ -5,7 +5,7 @@ import { formatBRL, formatShortMonth, parseAmountToCents } from '../../../shared
 import { errorMessage } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { simulate } from '../api/analysisApi';
-import { criterionTitle, describeItem, type SimulationInput, type SimulationOption, type SimulationResult } from '../model/analysis';
+import { checkTitle, describeCheck, type SimulationInput, type SimulationOption, type SimulationResult } from '../model/analysis';
 
 const MAX_AMOUNT_CENTS = 2_147_483_647;
 const MAX_INSTALLMENTS = 24;
@@ -21,28 +21,28 @@ type SimulatorPanelProps = {
   timeZone: string;
 };
 
-function OptionStatus({ option, recommended }: { option: SimulationOption; recommended: boolean }) {
+/** Uma meta mensal pode ser descumprida em vários meses: conta-se em vezes, não em metas. */
+const times = (count: number) => (count === 1 ? '1 vez' : `${count} vezes`);
+
+function OptionStatus({ option, recommended, hasGoals }: { option: SimulationOption; recommended: boolean; hasGoals: boolean }) {
   if (recommended) {
     return <span className="whitespace-nowrap rounded-full bg-finno-green px-2 py-0.5 text-[11px] font-semibold text-finno-green-ink">Recomendada</span>;
   }
-  if (!option.passesRequired) {
-    return <span className="whitespace-nowrap rounded-full border border-finno-red/40 px-2 py-0.5 text-[11px] text-finno-red">Descartada</span>;
-  }
   if (option.usesReserve) {
-    return <span className="whitespace-nowrap rounded-full border border-finno-yellow/40 px-2 py-0.5 text-[11px] text-finno-yellow">Usa a reserva</span>;
+    return <span className="whitespace-nowrap rounded-full border border-finno-red/40 px-2 py-0.5 text-[11px] text-finno-red">Usa a reserva</span>;
   }
-  if (option.newDesirableFailures > 0) {
+  if (option.brokenGoals.length > 0) {
     return (
       <span className="whitespace-nowrap rounded-full border border-finno-yellow/40 px-2 py-0.5 text-[11px] text-finno-yellow">
-        {option.newDesirableFailures} {option.newDesirableFailures === 1 ? 'desejável falha' : 'desejáveis falham'}
+        Descumpre {times(option.brokenGoals.length)}
       </span>
     );
   }
-  return <span className="whitespace-nowrap rounded-full border border-finno-green/40 px-2 py-0.5 text-[11px] text-finno-green">Cumpre tudo</span>;
+  return <span className="whitespace-nowrap rounded-full border border-finno-green/40 px-2 py-0.5 text-[11px] text-finno-green">{hasGoals ? 'Não atrapalha' : 'Cabe no disponível'}</span>;
 }
 
 /**
- * Simulador de compra (ADR 0028): testa a compra em 1x, 2x, 3x... contra os critérios, nos meses
+ * Simulador de compra (ADRs 0028 e 0038): testa a compra em 1x, 2x, 3x... contra as metas, nos meses
  * do atual até o fim das parcelas, e recomenda o número de parcelas. Nada é gravado.
  */
 export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps) {
@@ -84,7 +84,7 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
     }
   }
 
-  // Critérios, planejados e lançamentos mudam o resultado: refaz a última simulação.
+  // Metas, planejados e lançamentos mudam o resultado: refaz a última simulação.
   const firstVersion = useRef(version);
   useEffect(() => {
     if (version !== firstVersion.current && lastInput) {
@@ -214,19 +214,16 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
               <strong className="text-finno-green">
                 {recommended.installments === 1 ? 'À vista' : `${recommended.installments}x`} de {formatBRL(recommended.firstInstallmentCents)}
               </strong>{' '}
-              é a melhor opção: {recommended.newDesirableFailures === 0
-                ? 'cumpre todos os critérios'
-                : `cumpre os obrigatórios, com ${recommended.newDesirableFailures} ${recommended.newDesirableFailures === 1 ? 'falha desejável' : 'falhas desejáveis'}`}
+              é a melhor opção: {!result.hasGoals
+                ? 'cabe no seu saldo disponível'
+                : recommended.brokenGoals.length === 0
+                  ? 'não atrapalha nenhuma meta'
+                  : `é a que menos atrapalha suas metas, que descumpre ${times(recommended.brokenGoals.length)}`}
               {recommended.installments > 1 ? `, até ${shortMonthYear(recommended.lastMonth)}` : ''}.
             </p>
           ) : (
             <p className="rounded-lg border border-finno-red/40 bg-[#3a1f1c] px-3 py-2.5 text-sm text-finno-red">
-              Nenhuma opção cumpre os critérios obrigatórios. Veja abaixo o que falha em cada uma.
-            </p>
-          )}
-          {recommended?.usesReserve && (
-            <p className="rounded-lg border border-finno-yellow/40 bg-finno-yellow/10 px-3 py-2.5 text-sm text-finno-yellow">
-              Atenção: esta compra só cabe usando a reserva ou os investimentos. {result.options.length > 1 ? 'Nenhuma opção que cumpre os critérios obrigatórios evita isso.' : ''}
+              {result.options.length > 1 ? 'Nenhuma opção cabe' : 'A compra não cabe'} no saldo disponível: só usando a reserva ou os investimentos.
             </p>
           )}
           <p className="text-[11px] text-finno-muted">
@@ -257,7 +254,7 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
                       </span>
                     </span>
                     <span className="flex w-full justify-end sm:w-36">
-                      <OptionStatus option={option} recommended={option.installments === result.recommendedInstallments} />
+                      <OptionStatus hasGoals={result.hasGoals} option={option} recommended={option.installments === result.recommendedInstallments} />
                     </span>
                   </button>
                   {expanded && (
@@ -282,22 +279,21 @@ export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps)
                           Com esta compra, você guardaria {formatBRL(option.savingsCutCents)} a menos da meta de poupança até {shortMonthYear(result.toMonth)}.
                         </span>
                       )}
-                      {option.failures.length === 0 ? (
-                        <span className="text-finno-green">Nenhum critério passa a falhar com esta compra.</span>
+                      {option.brokenGoals.length === 0 ? (result.hasGoals &&
+                        <span className="text-finno-green">Nenhuma meta deixa de ser cumprida com esta compra.</span>
                       ) : (
                         <ul className="flex flex-col gap-1">
-                          {option.failures.map((failure, index) => (
-                            <li className={failure.required ? 'text-finno-red' : 'text-finno-yellow'} key={`${failure.month}-${failure.criterionId}-${index}`}>
-                              <span className="font-medium">{shortMonthYear(failure.month)} · {criterionTitle[failure.kind]}</span>
-                              {failure.label ? ` (${failure.label})` : ''}: <span className="num">{describeItem(failure.kind, failure)}</span>
-                              <span className="text-finno-muted"> · {failure.required ? 'obrigatório' : 'desejável'}</span>
+                          {option.brokenGoals.map((goal, index) => (
+                            <li className="text-finno-yellow" key={`${goal.month}-${goal.goalId ?? goal.type}-${index}`}>
+                              <span className="font-medium">{goal.period === 'YEARLY' ? goal.month.slice(0, 4) : shortMonthYear(goal.month)} · {checkTitle(goal)}</span>:{' '}
+                              <span className="num">{describeCheck(goal)}</span>
                             </li>
                           ))}
                         </ul>
                       )}
-                      {option.existingFailures > 0 && (
+                      {option.alreadyBrokenGoals > 0 && (
                         <span className="text-finno-muted">
-                          {option.existingFailures} {option.existingFailures === 1 ? 'falha já existia' : 'falhas já existiam'} sem a compra e não {option.existingFailures === 1 ? 'conta' : 'contam'} contra esta opção.
+                          Mesmo sem a compra, alguma meta já ficaria descumprida {times(option.alreadyBrokenGoals)} no período. Isso não pesa nesta opção.
                         </span>
                       )}
                     </div>

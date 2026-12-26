@@ -66,7 +66,6 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
               now={now}
               onManageAccounts={() => setPage('accounts')}
               onOpenPlanning={() => setPage('planning')}
-              onOpenAnalysis={() => setPage('analysis')}
               onNewTransaction={() => {
                 setTransactionsFilters(undefined);
                 setPage('transactions');
@@ -98,8 +97,8 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
           )}
           {page === 'calendar' && <CalendarPage now={now} onOpenPlanning={() => setPage('planning')} timeZone={timeZone} />}
           {page === 'planning' && <PlanningPage now={now} timeZone={timeZone} />}
-          {page === 'simulator' && <SimulatorPage now={now} timeZone={timeZone} />}
-          {page === 'analysis' && <AnalysisPage now={now} onManageCriteria={() => setPage('simulator')} timeZone={timeZone} />}
+          {page === 'simulator' && <SimulatorPage now={now} onManageGoals={() => setPage('planning')} timeZone={timeZone} />}
+          {page === 'analysis' && <AnalysisPage now={now} onManageGoals={() => setPage('planning')} timeZone={timeZone} />}
           {page === 'categories' && (
             <CategoriesPage
               now={now}

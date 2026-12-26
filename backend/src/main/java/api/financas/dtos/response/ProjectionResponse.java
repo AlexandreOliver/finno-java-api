@@ -1,12 +1,13 @@
 package api.financas.dtos.response;
 
-import api.financas.enums.CriterionKind;
+import api.financas.enums.GoalKind;
+import api.financas.enums.GoalPeriod;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Projeção mês a mês com a avaliação dos critérios (ADR 0028). Receitas e despesas somam o lançado
+ * Projeção mês a mês com a situação das metas (ADRs 0028 e 0038). Receitas e despesas somam o lançado
  * (cada parcela no mês dela) e os planejados pendentes; o patrimônio parte do saldo total de hoje.
  */
 public record ProjectionResponse(String today, List<Month> months) {
@@ -19,6 +20,7 @@ public record ProjectionResponse(String today, List<Month> months) {
    * @param plannedSavingsCents  quanto a previsão supõe guardar no mês: o que falta da meta de poupança e
    *                             cabe no disponível; zero num mês encerrado
    * @param missingSavingsCents  a parte da meta de poupança que não cabe no disponível
+   * @param goals                as metas que valem no mês
    */
   public record Month(
       String month,
@@ -32,15 +34,16 @@ public record ProjectionResponse(String today, List<Month> months) {
       long investedCents,
       long plannedSavingsCents,
       long missingSavingsCents,
-      List<Check> checks
+      List<GoalCheck> goals
   ) { }
 
-  /** Resultado de um critério no mês: passa quando todos os itens passam. */
-  public record Check(UUID criterionId, CriterionKind kind, boolean required, boolean passed, List<Item> items) { }
-
   /**
-   * O que foi comparado: o valor previsto e o limite, em centavos. Nas metas, um item por meta;
-   * no teto da fatura, o cartão; nos demais, um item sem rótulo.
+   * Uma meta no mês (numa anual, no ano dele), em centavos. Gasto e receita comparam o lançado mais os
+   * planejados pendentes; a poupança, o que cabe guardar; a reserva, a reserva no fim do mês.
+   *
+   * @param goalId nulo na poupança, que junta todas as metas dela, como a previsão (ADR 0037)
+   * @param label  a categoria; nulo no total, na poupança e na reserva
    */
-  public record Item(String label, long actualCents, long limitCents, boolean passed) { }
+  public record GoalCheck(UUID goalId, GoalKind type, String label, GoalPeriod period, long actualCents,
+                          long targetCents, boolean met) { }
 }

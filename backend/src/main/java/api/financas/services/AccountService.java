@@ -8,7 +8,6 @@ import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.LedgerEntryRepository;
-import api.financas.persistence.CriterionRepository;
 import api.financas.persistence.PlannedItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,7 +33,6 @@ public class AccountService {
   private final AccountRepository accountRepository;
   private final LedgerEntryRepository ledgerEntryRepository;
   private final PlannedItemRepository plannedItemRepository;
-  private final CriterionRepository criterionRepository;
 
   @Transactional(readOnly = true)
   public List<AccountResponse> findAll(UserEntity owner) {
@@ -179,8 +177,6 @@ public class AccountService {
           "Este local é usado por receitas ou despesas planejadas. Exclua ou mude os planejados antes."
       );
     }
-    // O teto da fatura do cartão (ADR 0028) some junto com ele.
-    criterionRepository.deleteAllByAccount_Id(accountId);
     accountRepository.delete(account);
   }
 

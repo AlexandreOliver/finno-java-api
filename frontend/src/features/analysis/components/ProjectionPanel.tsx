@@ -2,48 +2,33 @@ import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
-import type { Criterion, Projection, ProjectionMonth } from '../model/analysis';
-import CheckList from './CheckList';
+import { brokenLabel, weighs, type Projection, type ProjectionMonth } from '../model/analysis';
+import GoalCheckList from './GoalCheckList';
 
 type ProjectionPanelProps = {
   projection: Projection | null;
-  criteria: Criterion[];
   loading: boolean;
   error: string;
   onRetry: () => void;
 };
 
-/** Resumo dos critérios de um mês: tudo certo, ou quantos falham de cada peso. */
-export function MonthStatus({ month }: { month: Pick<ProjectionMonth, 'checks'> }) {
-  const required = month.checks.filter(check => !check.passed && check.required).length;
-  const desirable = month.checks.filter(check => !check.passed && !check.required).length;
-  if (month.checks.length === 0) {
-    return <span className="text-[11px] text-finno-muted">Sem critérios</span>;
+/** Resumo das metas de um mês: todas cumpridas, ou quantas não. A reserva em formação não conta. */
+function MonthStatus({ month }: { month: Pick<ProjectionMonth, 'goals'> }) {
+  if (month.goals.length === 0) {
+    return <span className="text-[11px] text-finno-muted">Sem metas</span>;
   }
-  if (required === 0 && desirable === 0) {
+  const broken = month.goals.filter(goal => weighs(goal) && !goal.met).length;
+  if (broken === 0) {
     return <span className="whitespace-nowrap rounded-full border border-finno-green/40 px-2 py-0.5 text-[11px] text-finno-green">Tudo certo</span>;
   }
-  return (
-    <span className="flex flex-wrap justify-end gap-1">
-      {required > 0 && (
-        <span className="whitespace-nowrap rounded-full border border-finno-red/40 px-2 py-0.5 text-[11px] text-finno-red">
-          {required} {required === 1 ? 'obrigatório falha' : 'obrigatórios falham'}
-        </span>
-      )}
-      {desirable > 0 && (
-        <span className="whitespace-nowrap rounded-full border border-finno-yellow/40 px-2 py-0.5 text-[11px] text-finno-yellow">
-          {desirable} {desirable === 1 ? 'desejável falha' : 'desejáveis falham'}
-        </span>
-      )}
-    </span>
-  );
+  return <span className="whitespace-nowrap rounded-full border border-finno-yellow/40 px-2 py-0.5 text-[11px] text-finno-yellow">{brokenLabel(broken)}</span>;
 }
 
 /**
  * Projeção dos próximos 12 meses (ADR 0028): a sobra, o disponível e o patrimônio no fim de cada mês, com o
- * resultado dos critérios. Clicar no mês mostra as contas e cada critério.
+ * resultado das metas (ADR 0038). Clicar no mês mostra as contas e cada meta.
  */
-export default function ProjectionPanel({ projection, criteria, loading, error, onRetry }: ProjectionPanelProps) {
+export default function ProjectionPanel({ projection, loading, error, onRetry }: ProjectionPanelProps) {
   const [open, setOpen] = useState<string | null>(null);
 
   return (
@@ -105,7 +90,7 @@ export default function ProjectionPanel({ projection, criteria, loading, error, 
                         A meta de poupança não cabe neste mês: faltam {formatBRL(month.missingSavingsCents)} no disponível.
                       </p>
                     )}
-                    <CheckList checks={month.checks} criteria={criteria} />
+                    <GoalCheckList goals={month.goals} />
                   </div>
                 )}
               </li>
