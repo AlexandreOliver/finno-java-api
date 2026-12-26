@@ -5,11 +5,13 @@ import api.financas.dtos.request.SaveCriterionRequest;
 import api.financas.dtos.request.SaveGoalRequest;
 import api.financas.dtos.request.SaveTransactionRequest;
 import api.financas.dtos.request.SaveTransferRequest;
+import api.financas.dtos.request.SimulationRequest;
 import api.financas.dtos.request.UpdateAccountRequest;
 import api.financas.dtos.response.AccountResponse;
 import api.financas.dtos.response.GoalProgressResponse;
 import api.financas.dtos.response.GoalResponse;
 import api.financas.dtos.response.ProjectionResponse;
+import api.financas.dtos.response.SimulationResponse;
 import api.financas.dtos.response.StatisticsResponse;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
@@ -83,8 +85,8 @@ class ReserveIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = thisMonth.minusMonths(6).atDay(1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null));
-    cdb = accountService.create(owner, new CreateAccountRequest("CDB liquidez diária", AccountType.INVESTMENT, "Banco", 0, openedOn, null, null, true));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null, null));
+    cdb = accountService.create(owner, new CreateAccountRequest("CDB liquidez diária", AccountType.INVESTMENT, "Banco", 0, openedOn, null, null, true, null));
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
     CategoryEntity custom = new CategoryEntity();
@@ -113,14 +115,14 @@ class ReserveIntegrationTest {
     assertTrue(cdb.emergencyReserve());
     assertEquals(AccountType.INVESTMENT, cdb.type());
     ResponseStatusException card = assertThrows(ResponseStatusException.class, () -> accountService.create(owner,
-        new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, thisMonth.atDay(1), 6, 13, true)));
+        new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, thisMonth.atDay(1), 6, 13, true, null)));
     assertEquals(HttpStatus.BAD_REQUEST, card.getStatusCode());
     // Editar sem informar a marca mantém como está; falso tira da reserva.
     AccountResponse kept = accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, null));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, null, null));
     assertTrue(kept.emergencyReserve());
     AccountResponse removed = accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null));
     assertFalse(removed.emergencyReserve());
   }
 
@@ -188,7 +190,7 @@ class ReserveIntegrationTest {
   @Test
   void withoutReserveAccountsTheReserveIsTheWholeBalance() {
     accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null));
     StatisticsResponse statistics = analysisService.statistics(owner, null, TIME_ZONE);
     assertFalse(statistics.usesReserveAccounts());
     // 1.200.000 + 500.000 + 2.000 de receitas, menos 300.000 de gastos.
@@ -199,6 +201,84 @@ class ReserveIntegrationTest {
     assertFalse(progress.usesReserveAccounts());
     assertEquals(502_000, progress.realizedCents(), "sem contas de reserva, guardar é o que sobra do mês");
     assertNull(progress.estimatedCompletion());
+  }
+
+  @Test
+  void onlyInvestmentsOutsideTheReserveChooseIfTheyAreAvailable() {
+    LocalDate opened = thisMonth.minusMonths(6).atDay(1);
+    AccountResponse liquid = accountService.create(owner,
+        new CreateAccountRequest("Caixinha", AccountType.INVESTMENT, null, 0, opened, null, null, null, true));
+    assertTrue(liquid.countsAsAvailable());
+    assertFalse(accountService.create(owner,
+        new CreateAccountRequest("Tesouro", AccountType.INVESTMENT, null, 0, opened, null, null, null, null)).countsAsAvailable());
+    assertThrows(ResponseStatusException.class, () -> accountService.create(owner,
+        new CreateAccountRequest("Outra", AccountType.BANK, null, 0, opened, null, null, null, true)));
+    assertThrows(ResponseStatusException.class, () -> accountService.create(owner,
+        new CreateAccountRequest("Outra", AccountType.INVESTMENT, null, 0, opened, null, null, true, true)));
+    // Nulo mantém como está; virar reserva desliga a opção.
+    assertTrue(accountService.update(owner, liquid.id(),
+        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, null, null)).countsAsAvailable());
+    AccountResponse reserve = accountService.update(owner, liquid.id(),
+        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, true, null));
+    assertTrue(reserve.emergencyReserve());
+    assertFalse(reserve.countsAsAvailable());
+  }
+
+  @Test
+  void investingCountsForTheSavingsGoalOnlyAfterTheReserveIsComplete() {
+    AccountResponse treasury = accountService.create(owner, new CreateAccountRequest("Tesouro", AccountType.INVESTMENT,
+        null, 0, thisMonth.minusMonths(6).atDay(1), null, null, null, null));
+    transferService.create(owner, new SaveTransferRequest(bank.id(), treasury.id(), 40_000, now(), TIME_ZONE, "Investir"));
+    record(TransactionType.ENTRADA, yields, 9_000, treasury, now());
+    GoalResponse savings = goalService.create(owner,
+        new SaveGoalRequest(GoalKind.SAVINGS, null, GoalPeriod.MONTHLY, null, 40, null, thisMonth, null));
+    // 252.000 na reserva: ainda não chega a 6 meses do gasto médio (300.000).
+    GoalResponse reserve = goalService.create(owner,
+        new SaveGoalRequest(GoalKind.EMERGENCY_RESERVE, null, GoalPeriod.MONTHLY, null, null, 6, thisMonth, null));
+    GoalProgressResponse before = progressOf(savings.id());
+    assertEquals(500_000, before.baseCents(), "os rendimentos da reserva e do Tesouro ficam fora da base");
+    assertEquals(150_000, before.realizedCents());
+    assertFalse(before.reserveComplete());
+
+    ProjectionResponse.Month month = analysisService.projection(owner, thisMonth, 1, TIME_ZONE).months().getFirst();
+    assertEquals(50_000, month.plannedSavingsCents(), "faltam 50.000 dos 200.000 da meta");
+    assertEquals(300_000, month.reserveCents());
+    assertEquals(51_000, month.investedCents(), "48.000 completam a reserva e 2.000 vão para o investido");
+    // 1.700.000 de salários, menos 300.000 de gastos, 250.000 na reserva, 40.000 no Tesouro e 50.000 previstos.
+    assertEquals(1_060_000, month.availableCents());
+
+    goalService.delete(owner, reserve.id(), null, null);
+    goalService.create(owner,
+        new SaveGoalRequest(GoalKind.EMERGENCY_RESERVE, null, GoalPeriod.MONTHLY, 250_000, null, null, thisMonth, null));
+    GoalProgressResponse after = progressOf(savings.id());
+    assertTrue(after.reserveComplete());
+    assertEquals(190_000, after.realizedCents());
+    assertEquals(10_000, analysisService.projection(owner, thisMonth, 1, TIME_ZONE).months().getFirst().plannedSavingsCents(),
+        "a previsão e a meta contam o mesmo guardado");
+  }
+
+  @Test
+  void theSimulatorWarnsWhenThePurchaseNeedsTheReserve() {
+    // Disponível: 1.700.000 − 300.000 − 250.000 = 1.150.000; na reserva, 252.000.
+    SimulationResponse.Option fits = simulate(1_000_000, bank.id());
+    assertFalse(fits.usesReserve());
+    assertEquals(150_000, fits.minAvailableCents());
+    SimulationResponse.Option drains = simulate(1_200_000, bank.id());
+    assertTrue(drains.usesReserve());
+    assertEquals(-50_000, drains.minAvailableCents());
+    assertTrue(drains.minBalanceCents() > 0, "o patrimônio sozinho não mostrava o problema");
+    assertTrue(simulate(1_000, cdb.id()).usesReserve(), "uma compra paga pela conta da reserva");
+
+    goalService.create(owner,
+        new SaveGoalRequest(GoalKind.SAVINGS, null, GoalPeriod.MONTHLY, 350_000, null, null, thisMonth, true));
+    SimulationResponse.Option cuts = simulate(1_000_000, bank.id());
+    assertFalse(cuts.usesReserve());
+    assertEquals(50_000, cuts.savingsCutCents(), "faltavam 200.000 da meta e só 150.000 ainda cabem");
+  }
+
+  private SimulationResponse.Option simulate(int amountCents, UUID accountId) {
+    return analysisService.simulate(owner, new SimulationRequest(null, amountCents, null, accountId, food.getId(),
+        LocalDate.now(ZONE), 1), TIME_ZONE).options().getFirst();
   }
 
   private void record(TransactionType type, CategoryEntity category, int amountCents, AccountResponse account, LocalDateTime at) {

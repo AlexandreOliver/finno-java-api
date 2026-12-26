@@ -22,6 +22,7 @@ Uma regra testada mês a mês pela projeção e pelo simulador de compras, de um
 - Editar muda o peso e os parâmetros, não o tipo nem o cartão.
 - Os critérios de meta avaliam todas as metas do seu tipo que valem no mês ([metas](Goal.md)); as metas de poupança e de reserva não entram neles.
 - A reserva mínima compara a reserva no fim de cada mês (o saldo das [contas da reserva](Account.md) com os planejados pendentes nelas, ou o patrimônio sem contas de reserva) com o valor ou com N × o gasto médio dos 6 meses anteriores àquele mês ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md), que mudou a regra da ADR 0028).
+- Com contas de reserva, a reserva mínima conta também o que a previsão manda guardar nela ([ADR 0037](../decisions/0037-saldo-disponivel-reserva-e-investido.md)).
 
 ## Indicadores
 
@@ -33,8 +34,8 @@ Uma regra testada mês a mês pela projeção e pelo simulador de compras, de um
 - `POST /api/v1/criteria` (`201`): `kind`, `required`, `amountCents`, `percent`, `months`, `accountId`.
 - `PUT /api/v1/criteria/{id}`: os mesmos campos; `kind` e `accountId` precisam ser iguais.
 - `DELETE /api/v1/criteria/{id}` (`204`).
-- `GET /api/v1/analysis/projection?from=YYYY-MM&months=12&timeZone=`: cada mês com `revenueCents`, `expenseCents`, `surplusCents`, `installmentsCents`, `endBalanceCents` e `checks` (cada critério com `passed` e itens com `label`, `actualCents`, `limitCents`).
-- `POST /api/v1/analysis/simulation?timeZone=`: corpo com `description`, `amountCents`, `cashAmountCents`, `accountId`, `categoryId`, `date` e `maxInstallments`. Devolve `recommendedInstallments` e, para cada número de parcelas, a parcela, o último mês, o menor patrimônio, se cumpre os obrigatórios e as falhas novas.
+- `GET /api/v1/analysis/projection?from=YYYY-MM&months=12&timeZone=`: cada mês com `revenueCents`, `expenseCents`, `surplusCents`, `installmentsCents`, `endBalanceCents` (o patrimônio), `availableCents`, `reserveCents`, `investedCents`, `plannedSavingsCents`, `missingSavingsCents` e `checks` (cada critério com `passed` e itens com `label`, `actualCents`, `limitCents`).
+- `POST /api/v1/analysis/simulation?timeZone=`: corpo com `description`, `amountCents`, `cashAmountCents`, `accountId`, `categoryId`, `date` e `maxInstallments`. Devolve `recommendedInstallments` e, para cada número de parcelas, a parcela, o último mês, o menor patrimônio, o menor disponível (`minAvailableCents`), se só cabe usando a reserva (`usesReserve`), quanto se guardaria a menos (`savingsCutCents`), se cumpre os obrigatórios e as falhas novas.
 
 ## Persistência e código
 

@@ -1,5 +1,5 @@
 import { formatBRL } from '../../../shared/lib/format';
-import type { Account } from '../model/account';
+import { isOutsideAvailable, splitBalance, type Account } from '../model/account';
 
 interface BalanceSummaryProps {
   accounts: Account[];
@@ -7,6 +7,54 @@ interface BalanceSummaryProps {
 
 function sumCents(accounts: Account[]): number {
   return accounts.reduce((total, account) => total + account.balanceCents, 0);
+}
+
+/**
+ * Com reserva ou investimentos à parte, a faixa mostra as três partes do patrimônio (ADR 0037) e, em
+ * letra menor, onde o dinheiro está.
+ */
+function DividedSummary({ accounts, types }: BalanceSummaryProps & { types: { label: string; cents: number }[] }) {
+  const balance = splitBalance(accounts);
+  const parts = [
+    { label: 'Disponível', cents: balance.availableCents, dot: 'text-finno-green', bar: 'bg-finno-green' },
+    { label: 'Reserva', cents: balance.reserveCents, dot: 'text-finno-yellow', bar: 'bg-finno-yellow' },
+    { label: 'Investido', cents: balance.investedCents, dot: 'text-finno-blue', bar: 'bg-finno-blue' },
+  ];
+  const positive = parts.reduce((total, part) => total + Math.max(part.cents, 0), 0);
+
+  return (
+    <section aria-label="Resumo dos saldos" className="panel flex flex-col gap-2.5">
+      <dl className="flex flex-wrap items-end gap-x-7 gap-y-2">
+        {parts.map((part, index) => (
+          <div key={part.label}>
+            <dt className="text-xs text-finno-muted">{part.label}</dt>
+            <dd className={`num font-semibold ${index === 0 ? 'text-[22px] leading-7' : 'text-lg'} ${part.cents < 0 ? 'text-finno-red' : ''}`}>
+              <span aria-hidden="true" className={part.dot}>● </span>{formatBRL(part.cents)}
+            </dd>
+          </div>
+        ))}
+        <div className="sm:ml-auto sm:text-right">
+          <dt className="text-xs text-finno-muted">Patrimônio</dt>
+          <dd className="num text-lg font-semibold">{formatBRL(balance.totalCents)}</dd>
+        </div>
+      </dl>
+      {positive > 0 && (
+        <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full">
+          {parts.map(part => (
+            <div className={part.bar} key={part.label} style={{ width: `${(Math.max(part.cents, 0) / positive) * 100}%` }} />
+          ))}
+        </div>
+      )}
+      <dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+        {types.map(type => (
+          <div className="flex gap-1.5" key={type.label}>
+            <dt className="text-finno-muted">{type.label}</dt>
+            <dd className="num">{formatBRL(type.cents)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
 }
 
 /**
@@ -24,6 +72,15 @@ export default function BalanceSummary({ accounts }: BalanceSummaryProps) {
   // Saldos negativos não ocupam espaço na barra.
   const positive = Math.max(bank, 0) + Math.max(invested, 0) + Math.max(cash, 0);
   const share = (value: number) => (positive === 0 ? 0 : (Math.max(value, 0) / positive) * 100);
+
+  if (accounts.some(isOutsideAvailable)) {
+    return <DividedSummary accounts={accounts} types={[
+      { label: 'Em bancos', cents: bank },
+      ...(investments.length > 0 ? [{ label: 'Em investimentos', cents: invested }] : []),
+      { label: 'Em espécie', cents: cash },
+      ...(cards.length > 0 ? [{ label: 'No cartão', cents: card }] : []),
+    ]} />;
+  }
 
   return (
     <section aria-label="Resumo dos saldos" className="panel flex flex-col gap-2.5">

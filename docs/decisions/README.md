@@ -40,6 +40,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0034: Gráficos e lista mensal no Planejamento](0034-grafico-e-lista-mensal-no-planejamento.md)
 - [ADR 0035: Troca de categoria em lote](0035-troca-de-categoria-em-lote.md)
 - [ADR 0036: Calendário de limite diário](0036-calendario-de-limite-diario.md)
+- [ADR 0037: Saldo disponível, reserva e investido](0037-saldo-disponivel-reserva-e-investido.md)
 
 ## Modelo para novas decisões
 

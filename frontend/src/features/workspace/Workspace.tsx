@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { ErrorNote, LoadingNote } from '../../shared/components/Status';
 import { ApiError } from '../../shared/api/ApiError';
 import { browserTimeZone, nowLocalDateTime } from '../../shared/lib/dateTime';
-import { formatBRL } from '../../shared/lib/format';
 import { useAsync } from '../../shared/lib/useAsync';
 import AnalysisPage from '../analysis/pages/AnalysisPage';
 import SimulatorPage from '../analysis/pages/SimulatorPage';
 import AccountsPage, { type TransactionsFilters } from '../accounts/pages/AccountsPage';
 import CalendarPage from '../calendar/pages/CalendarPage';
 import CategoriesPage from '../categories/pages/CategoriesPage';
+import { splitBalance } from '../accounts/model/account';
 import { fetchCurrentUser } from '../auth/api/userApi';
 import { useAuth } from '../auth/context/AuthContext';
 import { FinanceDataProvider, useFinanceData } from '../finance/FinanceDataContext';
@@ -44,8 +44,6 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
     }
   }
 
-  const totalBalance = accounts.reduce((sum, account) => sum + account.balanceCents, 0);
-
   return (
     <AppShell
       current={page}
@@ -55,7 +53,7 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
       }}
       onSignOut={handleSignOut}
       signOutError={signOutError}
-      totalBalance={status === 'ready' ? formatBRL(totalBalance) : '—'}
+      balance={splitBalance(accounts)}
       userName={user.data?.name}
     >
       {status === 'loading' && <LoadingNote>Carregando seus dados...</LoadingNote>}

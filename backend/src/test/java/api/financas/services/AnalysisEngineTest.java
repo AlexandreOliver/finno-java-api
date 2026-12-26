@@ -12,6 +12,9 @@ import api.financas.services.AnalysisEngine.CriterionSpec;
 import api.financas.services.AnalysisEngine.Data;
 import api.financas.services.AnalysisEngine.Flow;
 import api.financas.services.AnalysisEngine.GoalSpec;
+import api.financas.services.AnalysisEngine.ReserveGoal;
+import api.financas.services.AnalysisEngine.Savings;
+import api.financas.services.AnalysisEngine.SavingsGoal;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -52,7 +55,7 @@ class AnalysisEngineTest {
         criterion(CriterionKind.MIN_RESERVE, false, null, null, 1)
     );
     // Sem pendentes, o patrimônio só com o lançado: 350.000 no fim de dezembro, 300.000 em janeiro.
-    Data data = new Data(TODAY, flows, Map.of(DEC, 350_000L, JAN, 300_000L), Map.of(), List.of(), criteria, Set.of(), Map.of(), null);
+    Data data = new Data(TODAY, flows, Map.of(DEC, 350_000L, JAN, 300_000L), Map.of(), List.of(), criteria, Set.of(), Map.of(), null, Savings.NONE);
 
     List<Month> months = AnalysisEngine.evaluate(data, List.of(DEC, JAN));
     Month december = months.get(0);
@@ -76,7 +79,7 @@ class AnalysisEngineTest {
         .items().getFirst().limitCents(), "o limite não depende de quantos meses foram pedidos");
     // Com a primeira conta aberta em dezembro, só ele entra na média.
     Data openedInDecember = new Data(TODAY, flows, Map.of(DEC, 350_000L, JAN, 300_000L), Map.of(), List.of(), criteria,
-        Set.of(), Map.of(), DEC);
+        Set.of(), Map.of(), DEC, Savings.NONE);
     assertEquals(150_000, check(AnalysisEngine.evaluate(openedInDecember, List.of(JAN)).getFirst(), CriterionKind.MIN_RESERVE)
         .items().getFirst().limitCents());
   }
@@ -93,7 +96,7 @@ class AnalysisEngineTest {
     );
     List<CriterionSpec> criteria = List.of(criterion(CriterionKind.MIN_RESERVE, true, null, null, 3));
     Data data = new Data(TODAY, flows, Map.of(DEC, 900_000L), Map.of(), List.of(), criteria,
-        Set.of(reserve), Map.of(DEC, 500_000L), YearMonth.of(2026, 11));
+        Set.of(reserve), Map.of(DEC, 500_000L), YearMonth.of(2026, 11), Savings.NONE);
 
     Item item = check(AnalysisEngine.evaluate(data, List.of(DEC)).getFirst(), CriterionKind.MIN_RESERVE).items().getFirst();
     assertEquals(505_000, item.actualCents(), "o saldo da reserva com o rendimento planejado, não o patrimônio total");
@@ -106,7 +109,7 @@ class AnalysisEngineTest {
   @Test
   void overduePendingCountsInTheBalanceFromToday() {
     List<Flow> flows = List.of(new Flow(LocalDate.of(2026, 11, 20), TransactionType.SAIDA, BANK, FOOD, 10_000, false, true));
-    Data data = new Data(TODAY, flows, Map.of(YearMonth.of(2026, 11), 100_000L, DEC, 100_000L), Map.of(), List.of(), List.of(), Set.of(), Map.of(), null);
+    Data data = new Data(TODAY, flows, Map.of(YearMonth.of(2026, 11), 100_000L, DEC, 100_000L), Map.of(), List.of(), List.of(), Set.of(), Map.of(), null, Savings.NONE);
     List<Month> months = AnalysisEngine.evaluate(data, List.of(YearMonth.of(2026, 11), DEC));
     assertEquals(100_000, months.get(0).endBalanceCents(), "um mês que já acabou fica só com o lançado");
     assertEquals(90_000, months.get(1).endBalanceCents());
@@ -120,7 +123,7 @@ class AnalysisEngineTest {
         new Flow(LocalDate.of(2027, 1, 2), TransactionType.SAIDA, CARD, FOOD, 20_000, false, true)
     );
     Data data = new Data(TODAY, flows, Map.of(), Map.of(CARD, new Card(CARD, "Nubank", 6)), List.of(),
-        List.of(new CriterionSpec(UUID.randomUUID(), CriterionKind.CARD_INVOICE_CEILING, true, 50_000L, null, null, CARD)), Set.of(), Map.of(), null);
+        List.of(new CriterionSpec(UUID.randomUUID(), CriterionKind.CARD_INVOICE_CEILING, true, 50_000L, null, null, CARD)), Set.of(), Map.of(), null, Savings.NONE);
     List<Month> months = AnalysisEngine.evaluate(data, List.of(DEC, JAN));
     assertEquals(30_000, check(months.get(0), CriterionKind.CARD_INVOICE_CEILING).items().getFirst().actualCents());
     assertEquals("Nubank", check(months.get(0), CriterionKind.CARD_INVOICE_CEILING).items().getFirst().label());
@@ -145,7 +148,7 @@ class AnalysisEngineTest {
         criterion(CriterionKind.TOTAL_SPENDING_GOALS, true, null, null, null),
         criterion(CriterionKind.REVENUE_GOALS, false, null, null, null)
     );
-    List<Month> months = AnalysisEngine.evaluate(new Data(TODAY, flows, Map.of(), Map.of(), goals, criteria, Set.of(), Map.of(), null), List.of(DEC, JAN));
+    List<Month> months = AnalysisEngine.evaluate(new Data(TODAY, flows, Map.of(), Map.of(), goals, criteria, Set.of(), Map.of(), null, Savings.NONE), List.of(DEC, JAN));
 
     Check food = check(months.get(0), CriterionKind.CATEGORY_GOALS);
     assertEquals("Alimentação", food.items().getFirst().label());
@@ -158,6 +161,74 @@ class AnalysisEngineTest {
     assertEquals(900_000, revenue.items().getFirst().actualCents());
     assertFalse(revenue.passed());
     assertTrue(check(months.get(1), CriterionKind.REVENUE_GOALS).items().getFirst().actualCents() == 0, "em 2027 a receita do ano recomeça");
+  }
+
+  @Test
+  void theForecastMovesTheSavingsGoalToTheReserveAndThenToInvestments() {
+    UUID reserve = UUID.randomUUID();
+    UUID invested = UUID.randomUUID();
+    YearMonth feb = YearMonth.of(2027, 2);
+    List<Flow> flows = List.of(
+        new Flow(LocalDate.of(2026, 12, 5), TransactionType.ENTRADA, BANK, SALARY, 100_000, false, false),
+        // Rendimentos da reserva e do investimento não entram na base dos 30%.
+        new Flow(LocalDate.of(2026, 12, 6), TransactionType.ENTRADA, reserve, SALARY, 10_000, false, false),
+        new Flow(LocalDate.of(2027, 1, 5), TransactionType.ENTRADA, BANK, SALARY, 100_000, false, true),
+        new Flow(LocalDate.of(2027, 1, 6), TransactionType.ENTRADA, invested, SALARY, 1_000, false, true),
+        new Flow(LocalDate.of(2027, 2, 5), TransactionType.ENTRADA, BANK, SALARY, 100_000, false, true)
+    );
+    Map<YearMonth, Long> total = Map.of(DEC, 500_000L, JAN, 500_000L, feb, 500_000L);
+    Map<YearMonth, Long> reserveEnd = Map.of(DEC, 160_000L, JAN, 160_000L, feb, 160_000L);
+    Map<YearMonth, Long> investedEnd = Map.of(DEC, 40_000L, JAN, 40_000L, feb, 40_000L);
+    Savings savings = new Savings(Set.of(invested), investedEnd, Map.of(DEC, 10_000L), Map.of(DEC, 5_000L),
+        List.of(new SavingsGoal(null, null, 30, DEC.atDay(1), null)),
+        List.of(new ReserveGoal(200_000L, null, DEC.atDay(1), null)));
+    List<CriterionSpec> criteria = List.of(criterion(CriterionKind.MIN_RESERVE, true, 200_000L, null, null));
+    Data data = new Data(TODAY, flows, total, Map.of(), List.of(), criteria, Set.of(reserve), reserveEnd, null, savings);
+
+    List<Month> months = AnalysisEngine.evaluate(data, List.of(DEC, JAN, feb));
+    // Dezembro: 30.000 da meta menos os 10.000 já transferidos; o investido não conta com a reserva incompleta.
+    assertMonth(months.get(0), 280_000, 180_000, 40_000, 20_000, 0);
+    // Janeiro: 20.000 completam a reserva e os outros 10.000 vão para os investimentos.
+    assertMonth(months.get(1), 350_000, 200_000, 51_000, 30_000, 0);
+    assertMonth(months.get(2), 420_000, 200_000, 81_000, 30_000, 0);
+    assertFalse(check(months.get(0), CriterionKind.MIN_RESERVE).passed());
+    assertTrue(check(months.get(1), CriterionKind.MIN_RESERVE).passed(), "o critério vê a mesma reserva da previsão");
+    for (Month month : months) {
+      assertEquals(month.endBalanceCents(), month.availableCents() + month.reserveCents() + month.investedCents());
+    }
+    assertEquals(months.get(2), AnalysisEngine.evaluate(data, List.of(feb)).getFirst(),
+        "a previsão acumula desde hoje, sem depender do primeiro mês pedido");
+  }
+
+  @Test
+  void withACompleteReserveInvestingCountsAsSaved() {
+    UUID reserve = UUID.randomUUID();
+    UUID invested = UUID.randomUUID();
+    Savings savings = new Savings(Set.of(invested), Map.of(DEC, 40_000L), Map.of(), Map.of(DEC, 25_000L),
+        List.of(new SavingsGoal(null, 30_000L, null, DEC.atDay(1), null)),
+        List.of(new ReserveGoal(100_000L, null, DEC.atDay(1), null)));
+    Data data = new Data(TODAY, List.of(), Map.of(DEC, 300_000L), Map.of(), List.of(), List.of(), Set.of(reserve),
+        Map.of(DEC, 100_000L), null, savings);
+    assertMonth(AnalysisEngine.evaluate(data, List.of(DEC)).getFirst(), 155_000, 100_000, 45_000, 5_000, 0);
+  }
+
+  @Test
+  void theForecastSavesOnlyWhatFitsAndLeavesPastMonthsAsRecorded() {
+    YearMonth november = YearMonth.of(2026, 11);
+    Savings savings = new Savings(Set.of(), Map.of(), Map.of(), Map.of(),
+        List.of(new SavingsGoal(null, 30_000L, null, november.atDay(1), null)), List.of());
+    List<Flow> flows = List.of(new Flow(LocalDate.of(2027, 1, 5), TransactionType.SAIDA, BANK, FOOD, 5_000, false, true));
+    Data data = new Data(TODAY, flows, Map.of(november, 50_000L, DEC, 20_000L, JAN, 20_000L), Map.of(), List.of(),
+        List.of(), Set.of(), Map.of(), null, savings);
+    List<Month> months = AnalysisEngine.evaluate(data, List.of(november, DEC, JAN));
+    assertMonth(months.get(0), 50_000, 0, 0, 0, 0);
+    assertMonth(months.get(1), 0, 20_000, 0, 20_000, 10_000);
+    assertMonth(months.get(2), -5_000, 20_000, 0, 0, 30_000);
+  }
+
+  private static void assertMonth(Month month, long available, long reserve, long invested, long planned, long missing) {
+    assertEquals(List.of(available, reserve, invested, planned, missing), List.of(month.availableCents(),
+        month.reserveCents(), month.investedCents(), month.plannedSavingsCents(), month.missingSavingsCents()), month.month());
   }
 
   private static CriterionSpec criterion(CriterionKind kind, boolean required, Long amount, Integer percent, Integer months) {

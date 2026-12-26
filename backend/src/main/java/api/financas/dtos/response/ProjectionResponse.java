@@ -11,6 +11,15 @@ import java.util.UUID;
  */
 public record ProjectionResponse(String today, List<Month> months) {
 
+  /**
+   * @param endBalanceCents      patrimônio no fim do mês: a soma das três partes abaixo
+   * @param availableCents       disponível no fim do mês, já sem o que a previsão manda guardar (ADR 0037)
+   * @param reserveCents         reserva de emergência no fim do mês, com o que a previsão manda para ela
+   * @param investedCents        investimentos fora do disponível, com o que a previsão manda para eles
+   * @param plannedSavingsCents  quanto a previsão supõe guardar no mês: o que falta da meta de poupança e
+   *                             cabe no disponível; zero num mês encerrado
+   * @param missingSavingsCents  a parte da meta de poupança que não cabe no disponível
+   */
   public record Month(
       String month,
       long revenueCents,
@@ -18,6 +27,11 @@ public record ProjectionResponse(String today, List<Month> months) {
       long surplusCents,
       long installmentsCents,
       long endBalanceCents,
+      long availableCents,
+      long reserveCents,
+      long investedCents,
+      long plannedSavingsCents,
+      long missingSavingsCents,
       List<Check> checks
   ) { }
 

@@ -22,6 +22,7 @@ type AccountNaming = {
   type: keyof typeof accountTypeLabel;
   institutionName: string | null;
   emergencyReserve?: boolean;
+  countsAsAvailable?: boolean;
 };
 
 /** Compara nomes sem diferenciar maiúsculas, acentos e espaços repetidos. */
@@ -39,9 +40,10 @@ export function distinctInstitution(account: AccountNaming): string | null {
   return institution && !sameName(institution, account.label) ? institution : null;
 }
 
-/** Linha de apoio sob o nome da conta: o tipo, a instituição (se não repetir o nome) e se é reserva. */
+/** Linha de apoio sob o nome da conta: o tipo, a instituição (se não repetir o nome) e se é reserva ou investimento disponível. */
 export function accountDetail(account: AccountNaming): string {
-  return [accountTypeLabel[account.type], distinctInstitution(account), account.emergencyReserve ? 'Reserva de emergência' : null]
+  const part = account.emergencyReserve ? 'Reserva de emergência' : account.countsAsAvailable ? 'Disponível' : null;
+  return [accountTypeLabel[account.type], distinctInstitution(account), part]
     .filter(Boolean)
     .join(' · ');
 }

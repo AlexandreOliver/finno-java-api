@@ -71,8 +71,8 @@ class CreditCardIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = thisMonth.minusMonths(6).atDay(1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Nubank", 100_000, openedOn, null, null, null));
-    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Nubank", 0, openedOn, 6, 13, null));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Nubank", 100_000, openedOn, null, null, null, null));
+    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Nubank", 0, openedOn, 6, 13, null, null));
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
 
     LocalDateTime purchasedAt = thisMonth.minusMonths(1).atDay(10).atTime(12, 0);
@@ -144,8 +144,8 @@ class CreditCardIntegrationTest {
   void onlyCardsHaveInvoicesAndDays() {
     assertThrows(ResponseStatusException.class, () -> cardInvoiceService.invoices(owner, bank.id(), TIME_ZONE));
     assertThrows(ResponseStatusException.class, () -> accountService.create(owner, new CreateAccountRequest(
-        "Outro", AccountType.CREDIT_CARD, null, 0, LocalDate.now(), null, 13, null)));
+        "Outro", AccountType.CREDIT_CARD, null, 0, LocalDate.now(), null, 13, null, null)));
     assertThrows(ResponseStatusException.class, () -> accountService.create(owner, new CreateAccountRequest(
-        "Outro", AccountType.BANK, null, 0, LocalDate.now(), 6, 13, null)));
+        "Outro", AccountType.BANK, null, 0, LocalDate.now(), 6, 13, null, null)));
   }
 }

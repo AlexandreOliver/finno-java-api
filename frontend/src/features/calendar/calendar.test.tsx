@@ -22,7 +22,8 @@ const december: DailyBudget = {
     if (index === 1) {
       return day('2026-12', 2, {
         limitCents: 2041, spentCents: 6430,
-        entries: [{ kind: 'DAILY', description: 'Feira', categoryLabel: 'Alimentação', amountCents: 6430, pending: false, installment: 1, installments: 1 }],
+        entries: [{ kind: 'DAILY', description: 'Feira', categoryLabel: 'Alimentação', amountCents: 6430, pending: false, installment: 1, installments: 1 },
+          { kind: 'OUTSIDE_EXPENSE', description: 'Conserto', categoryLabel: 'Carro', amountCents: 90000, pending: false, installment: 1, installments: 1 }],
       });
     }
     if (index === 9) {

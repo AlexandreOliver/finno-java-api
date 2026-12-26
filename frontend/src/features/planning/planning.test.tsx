@@ -24,11 +24,11 @@ const NOW = '2026-12-20T10:00';
 
 const bank: Account = {
   id: 'bank', label: 'Conta', type: 'BANK', institutionName: null, balanceCents: 100000, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: null, dueDay: null,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: null, dueDay: null,
 };
 const card: Account = {
   id: 'card', label: 'Cartão', type: 'CREDIT_CARD', institutionName: null, balanceCents: 0, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: 6, dueDay: 13,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
   { id: 'cat-home', label: 'Moradia', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
@@ -48,8 +48,10 @@ const occurrence = (dueOn: string, overrides: Partial<PlannedOccurrence> = {}): 
 });
 
 const projected = (month: string, surplusCents: number, endBalanceCents: number): ProjectionMonth => ({
-  month, revenueCents: 480000, expenseCents: 480000 - surplusCents, surplusCents, installmentsCents: 0, endBalanceCents, checks: [],
+  month, revenueCents: 480000, expenseCents: 480000 - surplusCents, surplusCents, installmentsCents: 0, endBalanceCents,
+  availableCents: endBalanceCents, reserveCents: 0, investedCents: 0, plannedSavingsCents: 0, missingSavingsCents: 0, checks: [],
 });
+const allAvailable = (cents: number) => ({ availableCents: cents, reserveCents: 0, investedCents: 0, totalCents: cents });
 const projection = { today: '2026-12-20', months: [projected('2026-12', 480000, 580000), projected('2027-01', -80000, 500000)] };
 
 afterEach(() => {
@@ -226,15 +228,28 @@ describe('planejamento', () => {
 
   test('a evolução do patrimônio diz se cresce ou diminui a partir de hoje', () => {
     const props = { months: projection.months, onSelect: vi.fn(), selectedMonth: '2026-12' };
-    const { rerender } = render(<NetWorthChart {...props} todayCents={400000} />);
+    const { rerender } = render(<NetWorthChart {...props} today={allAvailable(400000)} />);
     expect(screen.getByText(/^Cresce R\$\s1\.000,00 até jan\/2027/).textContent).toMatch(/\(\+ 25%\)/);
     fireEvent.focus(screen.getByRole('button', { name: /^Janeiro de 2027: patrimônio de R\$\s5\.000,00/ }));
     expect(screen.getByTestId('chart-tooltip').textContent).toMatch(/No mês−\sR\$\s800,00/);
 
-    rerender(<NetWorthChart {...props} todayCents={625000} />);
+    rerender(<NetWorthChart {...props} today={allAvailable(625000)} />);
     expect(screen.getByText(/^Diminui R\$\s1\.250,00 até jan\/2027/).textContent).toMatch(/\(− 20%\)/);
-    rerender(<NetWorthChart {...props} todayCents={500000} />);
+    rerender(<NetWorthChart {...props} today={allAvailable(500000)} />);
     expect(screen.getByText('Fica igual até jan/2027')).toBeTruthy();
+  });
+
+  test('a previsão mostra o disponível à parte e avisa quando a meta de poupança não cabe', () => {
+    const split = { availableCents: 300000, reserveCents: 100000, investedCents: 0, totalCents: 400000 };
+    const months = [
+      { ...projected('2026-12', 0, 400000), availableCents: 0, reserveCents: 400000, plannedSavingsCents: 300000, missingSavingsCents: 20000 },
+      { ...projected('2027-01', -50000, 350000), availableCents: -50000, reserveCents: 400000, missingSavingsCents: 320000 },
+    ];
+    render(<NetWorthChart months={months} onSelect={vi.fn()} selectedMonth="2026-12" today={split} />);
+    fireEvent.focus(screen.getByRole('button', { name: /^Dezembro de 2026: patrimônio de R\$\s4\.000,00 no fim do mês, R\$\s0,00 disponível/ }));
+    expect(screen.getByTestId('chart-tooltip').textContent).toMatch(/DisponívelR\$\s0,00ReservaR\$\s4\.000,00InvestidoR\$\s0,00A guardar no mêsR\$\s3\.000,00/);
+    expect(screen.getByText(/não cabe em dez\/2026: faltam R\$\s200,00 no disponível\. O mesmo acontece em mais 1 mês\./)).toBeTruthy();
+    expect(screen.getByText(/O disponível fica negativo em jan\/2027/)).toBeTruthy();
   });
 
   test('o saldo de cada mês desce abaixo do zero quando falta dinheiro', () => {

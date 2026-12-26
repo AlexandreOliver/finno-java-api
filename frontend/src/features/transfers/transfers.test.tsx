@@ -12,8 +12,8 @@ const { authorizedFetch } = await import('../auth/api/authApi');
 const authorizedFetchMock = vi.mocked(authorizedFetch);
 
 const accounts: Account[] = [
-  { id: 'cash', label: 'Carteira', type: 'CASH', institutionName: null, balanceCents: 5010, upcomingCents: 0, openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: null, dueDay: null },
-  { id: 'bank', label: 'Conta corrente', type: 'BANK', institutionName: 'Banco Exemplo', balanceCents: 120020, upcomingCents: 0, openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: null, dueDay: null },
+  { id: 'cash', label: 'Carteira', type: 'CASH', institutionName: null, balanceCents: 5010, upcomingCents: 0, openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: null, dueDay: null },
+  { id: 'bank', label: 'Conta corrente', type: 'BANK', institutionName: 'Banco Exemplo', balanceCents: 120020, upcomingCents: 0, openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: null, dueDay: null },
 ];
 
 const transfer: Transfer = {

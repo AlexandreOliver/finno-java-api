@@ -6,6 +6,7 @@ import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
+import { splitBalance } from '../../accounts/model/account';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { fetchProjection } from '../../analysis/api/analysisApi';
 import { createPlannedItem, deletePlannedItem, fetchOccurrences, fetchPlannedItems, updatePlannedItem } from '../api/plannedApi';
@@ -146,9 +147,9 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
 
       <section aria-labelledby="planning-worth-title" className="panel flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline gap-x-2.5">
-          <h2 className="text-sm font-semibold" id="planning-worth-title">Evolução do patrimônio</h2>
+          <h2 className="text-sm font-semibold" id="planning-worth-title">Evolução do patrimônio e do disponível</h2>
           <span className="text-xs text-finno-muted">
-            todas as contas no fim de cada mês, com o já lançado e os planejados; gastos que você não planejou ficam de fora
+            no fim de cada mês, com o já lançado, os planejados e a meta de poupança guardada todo mês; gastos que você não planejou ficam de fora
           </span>
         </div>
         {projection.error && <ErrorNote message={projection.error} onRetry={projection.reload} />}
@@ -158,7 +159,7 @@ export default function PlanningPage({ now, timeZone }: PlanningPageProps) {
             months={projection.data.months}
             onSelect={setSelectedMonth}
             selectedMonth={selectedMonth}
-            todayCents={accounts.reduce((sum, account) => sum + account.balanceCents, 0)}
+            today={splitBalance(accounts)}
           />
         )}
       </section>

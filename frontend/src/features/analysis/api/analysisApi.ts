@@ -47,7 +47,8 @@ function isCheck(value: unknown): boolean {
 function isProjection(value: unknown): value is Projection {
   return isRecord(value) && typeof value.today === 'string' && Array.isArray(value.months) && value.months.every(month =>
     isRecord(month) && typeof month.month === 'string'
-    && ['revenueCents', 'expenseCents', 'surplusCents', 'installmentsCents', 'endBalanceCents'].every(key => isInt(month[key]))
+    && ['revenueCents', 'expenseCents', 'surplusCents', 'installmentsCents', 'endBalanceCents',
+      'availableCents', 'reserveCents', 'investedCents', 'plannedSavingsCents', 'missingSavingsCents'].every(key => isInt(month[key]))
     && Array.isArray(month.checks) && month.checks.every(isCheck));
 }
 
@@ -61,12 +62,15 @@ function isSimulation(value: unknown): value is SimulationResult {
     && isIntOrNull(value.recommendedInstallments) && Array.isArray(value.options) && value.options.every(option =>
       isRecord(option)
       && ['installments', 'amountCents', 'installmentCents', 'firstInstallmentCents', 'minBalanceCents',
+        'minAvailableCents', 'savingsCutCents',
         'newRequiredFailures', 'newDesirableFailures', 'existingFailures'].every(key => isInt(option[key]))
       && typeof option.lastMonth === 'string' && typeof option.minBalanceMonth === 'string'
+      && typeof option.minAvailableMonth === 'string' && typeof option.usesReserve === 'boolean'
       && typeof option.passesRequired === 'boolean'
       && Array.isArray(option.failures) && option.failures.every(isFailure)
       && Array.isArray(option.months) && option.months.every(month =>
-        isRecord(month) && typeof month.month === 'string' && isInt(month.surplusCents) && isInt(month.endBalanceCents)));
+        isRecord(month) && typeof month.month === 'string' && isInt(month.surplusCents) && isInt(month.endBalanceCents)
+        && isInt(month.availableCents)));
 }
 
 async function readJson<T>(response: Response, check: (value: unknown) => value is T, invalid: string): Promise<T> {

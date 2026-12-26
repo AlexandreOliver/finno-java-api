@@ -43,6 +43,9 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
   o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do
   mês e a variação sobre o anterior. Os números vêm de `/api/v1/summary/*`.
+  Havendo reserva ou investimentos à parte, uma primeira faixa mostra o disponível, a reserva, o
+  investido e o patrimônio, o gráfico ganha a linha do disponível, e o menu lateral destaca o disponível;
+  Contas mostra a mesma divisão ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)).
 - **Transações:** receitas, despesas e **transferências** na mesma lista
   (`/api/v1/movements`). Abre no mês atual, com setas para os meses anteriores e a
   opção "Todo o período"; busca na descrição (e, nas transferências, no nome das
@@ -87,7 +90,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
 - **Planejamento:** receitas e despesas planejadas (uma vez, mensal ou anual),
   que não mudam saldo até serem lançadas. No alto, a **Evolução do patrimônio**
   mostra em linha o patrimônio previsto no fim de cada mês e quanto ele cresce ou diminui a partir
-  de hoje, e o **Saldo de cada mês**, em barras acima ou abaixo do zero, o que sobra ou falta. O gráfico
+  de hoje, com a linha do disponível, que supõe a meta de poupança guardada todo mês e avisa quando ela
+  não cabe ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)), e o **Saldo de cada mês**, em barras acima ou abaixo do zero, o que sobra ou falta. O gráfico
   **Planejado por mês** traz duas barras por mês, receitas e despesas previstas, dos
   próximos doze meses; clicar num mês de qualquer gráfico (ou usar as setas) abre a lista **Planejados do mês**,
   com os totais, as ocorrências e, recolhidas, as atrasadas dos últimos doze meses
@@ -116,11 +120,12 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   direita (no celular, por último), os critérios, cada um obrigatório ou
   desejável, criados e editados no painel lateral. O simulador destaca a opção
   recomendada e mostra, para cada número de parcelas, o valor da parcela, o menor
-  patrimônio e as falhas novas.
+  disponível e as falhas novas, e avisa quando a compra só cabe usando a reserva ou os investimentos
+  ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)).
 - **Análise financeira:** os **Indicadores** (gasto médio de 6 e de 12 meses, gasto em 12 meses, no ano
   e no ano anterior, receita média, taxa de poupança e a reserva de emergência em meses de gasto,
   [ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)) e a projeção dos próximos 12 meses. Cada mês mostra a
-  sobra, o patrimônio e quantos critérios falham; clicar abre as contas do mês e
+  sobra, o disponível, o patrimônio e quantos critérios falham; clicar abre as contas do mês e
   cada critério. "Editar critérios" leva ao Simulador. Na visão geral, o bloco **Critérios do mês**
   mostra o resultado no mês escolhido
   ([ADR 0028](../docs/decisions/0028-criterios-projecao-e-simulacao.md)).
@@ -129,6 +134,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   nas contas planejadas e parcelas. Clicar num dia mostra os lançamentos e o efeito dele no limite dos
   próximos; embaixo, a conta do limite linha a linha
   ([ADR 0036](../docs/decisions/0036-calendario-de-limite-diario.md)).
+  O que entra ou sai da reserva e dos investimentos aparece no dia, sem mexer no limite
+  ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)).
 - **Categorias:** Despesas | Receitas e Mês | Ano. Um ranking das categorias no
   período, com barra, traço na média dos 6 meses anteriores (ou no total do ano
   anterior) e a diferença, em vezes acima de 100%; ao lado, a categoria escolhida, com colunas mês a mês,

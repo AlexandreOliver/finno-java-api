@@ -82,6 +82,8 @@ export interface GoalProgress {
   status: GoalStatus;
   /** Poupança e reserva: há contas marcadas como reserva de emergência. */
   usesReserveAccounts: boolean;
+  /** A reserva alcança a meta do mês: a poupança conta também o que vai para investimentos (ADR 0037). */
+  reserveComplete: boolean;
   /** Reserva: o mês em que o alvo é alcançado no ritmo dos últimos meses. */
   estimatedCompletion: string | null;
 }

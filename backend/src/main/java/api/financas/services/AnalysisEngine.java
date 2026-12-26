@@ -11,6 +11,7 @@ import api.financas.enums.TransactionType;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,19 +48,39 @@ final class AnalysisEngine {
    * já foi lançado (inclusive parcelas futuras); os pendentes se somam a ele aqui.
    * {@code realizedReserveEnd} é o mesmo, só nas contas de reserva ({@code reserveAccounts}; ADR
    * 0030). {@code firstMonth} é o mês da conta aberta mais cedo: os meses antes dele não entram no
-   * gasto médio.
+   * gasto médio. {@code savings} é o que a previsão do disponível usa (ADR 0037).
    */
   record Data(LocalDate today, List<Flow> flows, Map<YearMonth, Long> realizedEndBalance, Map<UUID, Card> cards,
               List<GoalSpec> goals, List<CriterionSpec> criteria, Set<UUID> reserveAccounts,
-              Map<YearMonth, Long> realizedReserveEnd, YearMonth firstMonth) {
+              Map<YearMonth, Long> realizedReserveEnd, YearMonth firstMonth, Savings savings) {
 
     Data withExtra(List<Flow> extra) {
       List<Flow> all = new ArrayList<>(flows);
       all.addAll(extra);
       return new Data(today, all, realizedEndBalance, cards, goals, criteria, reserveAccounts, realizedReserveEnd,
-          firstMonth);
+          firstMonth, savings);
     }
   }
+
+  /** Uma meta de poupança: {@code amountCents} ou {@code percent} das receitas da categoria (ou de todas). */
+  record SavingsGoal(UUID categoryId, Long amountCents, Integer percent, LocalDate startsOn, LocalDate endsOn) { }
+
+  /** Uma meta de reserva: {@code amountCents} ou {@code months} meses do gasto médio. */
+  record ReserveGoal(Long amountCents, Integer months, LocalDate startsOn, LocalDate endsOn) { }
+
+  /**
+   * O que separa o disponível do resto (ADR 0037): os investimentos fora dele e o saldo deles no fim de
+   * cada mês, só com o lançado; o que as transferências puseram na reserva e nesses investimentos em
+   * cada mês; e as metas de poupança e de reserva.
+   */
+  record Savings(Set<UUID> investedAccounts, Map<YearMonth, Long> realizedInvestedEnd,
+                 Map<YearMonth, Long> reserveTransfers, Map<YearMonth, Long> investedTransfers,
+                 List<SavingsGoal> goals, List<ReserveGoal> reserveGoals) {
+    static final Savings NONE = new Savings(Set.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of());
+  }
+
+  /** As três partes do patrimônio no fim de um mês, o que a previsão guarda nele e o que não coube. */
+  record Parts(long available, long reserve, long invested, long plannedSavings, long missingSavings) { }
 
   /** Quantos meses anteriores entram no gasto médio da reserva (ADR 0030). */
   static final int AVERAGE_MONTHS = 6;
@@ -93,7 +114,7 @@ final class AnalysisEngine {
 
   /**
    * A reserva no fim do mês: o saldo das contas de reserva, com os pendentes delas; sem contas de
-   * reserva, o patrimônio total (ADR 0030).
+   * reserva, o patrimônio total (ADR 0030). Não supõe nada guardado.
    */
   static long reserveEnd(Data data, YearMonth month) {
     if (data.reserveAccounts().isEmpty()) {
@@ -101,6 +122,106 @@ final class AnalysisEngine {
     }
     return data.realizedReserveEnd().getOrDefault(month, 0L)
         + pendingUntil(data, month, flow -> data.reserveAccounts().contains(flow.accountId()));
+  }
+
+  /**
+   * O disponível, a reserva e o investido no fim de cada mês pedido (ADR 0037). Do mês atual em diante,
+   * supõe que o que falta da meta de poupança do mês sai do disponível e vai para a reserva, até ela
+   * completar a meta de reserva, e depois para os investimentos. Só guarda o que cabe no disponível:
+   * o resto da meta fica em {@code missingSavings} e não passa para o mês seguinte. O patrimônio não
+   * muda. Num mês encerrado, valem os saldos lançados.
+   */
+  static Map<YearMonth, Parts> parts(Data data, List<YearMonth> months) {
+    Map<YearMonth, Parts> result = new HashMap<>();
+    YearMonth current = YearMonth.from(data.today());
+    YearMonth last = months.getLast();
+    for (YearMonth month : months) {
+      if (month.isBefore(current)) {
+        result.put(month, recordedParts(data, month));
+      }
+    }
+    long toReserve = 0;
+    long toInvested = 0;
+    // A previsão acumula desde o mês atual, mesmo que o primeiro mês pedido seja depois dele.
+    for (YearMonth month = current; !month.isAfter(last); month = month.plusMonths(1)) {
+      Parts recorded = recordedParts(data, month);
+      long reserve = recorded.reserve() + toReserve;
+      long available = recorded.available() - toReserve - toInvested;
+      long missing = Math.max(0, savingsTarget(data, month) - Math.max(0, savedIn(data, month)));
+      long planned = Math.min(missing, Math.max(0, available));
+      Long target = reserveTarget(data, month);
+      long reservePart = target == null ? planned : Math.min(planned, Math.max(0, target - reserve));
+      toReserve += reservePart;
+      toInvested += planned - reservePart;
+      result.put(month, new Parts(available - planned, reserve + reservePart,
+          recorded.invested() + toInvested, planned, missing - planned));
+    }
+    return result;
+  }
+
+  /** As três partes com o lançado e os pendentes de cada conta, sem supor nada guardado. */
+  private static Parts recordedParts(Data data, YearMonth month) {
+    Set<UUID> investedAccounts = data.savings().investedAccounts();
+    long reserve = data.realizedReserveEnd().getOrDefault(month, 0L)
+        + pendingUntil(data, month, flow -> data.reserveAccounts().contains(flow.accountId()));
+    long invested = data.savings().realizedInvestedEnd().getOrDefault(month, 0L)
+        + pendingUntil(data, month, flow -> investedAccounts.contains(flow.accountId()));
+    return new Parts(endBalance(data, month) - reserve - invested, reserve, invested, 0, 0);
+  }
+
+  /**
+   * Quanto as metas de poupança do mês pedem: o maior entre a do total e a soma das de categorias, como
+   * no calendário (ADR 0036). O que cai direto na reserva ou num investimento não entra na base.
+   */
+  private static long savingsTarget(Data data, YearMonth month) {
+    long total = 0;
+    long byCategory = 0;
+    for (SavingsGoal goal : data.savings().goals()) {
+      if (!inEffect(goal.startsOn(), goal.endsOn(), month.atDay(1))) {
+        continue;
+      }
+      long target = goal.amountCents() != null ? goal.amountCents()
+          : ceilPercent(goal.percent(), sum(data, flow -> inMonth(flow, month) && flow.type() == TransactionType.ENTRADA
+              && (goal.categoryId() == null || goal.categoryId().equals(flow.categoryId()))
+              && !data.reserveAccounts().contains(flow.accountId())
+              && !data.savings().investedAccounts().contains(flow.accountId())));
+      if (goal.categoryId() == null) {
+        total += target;
+      } else {
+        byCategory += target;
+      }
+    }
+    return Math.max(total, byCategory);
+  }
+
+  /** O já guardado no mês: o que foi para a reserva e, com ela completa, também para os investimentos. */
+  private static long savedIn(Data data, YearMonth month) {
+    long saved = data.savings().reserveTransfers().getOrDefault(month, 0L);
+    Long target = reserveTarget(data, month);
+    boolean complete = !data.reserveAccounts().isEmpty() && target != null
+        && isReserveComplete(data.realizedReserveEnd().getOrDefault(month, 0L), target);
+    return complete ? saved + data.savings().investedTransfers().getOrDefault(month, 0L) : saved;
+  }
+
+  /** Uma meta de zero, sem gasto médio ainda, não diz que a reserva está pronta. */
+  static boolean isReserveComplete(long reserve, long target) {
+    return target > 0 && reserve >= target;
+  }
+
+  /** O alvo da meta de reserva do mês; nulo sem meta, ou enquanto não há gasto médio para calculá-lo. */
+  private static Long reserveTarget(Data data, YearMonth month) {
+    for (ReserveGoal goal : data.savings().reserveGoals()) {
+      if (inEffect(goal.startsOn(), goal.endsOn(), month.atDay(1))) {
+        long target = goal.amountCents() != null ? goal.amountCents()
+            : goal.months() * averageExpense(data, month, AVERAGE_MONTHS).cents();
+        return target > 0 ? target : null;
+      }
+    }
+    return null;
+  }
+
+  private static boolean inEffect(LocalDate startsOn, LocalDate endsOn, LocalDate unit) {
+    return !startsOn.isAfter(unit) && (endsOn == null || !endsOn.isBefore(unit));
   }
 
   /** O que foi lançado até o fim do mês, sem os pendentes: nas contas de reserva, ou no total. */
@@ -112,9 +233,11 @@ final class AnalysisEngine {
 
   /**
    * Avalia os meses. A reserva mínima compara a reserva no fim do mês com os meses do gasto médio
-   * dos {@value #AVERAGE_MONTHS} meses anteriores a ele (ADR 0030).
+   * dos {@value #AVERAGE_MONTHS} meses anteriores a ele (ADR 0030); com contas de reserva, conta também
+   * o que a previsão manda para ela (ADR 0037).
    */
   static List<Month> evaluate(Data data, List<YearMonth> months) {
+    Map<YearMonth, Parts> parts = parts(data, months);
     List<long[]> totals = new ArrayList<>();
     for (YearMonth month : months) {
       long revenue = sum(data, flow -> inMonth(flow, month) && flow.type() == TransactionType.ENTRADA);
@@ -127,6 +250,8 @@ final class AnalysisEngine {
     for (int index = 0; index < months.size(); index++) {
       YearMonth month = months.get(index);
       long[] row = totals.get(index);
+      Parts split = parts.get(month);
+      long reserve = data.reserveAccounts().isEmpty() ? row[3] : split.reserve();
       long revenue = row[0];
       long expense = row[1];
       long installments = row[2];
@@ -136,7 +261,7 @@ final class AnalysisEngine {
       for (CriterionSpec criterion : data.criteria()) {
         List<Item> items = switch (criterion.kind()) {
           case MIN_SURPLUS -> List.of(atLeast(null, surplus, criterion.amountCents()));
-          case MIN_RESERVE -> List.of(atLeast(null, reserveEnd(data, month), criterion.amountCents() != null
+          case MIN_RESERVE -> List.of(atLeast(null, reserve, criterion.amountCents() != null
               ? criterion.amountCents()
               : criterion.months() * averageExpense(data, month, AVERAGE_MONTHS).cents()));
           case MIN_SAVINGS_RATE -> List.of(atLeast(null, surplus, ceilPercent(criterion.percent(), revenue)));
@@ -149,7 +274,8 @@ final class AnalysisEngine {
         checks.add(new Check(criterion.id(), criterion.kind(), criterion.required(),
             items.stream().allMatch(Item::passed), items));
       }
-      result.add(new Month(month.toString(), revenue, expense, surplus, installments, balance, checks));
+      result.add(new Month(month.toString(), revenue, expense, surplus, installments, balance, split.available(),
+          split.reserve(), split.invested(), split.plannedSavings(), split.missingSavings(), checks));
     }
     return result;
   }
@@ -211,7 +337,7 @@ final class AnalysisEngine {
 
   private static boolean inEffect(GoalSpec goal, YearMonth month) {
     LocalDate unit = goal.period() == GoalPeriod.MONTHLY ? month.atDay(1) : LocalDate.of(month.getYear(), 1, 1);
-    return !goal.startsOn().isAfter(unit) && (goal.endsOn() == null || !goal.endsOn().isBefore(unit));
+    return inEffect(goal.startsOn(), goal.endsOn(), unit);
   }
 
   private static long ceilPercent(int percent, long revenue) {

@@ -27,6 +27,8 @@ export interface Account {
   dueDay: number | null;
   /** Faz parte da reserva de emergência (ADR 0030); nunca num cartão. */
   emergencyReserve: boolean;
+  /** Um investimento que conta como saldo disponível (ADR 0037); falso nos outros tipos e na reserva. */
+  countsAsAvailable: boolean;
 }
 
 export interface CreateAccountInput {
@@ -42,6 +44,7 @@ export interface CreateAccountInput {
   dueDay: number | null;
   /** Faz parte da reserva de emergência (ADR 0030); falso no cartão. */
   emergencyReserve: boolean;
+  countsAsAvailable: boolean;
 }
 
 /** Campos editáveis de uma conta (ADR 0015). O tipo não muda. */
@@ -54,6 +57,25 @@ export interface UpdateAccountInput {
   closingDay: number | null;
   dueDay: number | null;
   emergencyReserve: boolean;
+  countsAsAvailable: boolean;
+}
+
+/** As três partes do patrimônio (ADR 0037). Os cartões descontam do disponível. */
+export type BalanceParts = { availableCents: number; reserveCents: number; investedCents: number; totalCents: number };
+
+export function isOutsideAvailable(account: Pick<Account, 'type' | 'emergencyReserve' | 'countsAsAvailable'>): boolean {
+  return account.emergencyReserve || (account.type === 'INVESTMENT' && !account.countsAsAvailable);
+}
+
+/** Divide o saldo de hoje em disponível, reserva e investido, com a mesma regra da API. */
+export function splitBalance(accounts: Account[]): BalanceParts {
+  const parts = { availableCents: 0, reserveCents: 0, investedCents: 0, totalCents: 0 };
+  for (const account of accounts) {
+    const part = !isOutsideAvailable(account) ? 'availableCents' : account.emergencyReserve ? 'reserveCents' : 'investedCents';
+    parts[part] += account.balanceCents;
+    parts.totalCents += account.balanceCents;
+  }
+  return parts;
 }
 
 /** Situação de uma fatura no dia de hoje (ADR 0025). */

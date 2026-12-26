@@ -12,9 +12,11 @@ import api.financas.dtos.response.SimulationResponse.Option;
 import api.financas.dtos.response.StatisticsResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
+import api.financas.entity.GoalEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.enums.GoalKind;
+import api.financas.enums.MoneyBucket;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
@@ -28,6 +30,9 @@ import api.financas.services.AnalysisEngine.CriterionSpec;
 import api.financas.services.AnalysisEngine.Data;
 import api.financas.services.AnalysisEngine.Flow;
 import api.financas.services.AnalysisEngine.GoalSpec;
+import api.financas.services.AnalysisEngine.ReserveGoal;
+import api.financas.services.AnalysisEngine.Savings;
+import api.financas.services.AnalysisEngine.SavingsGoal;
 import api.financas.services.PlannedItemService.PendingAmount;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -91,7 +96,8 @@ public class AnalysisService {
   /**
    * Simula a compra em cada número de parcelas, de 1 até o máximo pedido, nos meses do atual até o
    * fim das parcelas (pelo menos {@value #SIMULATION_MONTHS}). Recomenda a opção sem falha nova em
-   * critério obrigatório e com menos falhas novas nos desejáveis; no empate, a de menos parcelas.
+   * critério obrigatório, de preferência uma que não use a reserva (ADR 0037), e com menos falhas novas
+   * nos desejáveis; no empate, a de menos parcelas.
    */
   @Transactional(readOnly = true)
   public SimulationResponse simulate(UserEntity owner, SimulationRequest request, String timeZone) {
@@ -157,6 +163,7 @@ public class AnalysisService {
       }
       int newRequired = (int) failures.stream().filter(Failure::required).count();
       Month lowest = evaluated.stream().min(Comparator.comparingLong(Month::endBalanceCents)).orElseThrow();
+      Month lowestAvailable = evaluated.stream().min(Comparator.comparingLong(Month::availableCents)).orElseThrow();
       options.add(new Option(
           count,
           total,
@@ -165,17 +172,22 @@ public class AnalysisService {
           purchaseMonth.plusMonths(count - 1L).toString(),
           lowest.endBalanceCents(),
           lowest.month(),
+          lowestAvailable.availableCents(),
+          lowestAvailable.month(),
+          account.bucket() != MoneyBucket.AVAILABLE || drainsAvailable(baseline, evaluated),
+          Math.max(0, plannedSavings(baseline) - plannedSavings(evaluated)),
           newRequired == 0,
           newRequired,
           failures.size() - newRequired,
           existing[0],
           failures,
-          evaluated.stream().map(month -> new MonthSummary(month.month(), month.surplusCents(), month.endBalanceCents())).toList()
+          evaluated.stream().map(month -> new MonthSummary(month.month(), month.surplusCents(), month.endBalanceCents(),
+              month.availableCents())).toList()
       ));
     }
     Integer recommended = options.stream()
         .filter(Option::passesRequired)
-        .min(Comparator.comparingInt(Option::newDesirableFailures).thenComparingInt(Option::installments))
+        .min(Comparator.comparing(Option::usesReserve).thenComparingInt(Option::newDesirableFailures).thenComparingInt(Option::installments))
         .map(Option::installments)
         .orElse(null);
     return new SimulationResponse(range.getFirst().toString(), range.getLast().toString(), recommended, options);
@@ -268,6 +280,21 @@ public class AnalysisService {
         .sum();
   }
 
+  /** A compra deixa o disponível de algum mês negativo, ou mais negativo do que já ficaria sem ela. */
+  private static boolean drainsAvailable(List<Month> baseline, List<Month> evaluated) {
+    for (int index = 0; index < evaluated.size(); index++) {
+      long available = evaluated.get(index).availableCents();
+      if (available < 0 && available < baseline.get(index).availableCents()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static long plannedSavings(List<Month> months) {
+    return months.stream().mapToLong(Month::plannedSavingsCents).sum();
+  }
+
   private interface FailureVisitor {
     void visit(Check check, Item item);
   }
@@ -294,8 +321,10 @@ public class AnalysisService {
    * mês com o que já foi lançado.
    */
   private Data load(UserEntity owner, List<YearMonth> range, LocalDate today, String timeZone) {
-    YearMonth first = range.getFirst();
     YearMonth last = range.getLast();
+    YearMonth current = YearMonth.from(today);
+    // A previsão do disponível acumula desde o mês atual (ADR 0037).
+    YearMonth first = range.getFirst().isAfter(current) ? current : range.getFirst();
     YearMonth earliest = first.minusMonths(AnalysisEngine.AVERAGE_MONTHS + 1L);
     LocalDate january = LocalDate.of(first.getYear(), 1, 1);
     LocalDate loadFrom = earliest.atDay(1).isBefore(january) ? earliest.atDay(1) : january;
@@ -304,22 +333,31 @@ public class AnalysisService {
 
     List<AccountEntity> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
     Set<UUID> reserveAccounts = new HashSet<>();
+    Set<UUID> investedAccounts = new HashSet<>();
     for (AccountEntity account : accounts) {
-      if (account.isEmergencyReserve()) {
-        reserveAccounts.add(account.getId());
+      switch (account.bucket()) {
+        case RESERVE -> reserveAccounts.add(account.getId());
+        case INVESTED -> investedAccounts.add(account.getId());
+        case AVAILABLE -> { }
       }
     }
     List<AnalysisEntry> entries = ledgerEntryRepository.findForAnalysis(owner.getId(), loadFrom.atStartOfDay(), toExclusive);
     Map<YearMonth, Long> realizedEnd = endBalances(accounts, entries, earliest, last,
         ledgerEntryRepository.sumFrom(owner.getId(), toExclusive), account -> true);
-    Map<YearMonth, Long> realizedReserveEnd = reserveAccounts.isEmpty() ? Map.of()
-        : endBalances(accounts, entries, earliest, last,
-            ledgerEntryRepository.sumFromInAccounts(owner.getId(), reserveAccounts, toExclusive),
-            account -> reserveAccounts.contains(account.getId()));
+    Map<YearMonth, Long> realizedReserveEnd = endBalancesIn(owner, reserveAccounts, accounts, entries, earliest, last, toExclusive);
+    Map<YearMonth, Long> realizedInvestedEnd = endBalancesIn(owner, investedAccounts, accounts, entries, earliest, last, toExclusive);
+    Map<YearMonth, Long> reserveTransfers = new HashMap<>();
+    Map<YearMonth, Long> investedTransfers = new HashMap<>();
 
     List<Flow> flows = new ArrayList<>();
     for (AnalysisEntry entry : entries) {
       if (entry.kind() == MovementKind.TRANSFERENCIA) {
+        YearMonth month = YearMonth.from(entry.occurredAt());
+        if (reserveAccounts.contains(entry.accountId())) {
+          reserveTransfers.merge(month, (long) entry.amount(), Long::sum);
+        } else if (investedAccounts.contains(entry.accountId())) {
+          investedTransfers.merge(month, (long) entry.amount(), Long::sum);
+        }
         continue;
       }
       TransactionType type = entry.kind() == MovementKind.ENTRADA ? TransactionType.ENTRADA : TransactionType.SAIDA;
@@ -337,12 +375,23 @@ public class AnalysisService {
         cards.put(account.getId(), new Card(account.getId(), account.getLabel(), account.getClosingDay()));
       }
     }
-    List<GoalSpec> goals = goalRepository.findAllOwned(owner.getId()).stream()
+    List<GoalEntity> ownedGoals = goalRepository.findAllOwned(owner.getId());
+    List<GoalSpec> goals = ownedGoals.stream()
         .filter(goal -> goal.getKind() == GoalKind.SAIDA || goal.getKind() == GoalKind.ENTRADA)
         .map(goal -> new GoalSpec(goal.getKind(),
             goal.getCategory() == null ? null : goal.getCategory().getId(),
             goal.getCategory() == null ? null : goal.getCategory().getLabel(),
             goal.getPeriod(), goal.getAmount(), goal.getStartsOn(), goal.getEndsOn()))
+        .toList();
+    List<SavingsGoal> savingsGoals = ownedGoals.stream()
+        .filter(goal -> goal.getKind() == GoalKind.SAVINGS)
+        .map(goal -> new SavingsGoal(goal.getCategory() == null ? null : goal.getCategory().getId(),
+            goal.getAmount() == null ? null : goal.getAmount().longValue(), goal.getPercent(), goal.getStartsOn(), goal.getEndsOn()))
+        .toList();
+    List<ReserveGoal> reserveGoals = ownedGoals.stream()
+        .filter(goal -> goal.getKind() == GoalKind.EMERGENCY_RESERVE)
+        .map(goal -> new ReserveGoal(goal.getAmount() == null ? null : goal.getAmount().longValue(), goal.getMonths(),
+            goal.getStartsOn(), goal.getEndsOn()))
         .toList();
     List<CriterionSpec> criteria = criterionRepository.findAllOwned(owner.getId()).stream()
         .map(criterion -> new CriterionSpec(criterion.getId(), criterion.getKind(), criterion.getRequired(),
@@ -353,7 +402,17 @@ public class AnalysisService {
         .map(account -> YearMonth.from(account.getOpenedOn()))
         .min(YearMonth::compareTo)
         .orElse(null);
-    return new Data(today, flows, realizedEnd, cards, goals, criteria, reserveAccounts, realizedReserveEnd, firstMonth);
+    return new Data(today, flows, realizedEnd, cards, goals, criteria, reserveAccounts, realizedReserveEnd, firstMonth,
+        new Savings(investedAccounts, realizedInvestedEnd, reserveTransfers, investedTransfers, savingsGoals, reserveGoals));
+  }
+
+  /** {@link #endBalances} de um grupo de contas; vazio quando não há nenhuma. */
+  private Map<YearMonth, Long> endBalancesIn(UserEntity owner, Set<UUID> ids, List<AccountEntity> accounts,
+                                             List<AnalysisEntry> entries, YearMonth from, YearMonth to,
+                                             LocalDateTime toExclusive) {
+    return ids.isEmpty() ? Map.of()
+        : endBalances(accounts, entries, from, to, ledgerEntryRepository.sumFromInAccounts(owner.getId(), ids, toExclusive),
+            account -> ids.contains(account.getId()));
   }
 
   /**

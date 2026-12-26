@@ -64,8 +64,8 @@ class CategoryStatisticsIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = LocalDate.of(year - 1, 6, 1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, null, 0, openedOn, null, null, null));
-    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, null, 0, openedOn, 6, 13, null));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, null, 0, openedOn, null, null, null, null));
+    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, null, 0, openedOn, 6, 13, null, null));
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
     health = categoryRepository.findSystemByLabel("Saúde").orElseThrow();
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();

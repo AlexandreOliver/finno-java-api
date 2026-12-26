@@ -40,7 +40,7 @@ export function MonthStatus({ month }: { month: Pick<ProjectionMonth, 'checks'> 
 }
 
 /**
- * Projeção dos próximos 12 meses (ADR 0028): a sobra e o patrimônio no fim de cada mês, com o
+ * Projeção dos próximos 12 meses (ADR 0028): a sobra, o disponível e o patrimônio no fim de cada mês, com o
  * resultado dos critérios. Clicar no mês mostra as contas e cada critério.
  */
 export default function ProjectionPanel({ projection, criteria, loading, error, onRetry }: ProjectionPanelProps) {
@@ -50,7 +50,7 @@ export default function ProjectionPanel({ projection, criteria, loading, error, 
     <section aria-labelledby="projection-title" className="panel flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-2.5">
         <h2 className="text-sm font-semibold" id="projection-title">Projeção</h2>
-        <span className="text-xs text-finno-muted">os próximos 12 meses, com o lançado e os planejados pendentes</span>
+        <span className="text-xs text-finno-muted">os próximos 12 meses, com o lançado, os planejados pendentes e a meta de poupança guardada todo mês</span>
       </div>
       {error && <ErrorNote message={error} onRetry={onRetry} />}
       {!projection && loading && <LoadingNote>Calculando a projeção...</LoadingNote>}
@@ -72,12 +72,16 @@ export default function ProjectionPanel({ projection, criteria, loading, error, 
                     <ChevronRight aria-hidden="true" className={`shrink-0 text-finno-muted transition-transform ${expanded ? 'rotate-90' : ''}`} size={16} />
                     <span className="text-[13px] font-semibold">{formatMonthLabel(month.month)}</span>
                   </span>
-                  <span className="num grid grid-cols-2 gap-x-4 text-right text-xs">
+                  <span className="num grid grid-cols-3 gap-x-3 text-right text-xs max-sm:w-full sm:gap-x-4">
                     <span>
                       <span className="block text-[10px] uppercase tracking-wide text-finno-muted">Sobra</span>
                       <span className={month.surplusCents < 0 ? 'text-finno-red' : 'text-finno-ink'}>
                         {formatBRL(month.surplusCents, { signed: month.surplusCents !== 0 })}
                       </span>
+                    </span>
+                    <span>
+                      <span className="block text-[10px] uppercase tracking-wide text-finno-muted">Disponível</span>
+                      <span className={month.availableCents < 0 ? 'text-finno-red' : 'text-finno-ink'}>{formatBRL(month.availableCents)}</span>
                     </span>
                     <span>
                       <span className="block text-[10px] uppercase tracking-wide text-finno-muted">Patrimônio</span>
@@ -92,7 +96,15 @@ export default function ProjectionPanel({ projection, criteria, loading, error, 
                       <div><dt className="text-[10px] uppercase tracking-wide text-finno-muted">Entradas</dt><dd className="text-finno-green">{formatBRL(month.revenueCents)}</dd></div>
                       <div><dt className="text-[10px] uppercase tracking-wide text-finno-muted">Saídas</dt><dd className="text-finno-red">{formatBRL(month.expenseCents)}</dd></div>
                       <div><dt className="text-[10px] uppercase tracking-wide text-finno-muted">Parcelas</dt><dd>{formatBRL(month.installmentsCents)}</dd></div>
+                      <div><dt className="text-[10px] uppercase tracking-wide text-finno-muted">Reserva</dt><dd>{formatBRL(month.reserveCents)}</dd></div>
+                      <div><dt className="text-[10px] uppercase tracking-wide text-finno-muted">Investido</dt><dd>{formatBRL(month.investedCents)}</dd></div>
+                      <div><dt className="text-[10px] uppercase tracking-wide text-finno-muted">A guardar</dt><dd>{formatBRL(month.plannedSavingsCents)}</dd></div>
                     </dl>
+                    {month.missingSavingsCents > 0 && (
+                      <p className="text-xs text-finno-yellow">
+                        A meta de poupança não cabe neste mês: faltam {formatBRL(month.missingSavingsCents)} no disponível.
+                      </p>
+                    )}
                     <CheckList checks={month.checks} criteria={criteria} />
                   </div>
                 )}

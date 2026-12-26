@@ -20,11 +20,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const bank: Account = {
   id: 'bank', label: 'Conta', type: 'BANK', institutionName: 'Nubank', balanceCents: 300000, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: null, dueDay: null,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: null, dueDay: null,
 };
 const card: Account = {
   id: 'card', label: 'Cartão', type: 'CREDIT_CARD', institutionName: 'Nubank', balanceCents: -20000, upcomingCents: -10000,
-  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: 6, dueDay: 13,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
   { id: 'cat-tech', label: 'Eletrônicos', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
@@ -60,7 +60,7 @@ describe('cartão de crédito', () => {
       openedOn: '2026-12-20',
       closingDay: 6,
       dueDay: 13,
-      emergencyReserve: false,
+      emergencyReserve: false, countsAsAvailable: false,
     }));
     expect(screen.queryByLabelText(/reserva de emergência/i)).toBeNull();
   });
@@ -84,7 +84,7 @@ describe('cartão de crédito', () => {
       openedOn: '2026-12-20',
       closingDay: null,
       dueDay: null,
-      emergencyReserve: true,
+      emergencyReserve: true, countsAsAvailable: false,
     }));
   });
 

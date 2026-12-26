@@ -14,6 +14,8 @@ import java.time.LocalDate;
  * @param openingBalanceCents novo saldo na data de abertura, em centavos; pode ser negativo
  * @param openedOn            nova data local de abertura; não pode ser futura
  * @param emergencyReserve    faz parte da reserva de emergência (ADR 0030); nulo mantém como está
+ * @param countsAsAvailable   conta como saldo disponível (ADR 0037); nulo mantém como está, e marcar a
+ *                            conta como reserva o desliga
  */
 public record UpdateAccountRequest(
     @NotBlank @Size(max = 100) String label,
@@ -22,5 +24,6 @@ public record UpdateAccountRequest(
     @NotNull LocalDate openedOn,
     Integer closingDay,
     Integer dueDay,
-    Boolean emergencyReserve
+    Boolean emergencyReserve,
+    Boolean countsAsAvailable
 ) { }

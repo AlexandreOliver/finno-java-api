@@ -51,7 +51,7 @@ function createFakeApi() {
     + sum(state.transactions.filter(tx => tx.accountId === account.id), signed)
     + sum(state.transfers, t => (t.targetAccountId === account.id ? t.amountCents : 0) - (t.sourceAccountId === account.id ? t.amountCents : 0));
   const accountJson = account => ({
-    emergencyReserve: false, closingDay: null,
+    emergencyReserve: false, countsAsAvailable: false, closingDay: null,
     dueDay: null,
     ...account,
     balanceCents: balanceOf(account),
@@ -261,11 +261,12 @@ function createFakeApi() {
 
     if (pathname === '/api/v1/summary/balance-history') {
       const total = sum(state.accounts, balanceOf);
+      const point = (month, cents) => ({ month, balanceCents: cents, availableCents: cents, reserveCents: 0, investedCents: 0 });
       return json({
         year: Number(searchParams.get('year')),
         points: [
-          { month: '2026-11', balanceCents: total - totalsOf('2026-12').resultCents },
-          { month: '2026-12', balanceCents: total },
+          point('2026-11', total - totalsOf('2026-12').resultCents),
+          point('2026-12', total),
         ],
       });
     }
@@ -497,7 +498,7 @@ describe('workspace', () => {
 
     const indicators = await screen.findByRole('region', { name: /indicadores do mês/i });
     // Saldo no fim de novembro: o atual menos o resultado de dezembro (8.000 − 488,90).
-    expect(await within(indicators).findByText('Saldo no fim do mês')).toBeInTheDocument();
+    expect(await within(indicators).findByText('Disponível no fim do mês')).toBeInTheDocument();
     expect(within(indicators).getByText(/R\$\s4\.900,00/)).toBeInTheDocument();
     // Despesa de novembro (a feira) e resultado negativo de mesmo valor.
     expect(await within(indicators).findAllByText(/R\$\s100,00/)).toHaveLength(2);
@@ -1058,7 +1059,7 @@ describe('accounts', () => {
       institutionName: 'Banco Teste',
       openingBalanceCents: -8000,
       openedOn: '2026-06-15',
-      emergencyReserve: false, closingDay: null,
+      emergencyReserve: false, countsAsAvailable: false, closingDay: null,
       dueDay: null,
     });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
@@ -1084,7 +1085,7 @@ describe('accounts', () => {
       institutionName: null,
       openingBalanceCents: 25000,
       openedOn: '2026-01-01',
-      emergencyReserve: false, closingDay: null,
+      emergencyReserve: false, countsAsAvailable: false, closingDay: null,
       dueDay: null,
     });
     // 250 iniciais − 100 da feira.

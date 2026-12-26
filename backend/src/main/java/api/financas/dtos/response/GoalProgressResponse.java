@@ -25,6 +25,9 @@ import java.util.UUID;
  * @param pendingCents         planejados pendentes com data no período (atrasados inclusive)
  * @param status               situação: veja {@link GoalStatus}
  * @param usesReserveAccounts  poupança e reserva: verdadeiro quando há contas marcadas como reserva
+ * @param reserveComplete      poupança e reserva: há contas de reserva e o saldo delas alcança a meta de
+ *                             reserva do mês; então a poupança conta também o que vai para investimentos
+ *                             fora do disponível (ADR 0037)
  * @param estimatedCompletion  reserva: o mês em que o alvo é alcançado no ritmo dos últimos 6 meses;
  *                             nulo quando já foi alcançado ou quando a reserva não cresceu
  */
@@ -45,5 +48,6 @@ public record GoalProgressResponse(
     long pendingCents,
     GoalStatus status,
     boolean usesReserveAccounts,
+    boolean reserveComplete,
     YearMonth estimatedCompletion
 ) { }

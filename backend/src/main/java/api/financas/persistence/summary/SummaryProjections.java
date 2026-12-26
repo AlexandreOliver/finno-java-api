@@ -19,9 +19,6 @@ public final class SummaryProjections {
    */
   public record AccountChangeTotal(UUID accountId, Long netCents, Long transfersInCents, Long transfersOutCents) { }
 
-  /** Variação líquida de um mês do calendário local. */
-  public record MonthNet(Integer year, Integer month, Long netCents) { }
-
   /** Soma de uma categoria num mês do calendário local (ADR 0031). */
   public record CategoryMonthTotal(UUID categoryId, String categoryLabel, Integer year, Integer month, Long totalCents) { }
 }

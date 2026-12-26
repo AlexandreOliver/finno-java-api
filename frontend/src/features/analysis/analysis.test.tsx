@@ -17,11 +17,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const bank: Account = {
   id: 'bank', label: 'Conta', type: 'BANK', institutionName: null, balanceCents: 100000, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: null, dueDay: null,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: null, dueDay: null,
 };
 const card: Account = {
   id: 'card', label: 'Nubank', type: 'CREDIT_CARD', institutionName: null, balanceCents: 0, upcomingCents: 0,
-  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, closingDay: 6, dueDay: 13,
+  openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
   { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
@@ -82,10 +82,12 @@ describe('análise', () => {
       months: [
         {
           month: '2026-12', revenueCents: 500000, expenseCents: 300000, surplusCents: 200000, installmentsCents: 0, endBalanceCents: 300000,
+          availableCents: 200000, reserveCents: 80000, investedCents: 20000, plannedSavingsCents: 10000, missingSavingsCents: 0,
           checks: [{ criterionId: 'c1', kind: 'MIN_SURPLUS', required: true, passed: true, items: [{ label: null, actualCents: 200000, limitCents: 0, passed: true }] }],
         },
         {
           month: '2027-01', revenueCents: 500000, expenseCents: 520000, surplusCents: -20000, installmentsCents: 0, endBalanceCents: 280000,
+          availableCents: 170000, reserveCents: 90000, investedCents: 20000, plannedSavingsCents: 10000, missingSavingsCents: 5000,
           checks: [{ criterionId: 'c1', kind: 'MIN_SURPLUS', required: true, passed: false, items: [{ label: null, actualCents: -20000, limitCents: 0, passed: false }] }],
         },
       ],
@@ -102,6 +104,10 @@ describe('análise', () => {
         lastMonth: count === 1 ? '2026-12' : '2027-01',
         minBalanceCents: 230000,
         minBalanceMonth: '2027-01',
+        minAvailableCents: count === 1 ? -20000 : 130000,
+        minAvailableMonth: '2027-01',
+        usesReserve: count === 1,
+        savingsCutCents: count === 1 ? 3000 : 0,
         passesRequired: count === 2,
         newRequiredFailures: count === 1 ? 1 : 0,
         newDesirableFailures: 0,
@@ -149,6 +155,7 @@ describe('análise', () => {
     expect(kpis.textContent).toMatch(/Taxa de poupança52%/);
     expect(kpis.textContent).toMatch(/Reserva de emergênciaR\$\s9\.000,00cobre 3,6 meses de gasto/);
     fireEvent.click(within(months).getByRole('button', { name: /Janeiro de 2027/ }));
+    expect(months.textContent).toMatch(/A meta de poupança não cabe neste mês: faltam R\$\s50,00/);
     expect(months.textContent).toMatch(/[−-]R\$\s200,00 de no mínimo R\$\s0,00/);
 
     fireEvent.change(screen.getByLabelText('Valor total'), { target: { value: '500,00' } });
@@ -163,6 +170,9 @@ describe('análise', () => {
     expect(options.textContent).toMatch(/1x.*Descartada.*2x.*Recomendada/);
     fireEvent.click(within(options).getByRole('button', { name: /^.*1x/ }));
     expect(options.textContent).toMatch(/dez\/2026 · Sobra mínima no mês: [−-]R\$\s100,00 de no mínimo R\$\s0,00 · obrigatório/);
+    expect(options.textContent).toMatch(/Menor disponível[−-]R\$\s200,00/);
+    expect(options.textContent).toMatch(/Só cabe usando a reserva ou os investimentos: faltam R\$\s200,00 no disponível em jan\/2027/);
+    expect(options.textContent).toMatch(/guardaria R\$\s30,00 a menos da meta de poupança/);
     expect(options.textContent).toMatch(/1 falha já existia sem a compra/);
   });
 });
