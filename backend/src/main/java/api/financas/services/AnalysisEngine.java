@@ -1,9 +1,7 @@
 package api.financas.services;
 
-import api.financas.dtos.response.ProjectionResponse.Check;
-import api.financas.dtos.response.ProjectionResponse.Item;
+import api.financas.dtos.response.ProjectionResponse.GoalCheck;
 import api.financas.dtos.response.ProjectionResponse.Month;
-import api.financas.enums.CriterionKind;
 import api.financas.enums.GoalKind;
 import api.financas.enums.GoalPeriod;
 import api.financas.enums.TransactionType;
@@ -15,12 +13,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * Motor da análise financeira (ADR 0028): avalia os critérios mês a mês sobre os fluxos (lançados,
+ * Motor da análise financeira (ADRs 0028 e 0038): avalia as metas mês a mês sobre os fluxos (lançados,
  * planejados pendentes e, na simulação, a compra hipotética). Não acessa o banco: recebe tudo pronto.
  */
 final class AnalysisEngine {
@@ -34,14 +33,9 @@ final class AnalysisEngine {
   record Flow(LocalDate date, TransactionType type, UUID accountId, UUID categoryId, long amountCents,
               boolean installment, boolean pending) { }
 
-  record Card(UUID id, String label, int closingDay) { }
-
-  /** Uma meta de gasto ou de receita; a poupança e a reserva não entram nos critérios. */
-  record GoalSpec(GoalKind kind, UUID categoryId, String categoryLabel, GoalPeriod period, long amountCents,
+  /** Uma meta de gasto ou de receita; a poupança e a reserva ficam em {@link Savings}. */
+  record GoalSpec(UUID id, GoalKind kind, UUID categoryId, String categoryLabel, GoalPeriod period, long amountCents,
                   LocalDate startsOn, LocalDate endsOn) { }
-
-  record CriterionSpec(UUID id, CriterionKind kind, boolean required, Long amountCents, Integer percent,
-                       Integer months, UUID accountId) { }
 
   /**
    * Dados da avaliação. {@code realizedEndBalance} é o patrimônio no fim de cada mês só com o que
@@ -50,15 +44,14 @@ final class AnalysisEngine {
    * 0030). {@code firstMonth} é o mês da conta aberta mais cedo: os meses antes dele não entram no
    * gasto médio. {@code savings} é o que a previsão do disponível usa (ADR 0037).
    */
-  record Data(LocalDate today, List<Flow> flows, Map<YearMonth, Long> realizedEndBalance, Map<UUID, Card> cards,
-              List<GoalSpec> goals, List<CriterionSpec> criteria, Set<UUID> reserveAccounts,
+  record Data(LocalDate today, List<Flow> flows, Map<YearMonth, Long> realizedEndBalance,
+              List<GoalSpec> goals, Set<UUID> reserveAccounts,
               Map<YearMonth, Long> realizedReserveEnd, YearMonth firstMonth, Savings savings) {
 
     Data withExtra(List<Flow> extra) {
       List<Flow> all = new ArrayList<>(flows);
       all.addAll(extra);
-      return new Data(today, all, realizedEndBalance, cards, goals, criteria, reserveAccounts, realizedReserveEnd,
-          firstMonth, savings);
+      return new Data(today, all, realizedEndBalance, goals, reserveAccounts, realizedReserveEnd, firstMonth, savings);
     }
   }
 
@@ -66,7 +59,7 @@ final class AnalysisEngine {
   record SavingsGoal(UUID categoryId, Long amountCents, Integer percent, LocalDate startsOn, LocalDate endsOn) { }
 
   /** Uma meta de reserva: {@code amountCents} ou {@code months} meses do gasto médio. */
-  record ReserveGoal(Long amountCents, Integer months, LocalDate startsOn, LocalDate endsOn) { }
+  record ReserveGoal(UUID id, Long amountCents, Integer months, LocalDate startsOn, LocalDate endsOn) { }
 
   /**
    * O que separa o disponível do resto (ADR 0037): os investimentos fora dele e o saldo deles no fim de
@@ -232,9 +225,8 @@ final class AnalysisEngine {
   }
 
   /**
-   * Avalia os meses. A reserva mínima compara a reserva no fim do mês com os meses do gasto médio
-   * dos {@value #AVERAGE_MONTHS} meses anteriores a ele (ADR 0030); com contas de reserva, conta também
-   * o que a previsão manda para ela (ADR 0037).
+   * Avalia os meses e as metas de cada um (ADR 0038). A meta de reserva usa a reserva no fim do mês,
+   * com o que a previsão manda para ela (ADR 0037); sem contas de reserva, o patrimônio.
    */
   static List<Month> evaluate(Data data, List<YearMonth> months) {
     Map<YearMonth, Parts> parts = parts(data, months);
@@ -257,25 +249,11 @@ final class AnalysisEngine {
       long installments = row[2];
       long balance = row[3];
       long surplus = revenue - expense;
-      List<Check> checks = new ArrayList<>();
-      for (CriterionSpec criterion : data.criteria()) {
-        List<Item> items = switch (criterion.kind()) {
-          case MIN_SURPLUS -> List.of(atLeast(null, surplus, criterion.amountCents()));
-          case MIN_RESERVE -> List.of(atLeast(null, reserve, criterion.amountCents() != null
-              ? criterion.amountCents()
-              : criterion.months() * averageExpense(data, month, AVERAGE_MONTHS).cents()));
-          case MIN_SAVINGS_RATE -> List.of(atLeast(null, surplus, ceilPercent(criterion.percent(), revenue)));
-          case MAX_INSTALLMENT_LOAD -> List.of(atMost(null, installments, criterion.percent() * revenue / 100));
-          case CARD_INVOICE_CEILING -> cardItems(data, criterion, month);
-          case CATEGORY_GOALS -> goalItems(data, month, goal -> goal.kind() == GoalKind.SAIDA && goal.categoryId() != null);
-          case TOTAL_SPENDING_GOALS -> goalItems(data, month, goal -> goal.kind() == GoalKind.SAIDA && goal.categoryId() == null);
-          case REVENUE_GOALS -> goalItems(data, month, goal -> goal.kind() == GoalKind.ENTRADA);
-        };
-        checks.add(new Check(criterion.id(), criterion.kind(), criterion.required(),
-            items.stream().allMatch(Item::passed), items));
-      }
+      List<GoalCheck> goals = flowGoals(data, month);
+      savingsCheck(data, month, split, surplus).ifPresent(goals::add);
+      reserveCheck(data, month, reserve).ifPresent(goals::add);
       result.add(new Month(month.toString(), revenue, expense, surplus, installments, balance, split.available(),
-          split.reserve(), split.invested(), split.plannedSavings(), split.missingSavings(), checks));
+          split.reserve(), split.invested(), split.plannedSavings(), split.missingSavings(), goals));
     }
     return result;
   }
@@ -300,39 +278,49 @@ final class AnalysisEngine {
     return total;
   }
 
-  private static List<Item> cardItems(Data data, CriterionSpec criterion, YearMonth month) {
-    Card card = data.cards().get(criterion.accountId());
-    if (card == null) {
-      return List.of();
-    }
-    long invoice = 0;
-    for (Flow flow : data.flows()) {
-      if (card.id().equals(flow.accountId())
-          && CardInvoiceService.invoiceMonth(flow.date(), card.closingDay()).equals(month)) {
-        invoice -= signed(flow);
-      }
-    }
-    return List.of(atMost(card.label(), invoice, criterion.amountCents()));
-  }
-
-  /** Um item por meta que vale no mês, com o lançado mais o pendente do período dela. */
-  private static List<Item> goalItems(Data data, YearMonth month, Predicate<GoalSpec> filter) {
-    List<Item> items = new ArrayList<>();
+  /** As metas de gasto e de receita que valem no mês, com o lançado mais o pendente do período de cada uma. */
+  private static List<GoalCheck> flowGoals(Data data, YearMonth month) {
+    List<GoalCheck> checks = new ArrayList<>();
     for (GoalSpec goal : data.goals()) {
-      if (!filter.test(goal) || !inEffect(goal, month)) {
+      if (!inEffect(goal, month)) {
         continue;
       }
       long actual = sum(data, flow -> flow.type() == goal.kind().flowType()
           && (goal.categoryId() == null || Objects.equals(goal.categoryId(), flow.categoryId()))
           && (goal.period() == GoalPeriod.MONTHLY ? inMonth(flow, month) : flow.date().getYear() == month.getYear()));
-      String label = (goal.categoryLabel() != null ? goal.categoryLabel()
-          : goal.kind() == GoalKind.SAIDA ? "Gasto total" : "Receita total")
-          + (goal.period() == GoalPeriod.YEARLY ? " no ano" : "");
-      items.add(goal.kind() == GoalKind.SAIDA
-          ? atMost(label, actual, goal.amountCents())
-          : atLeast(label, actual, goal.amountCents()));
+      boolean met = goal.kind() == GoalKind.SAIDA ? actual <= goal.amountCents() : actual >= goal.amountCents();
+      checks.add(new GoalCheck(goal.id(), goal.kind(), goal.categoryLabel(), goal.period(), actual, goal.amountCents(), met));
     }
-    return items;
+    return checks;
+  }
+
+  /**
+   * A poupança do mês, com todas as metas dela juntas. Do mês atual em diante, é cumprida quando o que
+   * falta guardar cabe no disponível; num mês encerrado, quando foi guardado.
+   */
+  private static Optional<GoalCheck> savingsCheck(Data data, YearMonth month, Parts parts, long surplus) {
+    long target = savingsTarget(data, month);
+    if (target <= 0) {
+      return Optional.empty();
+    }
+    long actual;
+    if (month.isBefore(YearMonth.from(data.today()))) {
+      actual = data.reserveAccounts().isEmpty() ? surplus : savedIn(data, month);
+    } else {
+      actual = target - parts.missingSavings();
+    }
+    return Optional.of(new GoalCheck(null, GoalKind.SAVINGS, null, GoalPeriod.MONTHLY, actual, target, actual >= target));
+  }
+
+  private static Optional<GoalCheck> reserveCheck(Data data, YearMonth month, long reserve) {
+    Long target = reserveTarget(data, month);
+    if (target == null) {
+      return Optional.empty();
+    }
+    UUID id = data.savings().reserveGoals().stream()
+        .filter(goal -> inEffect(goal.startsOn(), goal.endsOn(), month.atDay(1)))
+        .findFirst().orElseThrow().id();
+    return Optional.of(new GoalCheck(id, GoalKind.EMERGENCY_RESERVE, null, GoalPeriod.MONTHLY, reserve, target, reserve >= target));
   }
 
   private static boolean inEffect(GoalSpec goal, YearMonth month) {
@@ -342,14 +330,6 @@ final class AnalysisEngine {
 
   private static long ceilPercent(int percent, long revenue) {
     return Math.max(0, (percent * revenue + 99) / 100);
-  }
-
-  private static Item atLeast(String label, long actual, long limit) {
-    return new Item(label, actual, limit, actual >= limit);
-  }
-
-  private static Item atMost(String label, long actual, long limit) {
-    return new Item(label, actual, limit, actual <= limit);
   }
 
   private static boolean inMonth(Flow flow, YearMonth month) {

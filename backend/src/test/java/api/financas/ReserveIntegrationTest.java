@@ -1,7 +1,6 @@
 package api.financas;
 
 import api.financas.dtos.request.CreateAccountRequest;
-import api.financas.dtos.request.SaveCriterionRequest;
 import api.financas.dtos.request.SaveGoalRequest;
 import api.financas.dtos.request.SaveTransactionRequest;
 import api.financas.dtos.request.SaveTransferRequest;
@@ -16,7 +15,6 @@ import api.financas.dtos.response.StatisticsResponse;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
-import api.financas.enums.CriterionKind;
 import api.financas.enums.GoalKind;
 import api.financas.enums.GoalPeriod;
 import api.financas.enums.GoalStatus;
@@ -25,7 +23,6 @@ import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.UserRepository;
 import api.financas.services.AccountService;
 import api.financas.services.AnalysisService;
-import api.financas.services.CriterionService;
 import api.financas.services.GoalService;
 import api.financas.services.TransactionService;
 import api.financas.services.TransferService;
@@ -64,7 +61,6 @@ class ReserveIntegrationTest {
   @Autowired private TransactionService transactionService;
   @Autowired private TransferService transferService;
   @Autowired private GoalService goalService;
-  @Autowired private CriterionService criterionService;
   @Autowired private AnalysisService analysisService;
 
   private final YearMonth thisMonth = YearMonth.now(ZONE);
@@ -166,12 +162,12 @@ class ReserveIntegrationTest {
   }
 
   @Test
-  void theReserveCriterionAndTheStatisticsUseTheSameNumbers() {
-    criterionService.create(owner, new SaveCriterionRequest(CriterionKind.MIN_RESERVE, true, null, null, 6, null));
+  void theReserveGoalInTheProjectionAndTheStatisticsUseTheSameNumbers() {
+    goalService.create(owner, new SaveGoalRequest(GoalKind.EMERGENCY_RESERVE, null, GoalPeriod.MONTHLY, null, null, 6, thisMonth, null));
     ProjectionResponse projection = analysisService.projection(owner, thisMonth, 1, TIME_ZONE);
-    ProjectionResponse.Item item = projection.months().getFirst().checks().getFirst().items().getFirst();
+    ProjectionResponse.GoalCheck item = projection.months().getFirst().goals().getFirst();
     assertEquals(252_000, item.actualCents());
-    assertEquals(300_000, item.limitCents());
+    assertEquals(300_000, item.targetCents());
 
     StatisticsResponse statistics = analysisService.statistics(owner, null, TIME_ZONE);
     assertEquals(thisMonth.toString(), statistics.month());

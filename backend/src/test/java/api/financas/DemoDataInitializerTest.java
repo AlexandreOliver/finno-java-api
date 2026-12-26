@@ -47,9 +47,6 @@ class DemoDataInitializerTest {
   @Mock
   private MovementRepository movementRepository;
 
-  @Mock
-  private api.financas.persistence.CriterionRepository criterionRepository;
-
   @InjectMocks
   private DemoDataInitializer initializer;
 

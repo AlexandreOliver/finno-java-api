@@ -2,11 +2,10 @@ package api.financas.services;
 
 import api.financas.dtos.request.SimulationRequest;
 import api.financas.dtos.response.ProjectionResponse;
-import api.financas.dtos.response.ProjectionResponse.Check;
-import api.financas.dtos.response.ProjectionResponse.Item;
+import api.financas.dtos.response.ProjectionResponse.GoalCheck;
 import api.financas.dtos.response.ProjectionResponse.Month;
 import api.financas.dtos.response.SimulationResponse;
-import api.financas.dtos.response.SimulationResponse.Failure;
+import api.financas.dtos.response.SimulationResponse.BrokenGoal;
 import api.financas.dtos.response.SimulationResponse.MonthSummary;
 import api.financas.dtos.response.SimulationResponse.Option;
 import api.financas.dtos.response.StatisticsResponse;
@@ -16,17 +15,15 @@ import api.financas.entity.GoalEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.enums.GoalKind;
+import api.financas.enums.GoalPeriod;
 import api.financas.enums.MoneyBucket;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
-import api.financas.persistence.CriterionRepository;
 import api.financas.persistence.GoalRepository;
 import api.financas.persistence.LedgerEntryRepository;
 import api.financas.persistence.summary.AnalysisEntry;
-import api.financas.services.AnalysisEngine.Card;
-import api.financas.services.AnalysisEngine.CriterionSpec;
 import api.financas.services.AnalysisEngine.Data;
 import api.financas.services.AnalysisEngine.Flow;
 import api.financas.services.AnalysisEngine.GoalSpec;
@@ -48,15 +45,16 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Análise financeira (ADR 0028): projeção mês a mês com os critérios e simulação de uma compra em
- * 1x, 2x, 3x... Lê o livro-razão, os planejados pendentes, as metas e os critérios, e entrega tudo
- * ao {@link AnalysisEngine}.
+ * Análise financeira (ADRs 0028 e 0038): projeção mês a mês com as metas e simulação de uma compra em
+ * 1x, 2x, 3x... Lê o livro-razão, os planejados pendentes e as metas, e entrega tudo ao
+ * {@link AnalysisEngine}.
  */
 @Service
 @RequiredArgsConstructor
@@ -72,7 +70,6 @@ public class AnalysisService {
   private final AccountRepository accountRepository;
   private final CategoryRepository categoryRepository;
   private final GoalRepository goalRepository;
-  private final CriterionRepository criterionRepository;
   private final PlannedItemService plannedItemService;
 
   /** Projeção de {@code months} meses a partir de {@code from} (o mês atual, quando nulo). */
@@ -95,9 +92,9 @@ public class AnalysisService {
 
   /**
    * Simula a compra em cada número de parcelas, de 1 até o máximo pedido, nos meses do atual até o
-   * fim das parcelas (pelo menos {@value #SIMULATION_MONTHS}). Recomenda a opção sem falha nova em
-   * critério obrigatório, de preferência uma que não use a reserva (ADR 0037), e com menos falhas novas
-   * nos desejáveis; no empate, a de menos parcelas.
+   * fim das parcelas (pelo menos {@value #SIMULATION_MONTHS}). Entre as opções que não usam a
+   * reserva nem os investimentos (ADR 0037), recomenda a que faz descumprir menos metas; no empate, a de
+   * menos parcelas (ADR 0038).
    */
   @Transactional(readOnly = true)
   public SimulationResponse simulate(UserEntity owner, SimulationRequest request, String timeZone) {
@@ -133,10 +130,7 @@ public class AnalysisService {
 
     Data data = load(owner, range, today, timeZone);
     List<Month> baseline = AnalysisEngine.evaluate(data, range);
-    Set<String> baselineFailures = new HashSet<>();
-    for (Month month : baseline) {
-      forEachFailure(month, (check, item) -> baselineFailures.add(keyOf(month.month(), check, item)));
-    }
+    Set<String> alreadyBroken = brokenGoals(baseline).keySet();
 
     List<Option> options = new ArrayList<>();
     for (int count = 1; count <= maxInstallments; count++) {
@@ -149,19 +143,7 @@ public class AnalysisService {
             part + (k == 0 ? remainder : 0), count > 1, true));
       }
       List<Month> evaluated = AnalysisEngine.evaluate(data.withExtra(purchase), range);
-      List<Failure> failures = new ArrayList<>();
-      int[] existing = {0};
-      for (Month month : evaluated) {
-        forEachFailure(month, (check, item) -> {
-          if (baselineFailures.contains(keyOf(month.month(), check, item))) {
-            existing[0]++;
-          } else {
-            failures.add(new Failure(month.month(), check.criterionId(), check.kind(), check.required(),
-                item.label(), item.actualCents(), item.limitCents()));
-          }
-        });
-      }
-      int newRequired = (int) failures.stream().filter(Failure::required).count();
+      Map<String, BrokenGoal> broken = brokenGoals(evaluated);
       Month lowest = evaluated.stream().min(Comparator.comparingLong(Month::endBalanceCents)).orElseThrow();
       Month lowestAvailable = evaluated.stream().min(Comparator.comparingLong(Month::availableCents)).orElseThrow();
       options.add(new Option(
@@ -176,21 +158,19 @@ public class AnalysisService {
           lowestAvailable.month(),
           account.bucket() != MoneyBucket.AVAILABLE || drainsAvailable(baseline, evaluated),
           Math.max(0, plannedSavings(baseline) - plannedSavings(evaluated)),
-          newRequired == 0,
-          newRequired,
-          failures.size() - newRequired,
-          existing[0],
-          failures,
+          (int) broken.keySet().stream().filter(alreadyBroken::contains).count(),
+          broken.entrySet().stream().filter(entry -> !alreadyBroken.contains(entry.getKey())).map(Map.Entry::getValue).toList(),
           evaluated.stream().map(month -> new MonthSummary(month.month(), month.surplusCents(), month.endBalanceCents(),
               month.availableCents())).toList()
       ));
     }
     Integer recommended = options.stream()
-        .filter(Option::passesRequired)
-        .min(Comparator.comparing(Option::usesReserve).thenComparingInt(Option::newDesirableFailures).thenComparingInt(Option::installments))
+        .filter(option -> !option.usesReserve())
+        .min(Comparator.comparingInt((Option option) -> option.brokenGoals().size()).thenComparingInt(Option::installments))
         .map(Option::installments)
         .orElse(null);
-    return new SimulationResponse(range.getFirst().toString(), range.getLast().toString(), recommended, options);
+    return new SimulationResponse(range.getFirst().toString(), range.getLast().toString(), recommended,
+        baseline.stream().anyMatch(month -> month.goals().stream().anyMatch(AnalysisService::weighs)), options);
   }
 
   /**
@@ -295,23 +275,30 @@ public class AnalysisService {
     return months.stream().mapToLong(Month::plannedSavingsCents).sum();
   }
 
-  private interface FailureVisitor {
-    void visit(Check check, Item item);
-  }
-
-  /** Visita cada item que falhou; um critério sem itens (como metas que não valem) não falha. */
-  private static void forEachFailure(Month month, FailureVisitor visitor) {
-    for (Check check : month.checks()) {
-      for (Item item : check.items()) {
-        if (!item.passed()) {
-          visitor.visit(check, item);
+  /**
+   * As metas que não são cumpridas nos meses, na ordem deles: uma por mês, ou uma por ano nas anuais,
+   * que se repetem em todos os meses do ano.
+   */
+  private static Map<String, BrokenGoal> brokenGoals(List<Month> months) {
+    Map<String, BrokenGoal> broken = new LinkedHashMap<>();
+    for (Month month : months) {
+      for (GoalCheck goal : month.goals()) {
+        if (weighs(goal) && !goal.met()) {
+          String period = goal.period() == GoalPeriod.YEARLY ? month.month().substring(0, 4) : month.month();
+          broken.putIfAbsent(period + "|" + goal.type() + "|" + goal.goalId(), new BrokenGoal(month.month(),
+              goal.goalId(), goal.type(), goal.label(), goal.period(), goal.actualCents(), goal.targetCents()));
         }
       }
     }
+    return broken;
   }
 
-  private static String keyOf(String month, Check check, Item item) {
-    return month + "|" + check.criterionId() + "|" + item.label();
+  /**
+   * A reserva não pesa na recomendação (ADR 0038): ela é formada aos poucos, e qualquer compra aumenta o
+   * gasto médio que define o alvo. Usar a reserva já tira a opção da recomendação.
+   */
+  private static boolean weighs(GoalCheck goal) {
+    return goal.type() != GoalKind.EMERGENCY_RESERVE;
   }
 
   /**
@@ -369,16 +356,10 @@ public class AnalysisService {
           pending.amountCents(), pending.installments() > 1, true));
     }
 
-    Map<UUID, Card> cards = new HashMap<>();
-    for (AccountEntity account : accounts) {
-      if (account.getType() == AccountType.CREDIT_CARD) {
-        cards.put(account.getId(), new Card(account.getId(), account.getLabel(), account.getClosingDay()));
-      }
-    }
     List<GoalEntity> ownedGoals = goalRepository.findAllOwned(owner.getId());
     List<GoalSpec> goals = ownedGoals.stream()
         .filter(goal -> goal.getKind() == GoalKind.SAIDA || goal.getKind() == GoalKind.ENTRADA)
-        .map(goal -> new GoalSpec(goal.getKind(),
+        .map(goal -> new GoalSpec(goal.getId(), goal.getKind(),
             goal.getCategory() == null ? null : goal.getCategory().getId(),
             goal.getCategory() == null ? null : goal.getCategory().getLabel(),
             goal.getPeriod(), goal.getAmount(), goal.getStartsOn(), goal.getEndsOn()))
@@ -390,19 +371,14 @@ public class AnalysisService {
         .toList();
     List<ReserveGoal> reserveGoals = ownedGoals.stream()
         .filter(goal -> goal.getKind() == GoalKind.EMERGENCY_RESERVE)
-        .map(goal -> new ReserveGoal(goal.getAmount() == null ? null : goal.getAmount().longValue(), goal.getMonths(),
+        .map(goal -> new ReserveGoal(goal.getId(), goal.getAmount() == null ? null : goal.getAmount().longValue(), goal.getMonths(),
             goal.getStartsOn(), goal.getEndsOn()))
-        .toList();
-    List<CriterionSpec> criteria = criterionRepository.findAllOwned(owner.getId()).stream()
-        .map(criterion -> new CriterionSpec(criterion.getId(), criterion.getKind(), criterion.getRequired(),
-            criterion.getAmountCents(), criterion.getPercent(), criterion.getMonths(),
-            criterion.getAccount() == null ? null : criterion.getAccount().getId()))
         .toList();
     YearMonth firstMonth = accounts.stream()
         .map(account -> YearMonth.from(account.getOpenedOn()))
         .min(YearMonth::compareTo)
         .orElse(null);
-    return new Data(today, flows, realizedEnd, cards, goals, criteria, reserveAccounts, realizedReserveEnd, firstMonth,
+    return new Data(today, flows, realizedEnd, goals, reserveAccounts, realizedReserveEnd, firstMonth,
         new Savings(investedAccounts, realizedInvestedEnd, reserveTransfers, investedTransfers, savingsGoals, reserveGoals));
   }
 

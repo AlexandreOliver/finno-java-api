@@ -278,10 +278,7 @@ function createFakeApi() {
     if (method === 'GET' && (pathname === '/api/v1/planned-items' || pathname === '/api/v1/planned-items/occurrences')) {
       return json([]);
     }
-    // Análise (ADR 0028): testada à parte; aqui, sem critérios.
-    if (method === 'GET' && pathname === '/api/v1/criteria') {
-      return json([]);
-    }
+    // Análise (ADR 0028): testada à parte.
     if (method === 'GET' && pathname === '/api/v1/analysis/projection') {
       return json({ today: '2026-12-21', months: [] });
     }

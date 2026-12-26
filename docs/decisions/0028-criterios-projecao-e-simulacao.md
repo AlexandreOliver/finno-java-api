@@ -1,6 +1,6 @@
 # ADR 0028: Critérios, projeção e simulador de compras
 
-- Status: Adotada; a regra da reserva mínima foi alterada pela [ADR 0030](0030-reserva-de-emergencia-e-metas-de-poupanca.md)
+- Status: Adotada em parte; os critérios, os pesos e a recomendação foram substituídos pelas metas na [ADR 0038](0038-metas-no-lugar-dos-criterios.md). A projeção e os números do mês continuam valendo
 
 ## Contexto
 

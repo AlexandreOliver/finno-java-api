@@ -1,27 +1,26 @@
 package api.financas;
 
 import api.financas.dtos.request.CreateAccountRequest;
-import api.financas.dtos.request.SaveCriterionRequest;
+import api.financas.dtos.request.SaveGoalRequest;
 import api.financas.dtos.request.SavePlannedItemRequest;
 import api.financas.dtos.request.SimulationRequest;
 import api.financas.dtos.response.AccountResponse;
-import api.financas.dtos.response.CriterionResponse;
 import api.financas.dtos.response.ProjectionResponse;
 import api.financas.dtos.response.SimulationResponse;
 import api.financas.dtos.response.SimulationResponse.Option;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
-import api.financas.enums.CriterionKind;
+import api.financas.enums.GoalKind;
+import api.financas.enums.GoalPeriod;
 import api.financas.enums.PlannedFrequency;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.UserRepository;
 import api.financas.services.AccountService;
 import api.financas.services.AnalysisService;
-import api.financas.services.CriterionService;
+import api.financas.services.GoalService;
 import api.financas.services.PlannedItemService;
-import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Critérios, projeção e simulação (ADR 0028), de ponta a ponta contra o Postgres. */
+/** Projeção e simulação com as metas (ADRs 0028 e 0038), de ponta a ponta contra o Postgres. */
 @SpringBootTest
 @Transactional
 class AnalysisIntegrationTest {
@@ -53,9 +52,8 @@ class AnalysisIntegrationTest {
   @Autowired private CategoryRepository categoryRepository;
   @Autowired private AccountService accountService;
   @Autowired private PlannedItemService plannedItemService;
-  @Autowired private CriterionService criterionService;
+  @Autowired private GoalService goalService;
   @Autowired private AnalysisService analysisService;
-  @Autowired private EntityManager entityManager;
 
   private final LocalDate today = LocalDate.now(ZONE);
   private final YearMonth thisMonth = YearMonth.from(today);
@@ -82,34 +80,10 @@ class AnalysisIntegrationTest {
   }
 
   @Test
-  void criteriaAcceptOnlyTheirParameters() {
-    CriterionResponse surplus = criterionService.create(owner, request(CriterionKind.MIN_SURPLUS, true, 0L, null, null, null));
-    assertEquals(0L, surplus.amountCents());
-    assertStatus(HttpStatus.CONFLICT, () -> criterionService.create(owner, request(CriterionKind.MIN_SURPLUS, false, 10L, null, null, null)));
-    assertStatus(HttpStatus.BAD_REQUEST, () -> criterionService.create(owner, request(CriterionKind.MIN_RESERVE, true, 10L, null, 3, null)));
-    assertStatus(HttpStatus.BAD_REQUEST, () -> criterionService.create(owner, request(CriterionKind.MIN_SAVINGS_RATE, true, null, 0, null, null)));
-    assertStatus(HttpStatus.BAD_REQUEST, () -> criterionService.create(owner, request(CriterionKind.CATEGORY_GOALS, true, 10L, null, null, null)));
-    assertStatus(HttpStatus.BAD_REQUEST, () -> criterionService.create(owner, request(CriterionKind.CARD_INVOICE_CEILING, true, 50_000L, null, null, bank.id())));
-
-    CriterionResponse ceiling = criterionService.create(owner, request(CriterionKind.CARD_INVOICE_CEILING, false, 50_000L, null, null, card.id()));
-    assertEquals("Cartão", ceiling.accountLabel());
-    CriterionResponse edited = criterionService.update(owner, surplus.id(), request(CriterionKind.MIN_SURPLUS, false, 20_000L, null, null, null));
-    assertFalse(edited.required());
-    assertEquals(20_000L, edited.amountCents());
-    assertStatus(HttpStatus.BAD_REQUEST, () -> criterionService.update(owner, surplus.id(), request(CriterionKind.MIN_RESERVE, false, 1L, null, null, null)));
-
-    // O teto some junto com o cartão.
-    accountService.delete(owner, card.id());
-    entityManager.flush();
-    entityManager.clear();
-    assertEquals(1, criterionService.findAll(owner).size());
-  }
-
-  @Test
   void theProjectionAddsPlannedItemsToTheBalanceOfToday() {
     plan("Salário", TransactionType.ENTRADA, 300_000, bank, salary, null);
     plan("Mercado", TransactionType.SAIDA, 250_000, bank, food, null);
-    criterionService.create(owner, request(CriterionKind.MIN_SURPLUS, true, 60_000L, null, null, null));
+    goal(GoalKind.SAIDA, null, GoalPeriod.MONTHLY, 240_000);
 
     ProjectionResponse projection = analysisService.projection(owner, null, 3, TIME_ZONE);
     assertEquals(3, projection.months().size());
@@ -119,59 +93,91 @@ class AnalysisIntegrationTest {
     assertEquals(250_000, first.expenseCents());
     assertEquals(150_000, first.endBalanceCents());
     assertEquals(200_000, projection.months().get(1).endBalanceCents());
-    assertFalse(first.checks().getFirst().passed(), "sobra de 50.000 fica abaixo dos 60.000");
-    assertEquals(50_000, first.checks().getFirst().items().getFirst().actualCents());
+    assertEquals(1, first.goals().size());
+    assertFalse(first.goals().getFirst().met(), "250.000 planejados passam do teto de 240.000");
+    assertEquals(250_000, first.goals().getFirst().actualCents());
   }
 
   @Test
-  void theSimulationRecommendsTheFewestInstallmentsThatPassTheRequiredCriteria() {
+  void theSimulationRecommendsTheOptionThatBreaksTheFewestGoals() {
     plan("Salário", TransactionType.ENTRADA, 300_000, bank, salary, null);
-    plan("Contas", TransactionType.SAIDA, 250_000, bank, food, null);
-    criterionService.create(owner, request(CriterionKind.MIN_SURPLUS, true, 0L, null, null, null));
-    criterionService.create(owner, request(CriterionKind.MAX_INSTALLMENT_LOAD, true, null, 20, null, null));
-    criterionService.create(owner, request(CriterionKind.MIN_SAVINGS_RATE, false, null, 10, null, null));
+    plan("Contas", TransactionType.SAIDA, 200_000, bank, food, null);
+    goal(GoalKind.SAIDA, null, GoalPeriod.MONTHLY, 240_000);
+    // Uma meta que já não seria cumprida sem a compra não pesa.
+    goal(GoalKind.SAIDA, food, GoalPeriod.MONTHLY, 150_000);
+    // A reserva incompleta também não.
+    goal(GoalKind.EMERGENCY_RESERVE, null, GoalPeriod.MONTHLY, 9_000_000);
 
-    SimulationResponse result = analysisService.simulate(owner,
-        new SimulationRequest("Relógio", 120_000, 100_000, card.id(), food.getId(), today, 5), TIME_ZONE);
+    SimulationResponse result = simulate(120_000, 100_000, 5);
+    assertTrue(result.hasGoals());
     assertEquals(thisMonth.toString(), result.fromMonth());
     assertEquals(thisMonth.plusMonths(11).toString(), result.toMonth());
     assertEquals(5, result.options().size());
 
     Option cash = result.options().get(0);
     assertEquals(100_000, cash.amountCents(), "em 1x vale o preço à vista");
-    assertFalse(cash.passesRequired());
-    Option two = result.options().get(1);
-    assertFalse(two.passesRequired(), "60.000 por mês deixam a sobra negativa");
+    assertEquals(1, cash.brokenGoals().size());
+    assertEquals(300_000, cash.brokenGoals().getFirst().actualCents());
+    assertEquals(240_000, cash.brokenGoals().getFirst().targetCents());
+    assertEquals(12, cash.alreadyBrokenGoals(), "a de Alimentação, nos 12 meses");
+    assertEquals(2, result.options().get(1).brokenGoals().size(), "60.000 por mês passam do teto em dois meses");
     Option three = result.options().get(2);
-    assertTrue(three.passesRequired());
+    assertTrue(three.brokenGoals().isEmpty());
     assertEquals(40_000, three.installmentCents());
     assertEquals(thisMonth.plusMonths(2).toString(), three.lastMonth());
-    // A taxa de poupança (desejável) cai abaixo de 10% nos três meses.
-    assertEquals(3, three.newDesirableFailures());
-    Option four = result.options().get(3);
-    assertEquals(4, four.newDesirableFailures());
-    assertEquals(3, result.recommendedInstallments());
+    assertEquals(3, result.recommendedInstallments(), "a primeira que cumpre todas");
 
     assertStatus(HttpStatus.BAD_REQUEST, () -> analysisService.simulate(owner,
         new SimulationRequest(null, 120_000, null, bank.id(), food.getId(), today, 3), TIME_ZONE));
   }
 
   @Test
-  void withoutAnyOptionPassingThereIsNoRecommendation() {
-    criterionService.create(owner, request(CriterionKind.MIN_SURPLUS, true, 0L, null, null, null));
-    SimulationResponse result = analysisService.simulate(owner,
-        new SimulationRequest(null, 50_000, null, card.id(), food.getId(), today, 2), TIME_ZONE);
+  void aYearlyGoalCountsOncePerYear() {
+    plan("Salário", TransactionType.ENTRADA, 300_000, bank, salary, null);
+    goal(GoalKind.SAIDA, null, GoalPeriod.YEARLY, 10_000);
+    Option cash = simulate(20_000, null, 1).options().getFirst();
+    assertEquals(1, cash.brokenGoals().size(), "estoura em todos os meses do ano, mas é uma meta só");
+    assertEquals(thisMonth.toString(), cash.brokenGoals().getFirst().month());
+  }
+
+  @Test
+  void theSavingsGoalBreaksWhenThePurchaseTakesItsMoney() {
+    plan("Salário", TransactionType.ENTRADA, 100_000, bank, salary, null);
+    plan("Contas", TransactionType.SAIDA, 70_000, bank, food, null);
+    goal(GoalKind.SAVINGS, null, GoalPeriod.MONTHLY, 30_000);
+    // Disponível no fim do mês: 100.000 depois de guardar. A compra de 110.000 tira 10.000 da meta.
+    SimulationResponse result = simulate(110_000, null, 2);
+    Option cash = result.options().getFirst();
+    assertFalse(cash.usesReserve());
+    assertEquals(1, cash.brokenGoals().size());
+    assertEquals(GoalKind.SAVINGS, cash.brokenGoals().getFirst().type());
+    assertEquals(20_000, cash.brokenGoals().getFirst().actualCents());
+    assertEquals(10_000, cash.savingsCutCents());
+  }
+
+  @Test
+  void anOptionThatNeedsMoreThanTheAvailableIsNeverRecommended() {
+    // Só os 100.000 da conta, sem receitas nem metas.
+    SimulationResponse result = simulate(150_000, null, 2);
+    assertFalse(result.hasGoals());
     assertNull(result.recommendedInstallments());
-    assertTrue(result.options().stream().noneMatch(Option::passesRequired));
+    assertTrue(result.options().stream().allMatch(Option::usesReserve));
+    assertEquals(1, simulate(50_000, null, 2).recommendedInstallments(), "sem metas, a de menos parcelas que cabe");
+  }
+
+  private SimulationResponse simulate(int amountCents, Integer cashAmountCents, int maxInstallments) {
+    return analysisService.simulate(owner, new SimulationRequest("Relógio", amountCents, cashAmountCents, card.id(),
+        food.getId(), today, maxInstallments), TIME_ZONE);
+  }
+
+  private void goal(GoalKind kind, CategoryEntity category, GoalPeriod period, int amountCents) {
+    goalService.create(owner, new SaveGoalRequest(
+        kind, category == null ? null : category.getId(), period, amountCents, null, null, thisMonth, null));
   }
 
   private void plan(String description, TransactionType type, int amountCents, AccountResponse account, CategoryEntity category, Integer installments) {
     plannedItemService.create(owner, new SavePlannedItemRequest(
         description, type, amountCents, account.id(), category.getId(), PlannedFrequency.MONTHLY, today, null, installments, null));
-  }
-
-  private static SaveCriterionRequest request(CriterionKind kind, boolean required, Long amount, Integer percent, Integer months, UUID accountId) {
-    return new SaveCriterionRequest(kind, required, amount, percent, months, accountId);
   }
 
   private static void assertStatus(HttpStatus status, Runnable action) {

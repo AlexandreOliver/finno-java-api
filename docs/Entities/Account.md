@@ -43,7 +43,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 
 ### Reserva de emergência
 
-- Qualquer conta que não seja cartão pode ser marcada como reserva de emergência (`400` no cartão). As contas marcadas formam a reserva: o saldo delas é o realizado da meta de reserva e do critério de reserva mínima, e as transferências para elas, menos as que saem, são o guardado da meta de poupança ([metas](./Goal.md)). Rendimentos aumentam a reserva, mas não contam como guardado.
+- Qualquer conta que não seja cartão pode ser marcada como reserva de emergência (`400` no cartão). As contas marcadas formam a reserva: o saldo delas é o realizado da meta de reserva, e as transferências para elas, menos as que saem, são o guardado da meta de poupança ([metas](./Goal.md)). Rendimentos aumentam a reserva, mas não contam como guardado.
 - Sem nenhuma conta marcada, a reserva é o patrimônio total, e a poupança é a sobra do mês ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
 
 ### Disponível, reserva e investido

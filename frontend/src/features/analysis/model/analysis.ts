@@ -1,39 +1,22 @@
 /*
- * Análise financeira (ADR 0028): critérios configuráveis, projeção mês a mês e simulação de uma
- * compra em 1x, 2x, 3x... Os valores são centavos inteiros, como no resto da API.
+ * Análise financeira (ADRs 0028 e 0038): projeção mês a mês e simulação de uma compra em 1x, 2x, 3x...,
+ * avaliada pelas metas. Os valores são centavos inteiros, como no resto da API.
  */
 import { formatBRL } from '../../../shared/lib/format';
+import { describeGoal, isMinimum, type GoalKind, type GoalPeriod } from '../../goals/model/goal';
 
-export const CRITERION_KINDS = [
-  'MIN_SURPLUS',
-  'MIN_RESERVE',
-  'CATEGORY_GOALS',
-  'TOTAL_SPENDING_GOALS',
-  'REVENUE_GOALS',
-  'MIN_SAVINGS_RATE',
-  'MAX_INSTALLMENT_LOAD',
-  'CARD_INVOICE_CEILING',
-] as const;
-
-export type CriterionKind = (typeof CRITERION_KINDS)[number];
-
-export type Criterion = {
-  id: string;
-  kind: CriterionKind;
-  /** Obrigatório: a opção que falha é descartada. Desejável: a opção perde pontos. */
-  required: boolean;
-  amountCents: number | null;
-  percent: number | null;
-  months: number | null;
-  accountId: string | null;
-  accountLabel: string | null;
+/** Uma meta que deixa de ser cumprida por causa da compra; numa anual, uma vez por ano. */
+export type BrokenGoal = {
+  month: string;
+  /** `null` na poupança, que junta todas as metas dela. */
+  goalId: string | null;
+  type: GoalKind;
+  /** A categoria; `null` no total, na poupança e na reserva. */
+  label: string | null;
+  period: GoalPeriod;
+  actualCents: number;
+  targetCents: number;
 };
-
-export type SaveCriterionInput = Omit<Criterion, 'id' | 'accountLabel'>;
-
-export type CheckItem = { label: string | null; actualCents: number; limitCents: number; passed: boolean };
-
-export type Check = { criterionId: string; kind: CriterionKind; required: boolean; passed: boolean; items: CheckItem[] };
 
 export type ProjectionMonth = {
   month: string;
@@ -51,7 +34,6 @@ export type ProjectionMonth = {
   plannedSavingsCents: number;
   /** A parte da meta de poupança que não cabe no disponível. */
   missingSavingsCents: number;
-  checks: Check[];
 };
 
 export type Projection = { today: string; months: ProjectionMonth[] };
@@ -64,16 +46,6 @@ export type SimulationInput = {
   categoryId: string;
   date: string;
   maxInstallments: number;
-};
-
-export type SimulationFailure = {
-  month: string;
-  criterionId: string;
-  kind: CriterionKind;
-  required: boolean;
-  label: string | null;
-  actualCents: number;
-  limitCents: number;
 };
 
 export type SimulationOption = {
@@ -91,77 +63,30 @@ export type SimulationOption = {
   usesReserve: boolean;
   /** Quanto a compra faz guardar a menos da meta de poupança. */
   savingsCutCents: number;
-  passesRequired: boolean;
-  newRequiredFailures: number;
-  newDesirableFailures: number;
-  existingFailures: number;
-  failures: SimulationFailure[];
+  /** Metas que já não seriam cumpridas sem a compra: não pesam na recomendação. */
+  alreadyBrokenGoals: number;
+  brokenGoals: BrokenGoal[];
   months: { month: string; surplusCents: number; endBalanceCents: number; availableCents: number }[];
 };
 
 export type SimulationResult = {
   fromMonth: string;
   toMonth: string;
+  /** `null` quando todas as opções só cabem usando a reserva ou os investimentos. */
   recommendedInstallments: number | null;
+  /** Sem metas, a recomendação só olha o disponível. */
+  hasGoals: boolean;
   options: SimulationOption[];
 };
 
-export const criterionTitle: Record<CriterionKind, string> = {
-  MIN_SURPLUS: 'Sobra mínima no mês',
-  MIN_RESERVE: 'Reserva mínima',
-  CATEGORY_GOALS: 'Metas de gasto por categoria',
-  TOTAL_SPENDING_GOALS: 'Meta de gasto total',
-  REVENUE_GOALS: 'Metas de receita',
-  MIN_SAVINGS_RATE: 'Taxa de poupança mínima',
-  MAX_INSTALLMENT_LOAD: 'Peso das parcelas',
-  CARD_INVOICE_CEILING: 'Teto da fatura',
-};
-
-/** O que cada tipo testa, para quem escolhe um critério novo. */
-export const criterionHint: Record<CriterionKind, string> = {
-  MIN_SURPLUS: 'Receitas menos despesas do mês ficam pelo menos neste valor.',
-  MIN_RESERVE: 'A reserva de emergência no fim do mês cobre um valor ou alguns meses do gasto médio (6 meses anteriores). Conta também o que falta guardar da meta de poupança. Sem contas de reserva, vale o patrimônio total.',
-  CATEGORY_GOALS: 'Nenhuma meta de gasto por categoria passa do teto.',
-  TOTAL_SPENDING_GOALS: 'A meta de gasto total, mensal ou anual, não passa do teto.',
-  REVENUE_GOALS: 'As metas de receita chegam ao mínimo.',
-  MIN_SAVINGS_RATE: 'A sobra do mês é pelo menos esta porcentagem da receita.',
-  MAX_INSTALLMENT_LOAD: 'As parcelas do mês somam no máximo esta porcentagem da receita.',
-  CARD_INVOICE_CEILING: 'A fatura do cartão fica abaixo deste valor.',
-};
-
-/** A regra do critério em uma linha, como "Sobra ≥ 10% da receita". */
-export function describeCriterion(criterion: Pick<Criterion, 'kind' | 'amountCents' | 'percent' | 'months' | 'accountLabel'>): string {
-  const amount = formatBRL(criterion.amountCents ?? 0);
-  switch (criterion.kind) {
-    case 'MIN_SURPLUS':
-      return `Receitas − despesas ≥ ${amount}`;
-    case 'MIN_RESERVE':
-      return criterion.months !== null
-        ? `Reserva ≥ ${criterion.months} ${criterion.months === 1 ? 'mês' : 'meses'} do gasto médio`
-        : `Reserva ≥ ${amount}`;
-    case 'CATEGORY_GOALS':
-      return 'Nenhuma meta de categoria estourada';
-    case 'TOTAL_SPENDING_GOALS':
-      return 'Gasto total dentro da meta';
-    case 'REVENUE_GOALS':
-      return 'Receitas alcançam as metas';
-    case 'MIN_SAVINGS_RATE':
-      return `Sobra ≥ ${criterion.percent ?? 0}% da receita`;
-    case 'MAX_INSTALLMENT_LOAD':
-      return `Parcelas ≤ ${criterion.percent ?? 0}% da receita`;
-    case 'CARD_INVOICE_CEILING':
-      return `Fatura ${criterion.accountLabel ? `do ${criterion.accountLabel} ` : ''}≤ ${amount}`;
-  }
+/** O nome da meta, como "Gasto com Alimentação" ou "Receita total no ano". */
+export function checkTitle(goal: Pick<BrokenGoal, 'type' | 'label' | 'period'>): string {
+  return `${describeGoal({ type: goal.type, categoryLabel: goal.label })}${goal.period === 'YEARLY' ? ' no ano' : ''}`;
 }
 
-/** Se o limite é um mínimo (≥) ou um teto (≤), para escrever "de" ou "acima de". */
-export function isMinimum(kind: CriterionKind): boolean {
-  return kind === 'MIN_SURPLUS' || kind === 'MIN_RESERVE' || kind === 'MIN_SAVINGS_RATE' || kind === 'REVENUE_GOALS';
-}
-
-/** Comparação de um item: "R$ 900,00 de no máximo R$ 800,00". */
-export function describeItem(kind: CriterionKind, item: Pick<CheckItem, 'actualCents' | 'limitCents'>): string {
-  return `${formatBRL(item.actualCents)} ${isMinimum(kind) ? 'de no mínimo' : 'de no máximo'} ${formatBRL(item.limitCents)}`;
+/** Comparação de uma meta: "R$ 900,00 de no máximo R$ 800,00". */
+export function describeCheck(goal: Pick<BrokenGoal, 'type' | 'actualCents' | 'targetCents'>): string {
+  return `${formatBRL(goal.actualCents)} ${isMinimum(goal.type) ? 'de no mínimo' : 'de no máximo'} ${formatBRL(goal.targetCents)}`;
 }
 
 /** Indicadores de `GET /api/v1/statistics` (ADR 0030), em relação a um mês de referência. */

@@ -24,6 +24,7 @@ Um teto de gasto ou um mínimo de receita, de uma categoria ou do total, por mê
 - O progresso é calculado: lançado no período (cada parcela no mês dela), planejados pendentes no período e a situação (`WITHIN`, `AT_RISK`, `EXCEEDED` no gasto; `REACHED`, `ON_TRACK`, `BELOW` na receita).
 - Cada período é comparado com o valor que valia nele.
 - Categoria com meta não pode ser excluída (`409`).
+- A projeção e o simulador avaliam as metas de cada mês, e a recomendação é a opção que descumpre menos metas ([análise financeira](../flows/financial-analysis.md), [ADR 0038](../decisions/0038-metas-no-lugar-dos-criterios.md)).
 
 ### Poupança e reserva de emergência
 

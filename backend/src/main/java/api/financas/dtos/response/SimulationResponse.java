@@ -1,20 +1,25 @@
 package api.financas.dtos.response;
 
-import api.financas.enums.CriterionKind;
+import api.financas.enums.GoalKind;
+import api.financas.enums.GoalPeriod;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Resultado da simulação de uma compra (ADR 0028): cada número de parcelas, avaliado nos meses de
- * {@code fromMonth} a {@code toMonth}, e a opção recomendada (nula quando nenhuma cumpre os
- * critérios obrigatórios).
+ * {@code fromMonth} a {@code toMonth}, e a opção recomendada (nula quando todas só cabem
+ * usando a reserva ou os investimentos, ADR 0038).
+ *
+ * @param hasGoals se alguma meta foi avaliada; sem metas, a recomendação só olha o disponível
  */
-public record SimulationResponse(String fromMonth, String toMonth, Integer recommendedInstallments, List<Option> options) {
+public record SimulationResponse(String fromMonth, String toMonth, Integer recommendedInstallments, boolean hasGoals,
+                                 List<Option> options) {
 
   /**
-   * Uma opção. As falhas listadas são só as novas: as que a compra causa. As que já existiam sem a
-   * compra são contadas em {@code existingFailures} e não descartam a opção.
+   * Uma opção. {@code brokenGoals} são as metas que deixam de ser cumpridas por causa da compra, uma
+   * por mês (numa meta anual, uma por ano). As que já não seriam cumpridas sem ela são contadas em
+   * {@code alreadyBrokenGoals} e não pesam na recomendação.
    *
    * @param minAvailableCents o menor disponível no fim de um mês (ADR 0037)
    * @param usesReserve       a compra só cabe usando a reserva ou os investimentos: sai de uma conta deles
@@ -33,16 +38,14 @@ public record SimulationResponse(String fromMonth, String toMonth, Integer recom
       String minAvailableMonth,
       boolean usesReserve,
       long savingsCutCents,
-      boolean passesRequired,
-      int newRequiredFailures,
-      int newDesirableFailures,
-      int existingFailures,
-      List<Failure> failures,
+      int alreadyBrokenGoals,
+      List<BrokenGoal> brokenGoals,
       List<MonthSummary> months
   ) { }
 
-  public record Failure(String month, UUID criterionId, CriterionKind kind, boolean required, String label,
-                        long actualCents, long limitCents) { }
+  /** @param month o mês, ou o primeiro mês avaliado do ano numa meta anual */
+  public record BrokenGoal(String month, UUID goalId, GoalKind type, String label, GoalPeriod period,
+                           long actualCents, long targetCents) { }
 
   public record MonthSummary(String month, long surplusCents, long endBalanceCents, long availableCents) { }
 }

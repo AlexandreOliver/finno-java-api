@@ -117,18 +117,16 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   contas de reserva ([ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
 - **Simulador:** à esquerda, o simulador de compra (o que é, valor total, local,
   categoria, data e, no cartão, "testar até" N parcelas e o preço à vista); à
-  direita (no celular, por último), os critérios, cada um obrigatório ou
-  desejável, criados e editados no painel lateral. O simulador destaca a opção
-  recomendada e mostra, para cada número de parcelas, o valor da parcela, o menor
-  disponível e as falhas novas, e avisa quando a compra só cabe usando a reserva ou os investimentos
-  ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)).
+  direita (no celular, por último), as metas do mês, com um atalho para o
+  Planejamento. O simulador destaca a opção que atrapalha menos metas e mostra,
+  para cada número de parcelas, o valor da parcela, o menor disponível e as metas
+  que deixariam de ser cumpridas. Uma compra que só cabe usando a reserva ou os
+  investimentos nunca é recomendada
+  ([ADR 0038](../docs/decisions/0038-metas-no-lugar-dos-criterios.md)).
 - **Análise financeira:** os **Indicadores** (gasto médio de 6 e de 12 meses, gasto em 12 meses, no ano
   e no ano anterior, receita média, taxa de poupança e a reserva de emergência em meses de gasto,
-  [ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)) e a projeção dos próximos 12 meses. Cada mês mostra a
-  sobra, o disponível, o patrimônio e quantos critérios falham; clicar abre as contas do mês e
-  cada critério. "Editar critérios" leva ao Simulador. Na visão geral, o bloco **Critérios do mês**
-  mostra o resultado no mês escolhido
-  ([ADR 0028](../docs/decisions/0028-criterios-projecao-e-simulacao.md)).
+  [ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)). A evolução dos próximos meses
+  fica no Planejamento ([ADR 0038](../docs/decisions/0038-metas-no-lugar-dos-criterios.md)).
 - **Calendário:** o mês dia a dia, com setas de mês: receita e gasto médios por dia, limite de hoje e
   economia no ritmo atual; em cada dia, o gasto e o limite, em vermelho quando passou, e um ponto azul
   nas contas planejadas e parcelas. Clicar num dia mostra os lançamentos e o efeito dele no limite dos
@@ -178,7 +176,7 @@ npm run build
 - `src/features/calendar/`: cliente de `/api/v1/daily-budget`, tela do calendário, grade do mês, dia escolhido e a conta do limite.
 - `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, gráficos por mês, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
 - `src/features/goals/`: cliente de `/api/v1/goals`, formulário de meta, lista de metas do Planejamento e progresso na visão geral.
-- `src/features/analysis/`: cliente de `/api/v1/criteria`, `/api/v1/analysis` e `/api/v1/statistics`, indicadores, telas de Simulador e de Análise financeira, simulador, projeção, lista e formulário de critérios e o bloco de critérios da visão geral.
+- `src/features/analysis/`: cliente de `/api/v1/analysis` (a projeção também é usada no Planejamento) e `/api/v1/statistics`, indicadores, simulador e as telas de Simulador e de Análise financeira.
 - `src/features/categories/`: cliente de `/api/v1/categories` e `/api/v1/statistics/categories`, cálculo das médias, tela de categorias (ranking e detalhe) e formulário de cadastro.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.

@@ -1,6 +1,6 @@
 # ADR 0037: Saldo disponível, reserva e investido
 
-- Status: Adotada
+- Status: Adotada; o critério de reserva mínima saiu e a recomendação do simulador mudou na [ADR 0038](0038-metas-no-lugar-dos-criterios.md)
 
 ## Contexto
 

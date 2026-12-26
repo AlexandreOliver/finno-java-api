@@ -14,7 +14,6 @@ import AccountsPanel from '../components/AccountsPanel';
 import BalanceChart from '../components/BalanceChart';
 import CategoryBreakdown from '../components/CategoryBreakdown';
 import KpiCard from '../components/KpiCard';
-import CriteriaOverview from '../../analysis/components/CriteriaOverview';
 import GoalsOverview from '../../goals/components/GoalsOverview';
 import PendingPlanned from '../../planning/components/PendingPlanned';
 
@@ -29,8 +28,6 @@ type OverviewPageProps = {
   onManageAccounts: () => void;
   /** Abre a tela de Planejamento. */
   onOpenPlanning?: () => void;
-  /** Abre a tela de Análise, a partir dos critérios do mês. */
-  onOpenAnalysis?: () => void;
   /** Data e hora local de agora; injetável para testes. */
   now?: string;
 };
@@ -43,7 +40,7 @@ const FALLBACK_COLOR = '#8a9c94';
  * escolhido.
  */
 export default function OverviewPage({
-  month: currentMonth, timeZone, onNewTransaction, onSeeAllTransactions, onManageAccounts, onOpenPlanning, onOpenAnalysis, now,
+  month: currentMonth, timeZone, onNewTransaction, onSeeAllTransactions, onManageAccounts, onOpenPlanning, now,
 }: OverviewPageProps) {
   const { accounts, categories, version } = useFinanceData();
   const [month, setMonth] = useState(currentMonth);
@@ -174,7 +171,6 @@ export default function OverviewPage({
       {isCurrent && <PendingPlanned month={currentMonth} now={now} onOpenPlanning={onOpenPlanning} timeZone={timeZone} />}
 
       <GoalsOverview month={month} onManage={onOpenPlanning} timeZone={timeZone} />
-      <CriteriaOverview month={month} onOpenAnalysis={onOpenAnalysis} timeZone={timeZone} />
 
       <div className="flex flex-wrap gap-3.5">
         {history.error ? (
