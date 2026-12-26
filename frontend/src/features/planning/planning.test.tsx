@@ -49,7 +49,7 @@ const occurrence = (dueOn: string, overrides: Partial<PlannedOccurrence> = {}): 
 
 const projected = (month: string, surplusCents: number, endBalanceCents: number): ProjectionMonth => ({
   month, revenueCents: 480000, expenseCents: 480000 - surplusCents, surplusCents, installmentsCents: 0, endBalanceCents,
-  availableCents: endBalanceCents, reserveCents: 0, investedCents: 0, plannedSavingsCents: 0, missingSavingsCents: 0, goals: [],
+  availableCents: endBalanceCents, reserveCents: 0, investedCents: 0, plannedSavingsCents: 0, missingSavingsCents: 0,
 });
 const allAvailable = (cents: number) => ({ availableCents: cents, reserveCents: 0, investedCents: 0, totalCents: cents });
 const projection = { today: '2026-12-20', months: [projected('2026-12', 480000, 580000), projected('2027-01', -80000, 500000)] };

@@ -98,7 +98,7 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
           {page === 'calendar' && <CalendarPage now={now} onOpenPlanning={() => setPage('planning')} timeZone={timeZone} />}
           {page === 'planning' && <PlanningPage now={now} timeZone={timeZone} />}
           {page === 'simulator' && <SimulatorPage now={now} onManageGoals={() => setPage('planning')} timeZone={timeZone} />}
-          {page === 'analysis' && <AnalysisPage now={now} onManageGoals={() => setPage('planning')} timeZone={timeZone} />}
+          {page === 'analysis' && <AnalysisPage now={now} timeZone={timeZone} />}
           {page === 'categories' && (
             <CategoriesPage
               now={now}

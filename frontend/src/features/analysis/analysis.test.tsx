@@ -4,7 +4,7 @@ import type { Account, Category } from '../finance/model';
 import { FinanceDataProvider } from '../finance/FinanceDataContext';
 import AnalysisPage from './pages/AnalysisPage';
 import SimulatorPage from './pages/SimulatorPage';
-import { checkTitle, describeCheck, type Projection, type SimulationResult } from './model/analysis';
+import { checkTitle, describeCheck, type SimulationResult } from './model/analysis';
 
 vi.mock('../auth/api/authApi', () => ({ authorizedFetch: vi.fn() }));
 const { authorizedFetch } = await import('../auth/api/authApi');
@@ -39,28 +39,7 @@ describe('análise', () => {
     expect(describeCheck({ type: 'SAVINGS', actualCents: -1000, targetCents: 5000 })).toMatch(/[−-]R\$\s10,00 de no mínimo R\$\s50,00/);
   });
 
-  test('o simulador e a análise mostram a projeção, simulam uma compra e destacam a opção recomendada', async () => {
-    const projection: Projection = {
-      today: '2026-12-25',
-      months: [
-        {
-          month: '2026-12', revenueCents: 500000, expenseCents: 300000, surplusCents: 200000, installmentsCents: 0, endBalanceCents: 300000,
-          availableCents: 200000, reserveCents: 80000, investedCents: 20000, plannedSavingsCents: 10000, missingSavingsCents: 0,
-          goals: [
-            { goalId: 'g1', type: 'SAIDA', label: null, period: 'MONTHLY', actualCents: 300000, targetCents: 400000, met: true },
-            { goalId: 'g2', type: 'EMERGENCY_RESERVE', label: null, period: 'MONTHLY', actualCents: 80000, targetCents: 600000, met: false },
-          ],
-        },
-        {
-          month: '2027-01', revenueCents: 500000, expenseCents: 520000, surplusCents: -20000, installmentsCents: 0, endBalanceCents: 280000,
-          availableCents: 170000, reserveCents: 90000, investedCents: 20000, plannedSavingsCents: 10000, missingSavingsCents: 5000,
-          goals: [
-            { goalId: 'g1', type: 'SAIDA', label: null, period: 'MONTHLY', actualCents: 520000, targetCents: 400000, met: false },
-            { goalId: null, type: 'SAVINGS', label: null, period: 'MONTHLY', actualCents: 10000, targetCents: 15000, met: false },
-          ],
-        },
-      ],
-    };
+  test('a análise mostra os indicadores, e o simulador testa uma compra e destaca a opção recomendada', async () => {
     const simulation: SimulationResult = {
       fromMonth: '2026-12',
       toMonth: '2027-11',
@@ -97,7 +76,6 @@ describe('análise', () => {
       if (url === '/api/v1/accounts') return jsonResponse([bank, card]);
       if (url === '/api/v1/categories') return jsonResponse(categories.map(({ color: _color, ...rest }) => rest));
       if (url.startsWith('/api/v1/goals/progress?')) return jsonResponse([]);
-      if (url.startsWith('/api/v1/analysis/projection?')) return jsonResponse(projection);
       if (url.startsWith('/api/v1/statistics?')) return jsonResponse(statistics);
       if (method === 'POST' && url.startsWith('/api/v1/analysis/simulation?')) return jsonResponse(simulation);
       throw new Error(`Unexpected request: ${method} ${url}`);
@@ -111,19 +89,11 @@ describe('análise', () => {
     );
 
     expect(await screen.findByText(/ainda não tem metas neste mês/)).toBeTruthy();
-    const months = await screen.findByRole('list', { name: 'Meses da projeção' });
-    expect(months.textContent).toMatch(/Dezembro de 2026.*Tudo certo.*Janeiro de 2027.*2 metas não cumpridas/);
-    expect(String(authorizedFetchMock.mock.calls.find(([url]) => String(url).includes('projection'))?.[0]))
-      .toBe('/api/v1/analysis/projection?from=2026-12&months=12&timeZone=America%2FSao_Paulo');
     const kpis = await screen.findByRole('region', { name: 'Indicadores' });
     expect(kpis.textContent).toMatch(/Gasto médio \(6 meses\)R\$\s2\.500,00os 6 meses anteriores/);
     expect(kpis.textContent).toMatch(/Gasto em 2026R\$\s27\.000,00R\$\s30\.000,00 em 2025/);
     expect(kpis.textContent).toMatch(/Taxa de poupança52%/);
     expect(kpis.textContent).toMatch(/Reserva de emergênciaR\$\s9\.000,00cobre 3,6 meses de gasto/);
-    fireEvent.click(within(months).getByRole('button', { name: /Janeiro de 2027/ }));
-    expect(months.textContent).toMatch(/A meta de poupança não cabe neste mês: faltam R\$\s50,00/);
-    expect(months.textContent).toMatch(/Gasto total: não cumpridaR\$\s5\.200,00 de no máximo R\$\s4\.000,00/);
-
     fireEvent.change(screen.getByLabelText('Valor total'), { target: { value: '500,00' } });
     fireEvent.change(screen.getByLabelText('Testar até'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Simular' }));

@@ -11,7 +11,7 @@ O simulador e a projeção avaliavam **critérios**: regras à parte, cada uma o
 | Metas de gasto por categoria, de gasto total e de receita | As próprias metas: o critério só as repetia |
 | Taxa de poupança | A meta de poupança, pelo que cabe guardar, e não pelo que sobra |
 | Reserva mínima | A meta de reserva e a regra de nunca recomendar o que usa a reserva |
-| Sobra mínima | Em parte, a meta de poupança; um mês negativo aparece na projeção |
+| Sobra mínima | Em parte, a meta de poupança; um mês negativo aparece no Planejamento |
 | Peso das parcelas | Nada específico; a meta de gasto total já soma as parcelas de cada mês |
 | Teto da fatura | Nada específico; a meta de gasto total, ou a de uma categoria usada só no cartão |
 
@@ -38,12 +38,12 @@ O `AnalysisEngine` avalia em cada mês as metas que valem nele:
 ### Telas
 
 - **Simulador:** as metas do mês ficam no lugar dos critérios, com um atalho para o Planejamento.
-- **Análise financeira:** cada mês mostra quantas metas não são cumpridas e, aberto, o previsto e o alvo de cada uma. A reserva incompleta aparece sem cor de erro.
+- **Análise financeira:** fica só com os indicadores. O bloco Projeção sai, a pedido do usuário, porque a evolução do patrimônio já está nos gráficos do Planejamento ([ADR 0034](0034-grafico-e-lista-mensal-no-planejamento.md)).
 - **Visão geral:** o bloco "Critérios do mês" sai; o bloco Metas já mostra o progresso.
 
 ### API e banco
 
-- Saem as rotas `/api/v1/criteria`. Na projeção, `checks` vira `goals`; na simulação, as falhas viram `brokenGoals` e `alreadyBrokenGoals`, e entra `hasGoals`.
+- Saem as rotas `/api/v1/criteria`. Na projeção, `checks` vira `goals`; na simulação, as falhas viram `brokenGoals` e `alreadyBrokenGoals`, e entra `hasGoals`. Os `goals` da projeção alimentam o simulador; nenhuma tela os mostra hoje.
 - A tabela `criteria` **fica no banco, sem uso**. Assim, voltar à versão anterior não perde nada, e a versão antiga da API continua funcionando durante a publicação. Uma migração futura pode apagá-la.
 
 ## Alternativas descartadas
@@ -58,4 +58,5 @@ O `AnalysisEngine` avalia em cada mês as metas que valem nele:
 - Há um lugar só para dizer o que se quer: as metas, no Planejamento.
 - Quem usava "sobra mínima", "peso das parcelas" ou "teto da fatura" perde esses limites específicos.
 - Quem não tem metas recebe uma recomendação mais simples, só pelo disponível.
-- Durante a publicação, o Simulador, a Análise financeira e o Planejamento podem dar erro até o site e a API ficarem na mesma versão.
+- As metas que não seriam cumpridas em cada mês futuro deixam de aparecer numa lista; o Planejamento mostra as do mês escolhido.
+- Durante a publicação, o Simulador pode dar erro até o site e a API ficarem na mesma versão.

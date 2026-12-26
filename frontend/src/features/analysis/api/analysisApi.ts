@@ -19,20 +19,17 @@ const isIntOrNull = (value: unknown) => value === null || Number.isInteger(value
 const isStringOrNull = (value: unknown) => value === null || typeof value === 'string';
 const isPeriod = (value: unknown) => value === 'MONTHLY' || value === 'YEARLY';
 
-function isGoalComparison(value: unknown): value is Record<string, unknown> {
-  return isRecord(value) && isStringOrNull(value.goalId) && GOAL_KINDS.includes(value.type as GoalKind)
-    && isStringOrNull(value.label) && isPeriod(value.period) && isInt(value.actualCents) && isInt(value.targetCents);
+function isBrokenGoal(value: unknown): boolean {
+  return isRecord(value) && typeof value.month === 'string' && isStringOrNull(value.goalId)
+    && GOAL_KINDS.includes(value.type as GoalKind) && isStringOrNull(value.label) && isPeriod(value.period)
+    && isInt(value.actualCents) && isInt(value.targetCents);
 }
-
-const isGoalCheck = (value: unknown) => isGoalComparison(value) && typeof value.met === 'boolean';
-const isBrokenGoal = (value: unknown) => isGoalComparison(value) && typeof value.month === 'string';
 
 function isProjection(value: unknown): value is Projection {
   return isRecord(value) && typeof value.today === 'string' && Array.isArray(value.months) && value.months.every(month =>
     isRecord(month) && typeof month.month === 'string'
     && ['revenueCents', 'expenseCents', 'surplusCents', 'installmentsCents', 'endBalanceCents',
-      'availableCents', 'reserveCents', 'investedCents', 'plannedSavingsCents', 'missingSavingsCents'].every(key => isInt(month[key]))
-    && Array.isArray(month.goals) && month.goals.every(isGoalCheck));
+      'availableCents', 'reserveCents', 'investedCents', 'plannedSavingsCents', 'missingSavingsCents'].every(key => isInt(month[key])));
 }
 
 function isSimulation(value: unknown): value is SimulationResult {

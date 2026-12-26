@@ -4,6 +4,8 @@ A projeção dos próximos meses, o simulador de compras e os indicadores. A pro
 
 ## Projeção
 
+Usada pelos gráficos do Planejamento ([ADR 0034](../decisions/0034-grafico-e-lista-mensal-no-planejamento.md)); a tela Análise financeira mostra só os indicadores.
+
 `GET /api/v1/analysis/projection?from=YYYY-MM&months=12&timeZone=`: cada mês com `revenueCents`, `expenseCents`, `surplusCents`, `installmentsCents`, `endBalanceCents` (o patrimônio), `availableCents`, `reserveCents`, `investedCents`, `plannedSavingsCents`, `missingSavingsCents` e `goals`. Cada meta traz `goalId` (nulo na poupança, que junta todas), `type`, `label` (a categoria, ou nulo), `period`, `actualCents`, `targetCents` e `met`.
 
 ## Simulador
