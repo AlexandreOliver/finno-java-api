@@ -16,7 +16,8 @@ import MovementsTable from '../../movements/components/MovementsTable';
 import { movementKey, type Movement, type MovementType } from '../../movements/model/movement';
 import TransferForm from '../../transfers/components/TransferForm';
 import { changeTransactionsCategory, deleteTransaction as apiDeleteTransaction } from '../api/transactionsApi';
-import MovementTotals, { type BulkAction } from '../components/MovementTotals';
+import MovementTotals from '../components/MovementTotals';
+import BulkCategoryForm from '../components/BulkCategoryForm';
 import TransactionForm from '../components/TransactionForm';
 
 type TransactionsPageProps = {
@@ -31,7 +32,7 @@ type TransactionsPageProps = {
 };
 
 type TypeFilter = 'all' | MovementType;
-type Panel = { kind: 'transaction'; editing: Transaction | null } | { kind: 'transfer' };
+type Panel = { kind: 'transaction'; editing: Transaction | null } | { kind: 'transfer' } | { kind: 'category' };
 
 export const PAGE_SIZE = 20;
 const SEARCH_DELAY_MS = 300;
@@ -100,7 +101,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
   const [transferError, setTransferError] = useState('');
   /** Itens marcados, por `movementKey`; guarda o item porque ele pode estar em outra página. */
   const [selection, setSelection] = useState<ReadonlyMap<string, Movement>>(new Map());
-  const [bulkAction, setBulkAction] = useState<BulkAction | null>(null);
+  const [confirmingBulk, setConfirmingBulk] = useState(false);
   const [changingCategory, setChangingCategory] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<number | null>(null);
   const search = useDebounced(query.trim(), SEARCH_DELAY_MS);
@@ -143,7 +144,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
 
   function updateSelection(change: (current: ReadonlyMap<string, Movement>) => ReadonlyMap<string, Movement>) {
     setSelection(change);
-    setBulkAction(null);
+    setConfirmingBulk(false);
   }
 
   function toggleSelection(movements: Movement[], checked: boolean) {
@@ -269,33 +270,31 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     }
   }
 
-  /** Troca a categoria dos marcados do tipo dela, numa chamada só; os demais continuam marcados (ADR 0035). */
-  async function handleBulkCategory(category: Category) {
+  /** Troca a categoria de todos os marcados numa chamada só (ADR 0035). */
+  async function handleBulkCategory(category: Category): Promise<string> {
     // Parcelas da mesma compra têm o mesmo id e mudam juntas (ADR 0025).
-    const ids = new Set(selected.filter(movement => movement.type === category.appliesTo).map(movement => movement.id));
+    const ids = new Set(selected.map(movement => movement.id));
     let changed = false;
-    setChangingCategory(true);
     setNotice('');
     setActionError('');
+    setChangingCategory(true);
     try {
       await runWrite(async () => {
         await changeTransactionsCategory([...ids], category.id);
         changed = true;
       });
     } catch (reason) {
-      setActionError(changed
-        ? 'Não foi possível atualizar o saldo das contas. Recarregue a página.'
-        : errorMessage(reason, 'Não foi possível trocar a categoria.'));
-    }
-    if (changed) {
-      deselect(ids);
-      // O formulário aberto ainda teria a categoria antiga e a gravaria de volta.
-      if (editing && ids.has(editing.id)) {
-        setPanel(null);
+      if (!changed) {
+        return errorMessage(reason, 'Não foi possível trocar a categoria.');
       }
-      setNotice(ids.size === 1 ? `1 lançamento foi para ${category.label}.` : `${ids.size} lançamentos foram para ${category.label}.`);
+      setActionError('Não foi possível atualizar o saldo das contas. Recarregue a página.');
+    } finally {
+      setChangingCategory(false);
     }
-    setChangingCategory(false);
+    setPanel(null);
+    deselect(ids);
+    setNotice(ids.size === 1 ? `1 lançamento foi para ${category.label}.` : `${ids.size} lançamentos foram para ${category.label}.`);
+    return '';
   }
 
   function openPanel(next: Panel) {
@@ -344,13 +343,12 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
       {/* Totais do filtro inteiro, não só da página; transferências ficam à parte (ADR 0007). */}
       {data && (
         <MovementTotals
-          action={bulkAction}
-          categories={categories}
-          changingCategory={changingCategory}
+          confirming={confirmingBulk}
           deletedSoFar={bulkProgress}
-          onAction={setBulkAction}
+          onAskDelete={() => setConfirmingBulk(true)}
+          onCancelDelete={() => setConfirmingBulk(false)}
+          onChangeCategory={() => openPanel({ kind: 'category' })}
           onClear={() => updateSelection(() => new Map())}
-          onConfirmCategory={category => void handleBulkCategory(category)}
           onConfirmDelete={() => void handleBulkDelete()}
           selected={selected}
           totals={data}
@@ -452,7 +450,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
         {data && (
           <>
             <MovementsTable
-              actionsDisabled={bulkProgress !== null || changingCategory}
+              actionsDisabled={bulkProgress !== null}
               busyId={deletingId}
               caption="Transações filtradas"
               categories={categories}
@@ -460,7 +458,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               emptyMessage={hasFilters ? 'Nenhum lançamento com esses filtros.' : month ? `Nenhum lançamento em ${formatMonthLabel(month).toLowerCase()}.` : 'Nenhum lançamento registrado.'}
               movements={data.items}
               onDelete={movement => void handleDelete(movement)}
-              selection={{ keys: selectedKeys, onChange: toggleSelection, disabled: result.loading || bulkProgress !== null || changingCategory }}
+              selection={{ keys: selectedKeys, onChange: toggleSelection, disabled: result.loading || bulkProgress !== null }}
               onEdit={movement => openPanel({ kind: 'transaction', editing: toTransaction(movement) })}
             />
             {/* Rodapé da tabela: quantos lançamentos o filtro inteiro tem e, se houver mais de uma, as páginas. */}
@@ -506,6 +504,17 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
             onManageCategories={onManageCategories}
             onSubmit={handleSubmit}
             timeZone={timeZone}
+          />
+        </SidePanel>
+      )}
+      {panel?.kind === 'category' && (
+        // Durante a gravação o painel não fecha, para o resultado não se perder.
+        <SidePanel onClose={() => !changingCategory && setPanel(null)} title="Trocar categoria">
+          <BulkCategoryForm
+            categories={categories}
+            onCancel={() => setPanel(null)}
+            onSubmit={handleBulkCategory}
+            selected={selected}
           />
         </SidePanel>
       )}

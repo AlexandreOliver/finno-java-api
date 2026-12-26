@@ -909,50 +909,58 @@ describe('transactions', () => {
     expect(requests('DELETE', '/api/v1/transactions/tx-tv')).toHaveLength(1);
   });
 
-  test('changes the category of the selected rows of that type and keeps the others selected', async () => {
-    addTransfer({ sourceAccountId: 'acc-bank', targetAccountId: 'acc-cash', amountCents: 15000, executedAt: '2026-12-12T10:00' });
+  test('changes the category of the selected rows in a side panel', async () => {
     await openTransactions();
-    fireEvent.click(screen.getByLabelText('Selecionar todas desta página'));
+    fireEvent.click(screen.getByLabelText('Selecionar Mercado'));
+    fireEvent.click(screen.getByLabelText('Selecionar Uber'));
     fireEvent.click(screen.getByRole('button', { name: 'Trocar categoria das selecionadas' }));
+    // Os botões da faixa continuam no lugar.
+    expect(screen.getByRole('button', { name: 'Excluir selecionadas' })).toBeInTheDocument();
 
-    const form = screen.getByRole('form', { name: 'Trocar categoria' });
-    expect(within(form).getByRole('button', { name: 'Trocar categoria' })).toBeDisabled();
-    fireEvent.change(within(form).getByLabelText('Nova categoria'), { target: { value: 'cat-transport' } });
-    expect(form).toHaveTextContent('2 despesas vão para Transporte. 1 receita e 1 transferência ficam como estão.');
-    fireEvent.click(within(form).getByRole('button', { name: 'Trocar categoria' }));
+    const panel = screen.getByRole('dialog', { name: 'Trocar categoria' });
+    expect(panel).toHaveTextContent('2 despesas');
+    expect(within(panel).queryByRole('option', { name: 'Renda' })).toBeNull();
+    expect(within(panel).getByRole('button', { name: 'Trocar categoria' })).toBeDisabled();
+    fireEvent.change(within(panel).getByLabelText('Nova categoria'), { target: { value: 'cat-transport' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Trocar categoria' }));
 
     expect(await screen.findByText('2 lançamentos foram para Transporte.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
     const [request, ...others] = requests('PUT', '/api/v1/transactions/category');
     expect(others).toHaveLength(0);
     expect(request.body.categoryId).toBe('cat-transport');
     expect([...request.body.transactionIds].sort()).toEqual(['tx-market', 'tx-uber']);
     await waitFor(() => expect(screen.getByLabelText('Selecionar Mercado').closest('tr')).toHaveTextContent('Transporte'));
     expect(screen.getByLabelText('Selecionar Mercado')).not.toBeChecked();
-    expect(screen.getByLabelText('Selecionar Salário')).toBeChecked();
   });
 
-  test('keeps the selection when the category change fails', async () => {
+  test('keeps the panel and the selection when the category change fails', async () => {
     override('PUT /api/v1/transactions/category', () => json({ message: 'Falha no servidor.' }, 500));
     await openTransactions();
     fireEvent.click(screen.getByLabelText('Selecionar Mercado'));
     fireEvent.click(screen.getByRole('button', { name: 'Trocar categoria das selecionadas' }));
-    // Só despesas marcadas: as categorias de receita não aparecem.
-    expect(within(screen.getByRole('form', { name: 'Trocar categoria' })).queryByRole('option', { name: 'Renda' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Nova categoria'), { target: { value: 'cat-transport' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Trocar categoria' }));
+    const panel = screen.getByRole('dialog', { name: 'Trocar categoria' });
+    fireEvent.change(within(panel).getByLabelText('Nova categoria'), { target: { value: 'cat-transport' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Trocar categoria' }));
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await within(panel).findByRole('alert')).toBeInTheDocument();
     expect(screen.getByLabelText('Selecionar Mercado')).toBeChecked();
-    expect(screen.queryByText(/foi para/)).toBeNull();
   });
 
-  test('does not offer a category when only transfers are selected', async () => {
+  test('offers the category change only when every selected row has the same type', async () => {
     addTransfer({ sourceAccountId: 'acc-bank', targetAccountId: 'acc-cash', amountCents: 15000, executedAt: '2026-12-12T10:00' });
     await openTransactions();
-    fireEvent.click(screen.getByLabelText('Selecionar transferência Conta corrente → Carteira'));
-    expect(screen.queryByRole('button', { name: 'Trocar categoria das selecionadas' })).toBeNull();
+    const button = () => screen.queryByRole('button', { name: 'Trocar categoria das selecionadas' });
     fireEvent.click(screen.getByLabelText('Selecionar Mercado'));
-    expect(screen.getByRole('button', { name: 'Trocar categoria das selecionadas' })).toBeInTheDocument();
+    expect(button()).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Selecionar Salário'));
+    expect(button()).toBeNull();
+    fireEvent.click(screen.getByLabelText('Selecionar Salário'));
+    fireEvent.click(screen.getByLabelText('Selecionar transferência Conta corrente → Carteira'));
+    expect(button()).toBeNull();
+    fireEvent.click(screen.getByLabelText('Selecionar Mercado'));
+    expect(button()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Excluir selecionadas' })).toBeInTheDocument();
   });
 });
 

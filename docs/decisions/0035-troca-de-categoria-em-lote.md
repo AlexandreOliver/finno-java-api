@@ -18,15 +18,16 @@ Subcategorias (Compras > Roupas) foram avaliadas no mesmo pedido e ficaram para 
 
 ### Na tela
 
-- Com lançamentos marcados, a faixa do subtotal oferece "Trocar categoria". Só com transferências marcadas, o botão não aparece, porque elas não têm categoria.
-- A lista traz as categorias dos tipos marcados. A escolhida define o que muda: numa seleção com despesas e receitas, uma categoria de despesa muda só as despesas. Antes de confirmar, a tela diz quantos mudam e quantos ficam como estão.
-- Uma compra parcelada muda inteira, com todas as parcelas ([ADR 0025](0025-cartao-de-credito-e-compras-parceladas.md)), e a tela avisa.
-- O que mudou sai da seleção; o resto continua marcado. Se a troca falhar, nada muda e a seleção fica.
+- Com lançamentos marcados, a faixa do subtotal mostra "Trocar categoria" ao lado de "Excluir selecionadas". O botão abre o painel lateral ([ADR 0022](0022-tela-de-contas-e-painel-lateral.md)), com quantos lançamentos mudam, em que categorias estão hoje e o campo da nova.
+- O botão só aparece quando todos os marcados são despesas ou todos são receitas. Numa seleção misturada, inclusive com transferências, ele some.
+- Uma compra parcelada muda inteira, com todas as parcelas ([ADR 0025](0025-cartao-de-credito-e-compras-parceladas.md)), e o painel avisa.
+- Depois da troca, a seleção é limpa. Se falhar, nada muda: o painel mostra o erro e a seleção fica.
 
 ## Alternativas descartadas
 
 - **Uma chamada de `PUT /transactions/{id}` por lançamento**, como na exclusão em lote. Refaz as linhas do livro-razão e os saldos sem necessidade, regrava valor e data que a tela pode ter desatualizados e pode parar no meio.
-- **Bloquear seleções com receitas e despesas.** Obrigaria a desmarcar uma a uma depois de marcar a página inteira.
+- **Aceitar seleções misturadas**, mudando só os do tipo da categoria escolhida. Foi a primeira versão; o usuário preferiu não oferecer a troca nesse caso.
+- **Escolher a categoria na própria faixa do subtotal.** Também foi a primeira versão: escondia os botões e fazia a faixa crescer sobre a lista.
 - **Trocar tudo o que está no filtro, sem marcar.** Atinge lançamentos que não estão à vista.
 
 ## Consequências
