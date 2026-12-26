@@ -1,11 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowLeftRight, CalendarClock, ChartNoAxesCombined, LayoutDashboard, LogOut, Menu, SquarePercent, Tags, Wallet, X,
+  ArrowLeftRight, CalendarClock, CalendarDays, ChartNoAxesCombined, LayoutDashboard, LogOut, Menu, SquarePercent, Tags, Wallet, X,
 } from 'lucide-react';
 import Logo from '../../shared/components/Logo';
 import { useModalFocus } from '../../shared/lib/useModalFocus';
 
-export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'planning' | 'simulator' | 'analysis' | 'categories';
+export type WorkspacePage = 'overview' | 'transactions' | 'accounts' | 'calendar' | 'planning' | 'simulator' | 'analysis' | 'categories';
 
 type AppShellProps = {
   current: WorkspacePage;
@@ -22,6 +22,7 @@ const navItems: { page: WorkspacePage; label: string; icon: ReactNode }[] = [
   { page: 'overview', label: 'Visão geral', icon: <LayoutDashboard aria-hidden="true" size={17} /> },
   { page: 'transactions', label: 'Transações', icon: <ArrowLeftRight aria-hidden="true" size={17} /> },
   { page: 'accounts', label: 'Contas', icon: <Wallet aria-hidden="true" size={17} /> },
+  { page: 'calendar', label: 'Calendário', icon: <CalendarDays aria-hidden="true" size={17} /> },
   { page: 'planning', label: 'Planejamento', icon: <CalendarClock aria-hidden="true" size={17} /> },
   { page: 'simulator', label: 'Simulador', icon: <SquarePercent aria-hidden="true" size={17} /> },
   { page: 'analysis', label: 'Análise financeira', icon: <ChartNoAxesCombined aria-hidden="true" size={17} /> },

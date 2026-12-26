@@ -172,6 +172,36 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       @Param("toAt") LocalDateTime toAt
   );
 
+  /**
+   * Receitas e despesas entre as datas, linha a linha, para o calendário (ADR 0036): cada parcela na
+   * data dela, com o total de parcelas da compra e se o lançamento veio de um planejado.
+   */
+  @Query("""
+      select new api.financas.persistence.summary.CalendarEntry(
+          entry.occurredAt,
+          movement.occurredAt,
+          entry.amount,
+          movement.kind,
+          movement.description,
+          category.label,
+          (select count(other) from LedgerEntryEntity other where other.movement = movement),
+          (select count(occurrence) from PlannedOccurrenceEntity occurrence where occurrence.movement = movement)
+      )
+      from LedgerEntryEntity entry
+      join entry.movement movement
+      join movement.category category
+      where movement.owner.id = :ownerId
+        and movement.kind in (api.financas.enums.MovementKind.ENTRADA, api.financas.enums.MovementKind.SAIDA)
+        and entry.occurredAt >= :fromAt
+        and entry.occurredAt < :toAt
+      order by entry.occurredAt, movement.createdAt
+      """)
+  List<api.financas.persistence.summary.CalendarEntry> findForCalendar(
+      @Param("ownerId") UUID ownerId,
+      @Param("fromAt") LocalDateTime fromAt,
+      @Param("toAt") LocalDateTime toAt
+  );
+
   /** Soma das linhas do usuário a partir de uma data. */
   @Query("""
       select coalesce(sum(entry.amount), 0) from LedgerEntryEntity entry

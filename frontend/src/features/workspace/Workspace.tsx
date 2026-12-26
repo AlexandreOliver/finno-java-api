@@ -7,6 +7,7 @@ import { useAsync } from '../../shared/lib/useAsync';
 import AnalysisPage from '../analysis/pages/AnalysisPage';
 import SimulatorPage from '../analysis/pages/SimulatorPage';
 import AccountsPage, { type TransactionsFilters } from '../accounts/pages/AccountsPage';
+import CalendarPage from '../calendar/pages/CalendarPage';
 import CategoriesPage from '../categories/pages/CategoriesPage';
 import { fetchCurrentUser } from '../auth/api/userApi';
 import { useAuth } from '../auth/context/AuthContext';
@@ -97,6 +98,7 @@ function WorkspaceContent({ now, timeZone }: { now?: string; timeZone: string })
               timeZone={timeZone}
             />
           )}
+          {page === 'calendar' && <CalendarPage now={now} onOpenPlanning={() => setPage('planning')} timeZone={timeZone} />}
           {page === 'planning' && <PlanningPage now={now} timeZone={timeZone} />}
           {page === 'simulator' && <SimulatorPage now={now} timeZone={timeZone} />}
           {page === 'analysis' && <AnalysisPage now={now} onManageCriteria={() => setPage('simulator')} timeZone={timeZone} />}

@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -238,7 +239,7 @@ public class GoalService {
         case SAVINGS -> {
           Totals periodTotals = totals.get(goal.getPeriod());
           base = periodTotals.realized(TransactionType.ENTRADA, categoryId) + periodTotals.pending(TransactionType.ENTRADA, categoryId);
-          target = goal.getAmount() != null ? goal.getAmount() : ceilPercent(goal.getPercent(), base);
+          target = savingsTargetOf(goal, base);
           if (reserveAccounts.isEmpty()) {
             // Sem contas de reserva, guardar é o que sobra do mês.
             realized = periodTotals.realized(TransactionType.ENTRADA, null) - periodTotals.realized(TransactionType.SAIDA, null);
@@ -281,6 +282,42 @@ public class GoalService {
           estimated
       );
     }).toList();
+  }
+
+  /**
+   * Quanto as metas de poupança do mês pedem para guardar (ADR 0036). A meta do total e as de
+   * categorias podem se sobrepor: vale o maior entre a do total e a soma das de categorias.
+   *
+   * @param percent o percentual, quando o valor vem de uma única meta em percentual de todas as receitas
+   */
+  public record SavingsTarget(long amountCents, Integer percent) { }
+
+  /** O alvo de poupança do mês, ou vazio quando não há meta de poupança nele. */
+  @Transactional(readOnly = true)
+  public Optional<SavingsTarget> savingsTarget(UserEntity owner, YearMonth month, String timeZone) {
+    requireMonth(month);
+    List<GoalEntity> goals = inEffect(owner, month).stream().filter(goal -> goal.getKind() == GoalKind.SAVINGS).toList();
+    if (goals.isEmpty()) {
+      return Optional.empty();
+    }
+    Totals totals = totals(owner, month.atDay(1), month.atEndOfMonth(), timeZone);
+    long total = 0;
+    long byCategory = 0;
+    for (GoalEntity goal : goals) {
+      UUID categoryId = categoryIdOf(goal);
+      long base = totals.realized(TransactionType.ENTRADA, categoryId) + totals.pending(TransactionType.ENTRADA, categoryId);
+      if (categoryId == null) {
+        total += savingsTargetOf(goal, base);
+      } else {
+        byCategory += savingsTargetOf(goal, base);
+      }
+    }
+    Integer percent = goals.size() == 1 && goals.getFirst().getCategory() == null ? goals.getFirst().getPercent() : null;
+    return Optional.of(new SavingsTarget(Math.max(total, byCategory), percent));
+  }
+
+  private static long savingsTargetOf(GoalEntity goal, long base) {
+    return goal.getAmount() != null ? goal.getAmount() : ceilPercent(goal.getPercent(), base);
   }
 
   private static long ceilPercent(int percent, long base) {
