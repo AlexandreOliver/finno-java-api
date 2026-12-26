@@ -29,8 +29,8 @@ na [ADR 0017](../docs/decisions/0017-ambientes-local-e-producao.md).
 O login e o cadastro usam a API (`/api/v1/auth/*`). O access token JWT é mantido
 somente em memória; o refresh token não fica acessível ao JavaScript.
 
-Depois de entrar, o espaço financeiro tem seis seções: **Visão geral**,
-**Transações**, **Contas**, **Planejamento**, **Simulador**, **Análise financeira** e **Categorias**. Todas leem e gravam pela API autenticada; não há
+Depois de entrar, o espaço financeiro tem oito seções: **Visão geral**,
+**Transações**, **Contas**, **Calendário**, **Planejamento**, **Simulador**, **Análise financeira** e **Categorias**. Todas leem e gravam pela API autenticada; não há
 dados de exemplo. Como os dados são carregados e atualizados está na
 [ADR 0016](../docs/decisions/0016-frontend-ligado-a-api.md).
 
@@ -124,6 +124,11 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   cada critério. "Editar critérios" leva ao Simulador. Na visão geral, o bloco **Critérios do mês**
   mostra o resultado no mês escolhido
   ([ADR 0028](../docs/decisions/0028-criterios-projecao-e-simulacao.md)).
+- **Calendário:** o mês dia a dia, com setas de mês: receita e gasto médios por dia, limite de hoje e
+  economia no ritmo atual; em cada dia, o gasto e o limite, em vermelho quando passou, e um ponto azul
+  nas contas planejadas e parcelas. Clicar num dia mostra os lançamentos e o efeito dele no limite dos
+  próximos; embaixo, a conta do limite linha a linha
+  ([ADR 0036](../docs/decisions/0036-calendario-de-limite-diario.md)).
 - **Categorias:** Despesas | Receitas e Mês | Ano. Um ranking das categorias no
   período, com barra, traço na média dos 6 meses anteriores (ou no total do ano
   anterior) e a diferença, em vezes acima de 100%; ao lado, a categoria escolhida, com colunas mês a mês,
@@ -163,6 +168,7 @@ npm run build
 - `src/features/transactions/`: cliente de `/api/v1/transactions` (só gravação), tela de transações e formulário de transações.
 - `src/features/movements/`: cliente de `/api/v1/movements` e a tabela que mistura receitas, despesas e transferências, usada na tela de Transações e, sem a coluna de ações, na visão geral.
 - `src/features/accounts/`: cliente de `/api/v1/accounts` (inclusive as faturas do cartão), tela de contas, faturas do cartão, gráfico de barras da variação do saldo por mês, formulário de cadastro e edição e faixa de saldos por tipo de local.
+- `src/features/calendar/`: cliente de `/api/v1/daily-budget`, tela do calendário, grade do mês, dia escolhido e a conta do limite.
 - `src/features/planning/`: cliente de `/api/v1/planned-items`, tela de Planejamento, gráficos por mês, formulário de planejado, lista de ocorrências, bloco "A lançar" da visão geral e as ações de lançar, pular e desfazer.
 - `src/features/goals/`: cliente de `/api/v1/goals`, formulário de meta, lista de metas do Planejamento e progresso na visão geral.
 - `src/features/analysis/`: cliente de `/api/v1/criteria`, `/api/v1/analysis` e `/api/v1/statistics`, indicadores, telas de Simulador e de Análise financeira, simulador, projeção, lista e formulário de critérios e o bloco de critérios da visão geral.
