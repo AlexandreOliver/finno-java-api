@@ -1,4 +1,4 @@
-import { Tag, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Tag, Trash2 } from 'lucide-react';
 import { formatBRL } from '../../../shared/lib/format';
 import type { Movement, MovementPage } from '../../movements/model/movement';
 
@@ -82,7 +82,8 @@ export default function MovementTotals({
                 </button>
                 {canChangeCategory && (
                   <button aria-label="Trocar categoria das selecionadas" className={neutralButton} onClick={onChangeCategory} type="button">
-                    <Tag aria-hidden="true" size={14} />
+                    <ArrowLeftRight aria-hidden="true" className="sm:hidden" size={14} />
+                    <Tag aria-hidden="true" className="hidden sm:block" size={14} />
                     <span><span className="hidden sm:inline">Trocar c</span><span className="sm:hidden">C</span>ategoria</span>
                   </button>
                 )}
