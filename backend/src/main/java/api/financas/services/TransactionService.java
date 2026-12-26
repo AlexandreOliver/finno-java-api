@@ -1,5 +1,6 @@
 package api.financas.services;
 
+import api.financas.dtos.request.ChangeCategoryRequest;
 import api.financas.dtos.request.SaveTransactionRequest;
 import api.financas.dtos.response.TransactionResponse;
 import api.financas.entity.AccountEntity;
@@ -81,6 +82,22 @@ public class TransactionService {
     return toResponse(movementRepository.save(movement));
   }
 
+  /**
+   * Troca só a categoria de várias movimentações do mesmo tipo (ADR 0035). As linhas e os saldos não
+   * mudam. Se uma não for encontrada ou for de outro tipo, nenhuma muda.
+   */
+  @Transactional
+  public void changeCategory(UserEntity owner, ChangeCategoryRequest request) {
+    List<MovementEntity> movements =
+        movementRepository.findAllOwnedByIdForUpdate(request.transactionIds(), owner.getId(), TRANSACTION_KINDS);
+    if (movements.size() != request.transactionIds().size()) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Movimentação não encontrada.");
+    }
+    CategoryEntity category = findVisibleCategory(owner, request.categoryId());
+    movements.forEach(movement -> requireSameType(category, movement.getKind().transactionType()));
+    movements.forEach(movement -> movement.setCategory(category));
+  }
+
   @Transactional
   public void delete(UserEntity owner, UUID transactionId) {
     MovementEntity movement = findTransactionForUpdate(owner, transactionId);
@@ -133,17 +150,25 @@ public class TransactionService {
    * Categoria de outro usuário é tratada como inexistente.
    */
   private CategoryEntity findCategory(UserEntity owner, SaveTransactionRequest request) {
-    CategoryEntity category = categoryRepository.findVisibleById(request.categoryId(), owner.getId())
+    CategoryEntity category = findVisibleCategory(owner, request.categoryId());
+    requireSameType(category, request.type());
+    return category;
+  }
+
+  private CategoryEntity findVisibleCategory(UserEntity owner, UUID categoryId) {
+    return categoryRepository.findVisibleById(categoryId, owner.getId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
-    if (category.getAppliesTo() != request.type()) {
+  }
+
+  private static void requireSameType(CategoryEntity category, TransactionType type) {
+    if (category.getAppliesTo() != type) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          request.type() == TransactionType.ENTRADA
+          type == TransactionType.ENTRADA
               ? "Escolha uma categoria de receita."
               : "Escolha uma categoria de despesa."
       );
     }
-    return category;
   }
 
   private static void applyRequest(

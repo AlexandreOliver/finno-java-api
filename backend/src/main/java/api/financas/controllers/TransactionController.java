@@ -1,5 +1,6 @@
 package api.financas.controllers;
 
+import api.financas.dtos.request.ChangeCategoryRequest;
 import api.financas.dtos.request.SaveTransactionRequest;
 import api.financas.dtos.response.TransactionResponse;
 import api.financas.entity.UserEntity;
@@ -45,6 +46,16 @@ public class TransactionController {
       @Valid @RequestBody SaveTransactionRequest request
   ) {
     return transactionService.update(owner, id, request);
+  }
+
+  /** Troca a categoria de várias de uma vez: ou todas mudam, ou nenhuma (ADR 0035). */
+  @PutMapping("/category")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void changeCategory(
+      @AuthenticationPrincipal UserEntity owner,
+      @Valid @RequestBody ChangeCategoryRequest request
+  ) {
+    transactionService.changeCategory(owner, request);
   }
 
   @DeleteMapping("/{id}")

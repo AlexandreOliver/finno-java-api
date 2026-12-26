@@ -33,8 +33,9 @@ Receitas e despesas são listadas, junto com as transferências, em `GET /api/v1
 
 - `POST /api/v1/transactions` cria uma movimentação e retorna `201 Created`.
 - `PUT /api/v1/transactions/{id}` substitui os dados editáveis e retorna `200 OK`.
+- `PUT /api/v1/transactions/category` recebe `transactionIds` (1 a 1000) e `categoryId` e troca só a categoria de todas, ou de nenhuma; retorna `204 No Content` ([ADR 0035](../decisions/0035-troca-de-categoria-em-lote.md)).
 - `DELETE /api/v1/transactions/{id}` exclui permanentemente e retorna `204 No Content`.
-- As três operações exigem autenticação JWT. A conta deve pertencer ao usuário autenticado; registros de outros usuários são tratados como inexistentes.
+- Todas as operações exigem autenticação JWT. A conta deve pertencer ao usuário autenticado; registros de outros usuários são tratados como inexistentes.
 - O corpo de criação/edição recebe `description`, `type` (`ENTRADA` ou `SAIDA`), `amountCents` (inteiro positivo, em centavos; decimais respondem `400`), `paidAt` como data e hora local (`"2026-12-20T14:35"`), `timeZone` com o nome IANA do fuso (`"America/Sao_Paulo"`), `accountId`, `categoryId` e, opcionalmente, `installments`.
 - A data e hora não podem estar no futuro no fuso informado. Segundos são descartados, e fusos fora da base IANA (como `-03:00`) respondem `400`. A resposta devolve `paidAt` e `timeZone` no mesmo formato, e `installments`.
 - `installments` (1 a 48; ausente é 1) só passa de 1 em despesa num cartão de crédito, com pelo menos R$ 0,01 por parcela; senão, `400`. A parcela *k* (a partir de 0) fica na data da compra mais *k* meses, com o dia ajustado ao fim do mês quando preciso, e os centavos que sobram vão para a primeira. Só a data da compra não pode ser futura; as parcelas seguintes ficam nos meses seguintes e só contam nos totais e na lista quando o mês delas chega. Editar ou excluir vale para a compra inteira ([ADR 0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)).

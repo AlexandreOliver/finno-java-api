@@ -1,21 +1,30 @@
-import { Trash2 } from 'lucide-react';
+import { Tag, Trash2 } from 'lucide-react';
 import { formatBRL } from '../../../shared/lib/format';
+import type { Category } from '../../finance/model';
 import type { Movement, MovementPage } from '../../movements/model/movement';
+import BulkCategoryForm from './BulkCategoryForm';
 
 export type Totals = Pick<MovementPage, 'revenueCents' | 'expenseCents' | 'transfersCents'>;
+
+/** O que se faz com os marcados: confirmar a exclusão ou escolher a nova categoria. */
+export type BulkAction = 'delete' | 'category';
 
 type MovementTotalsProps = {
   /** Totais do filtro inteiro, vindos da API. */
   totals: Totals;
   /** Itens marcados na lista; com algum, os números passam a ser o subtotal deles. */
   selected: Movement[];
-  confirming: boolean;
+  categories: Category[];
+  /** Ação em conjunto aberta, se houver. */
+  action: BulkAction | null;
+  /** A troca de categoria está sendo gravada. */
+  changingCategory: boolean;
   /** Quantos lançamentos já foram processados na exclusão em curso; `null` fora dela. */
   deletedSoFar: number | null;
   onClear: () => void;
-  onAskDelete: () => void;
-  onCancelDelete: () => void;
+  onAction: (action: BulkAction | null) => void;
   onConfirmDelete: () => void;
+  onConfirmCategory: (category: Category) => void;
 };
 
 /** Valor com sinal; zero fica sem sinal. */
@@ -35,14 +44,18 @@ export function sumMovements(movements: Movement[]): Totals {
  * existe sempre, para a lista não se mexer quando a primeira caixa é marcada.
  */
 export default function MovementTotals({
-  totals, selected, confirming, deletedSoFar, onClear, onAskDelete, onCancelDelete, onConfirmDelete,
+  totals, selected, categories, action, changingCategory, deletedSoFar, onClear, onAction, onConfirmDelete, onConfirmCategory,
 }: MovementTotalsProps) {
   const hasSelection = selected.length > 0;
+  const confirming = action === 'delete';
+  // Transferências não têm categoria.
+  const canChangeCategory = selected.some(item => item.type !== 'TRANSFERENCIA');
   const shown = hasSelection ? sumMovements(selected) : totals;
   // Parcelas da mesma compra são um lançamento só na exclusão.
   const deleteCount = new Set(selected.map(item => item.id)).size;
   const hasInstallments = selected.some(item => item.installment);
   const quietButton = 'h-8 rounded-md px-2.5 text-xs text-finno-muted hover:text-finno-ink disabled:opacity-50';
+  const categoryButton = 'inline-flex h-8 items-center gap-1.5 rounded-md border border-finno-line px-2.5 text-xs font-semibold hover:bg-finno-raised';
   const redButton = 'inline-flex h-8 items-center gap-1.5 rounded-md bg-finno-red/15 px-2.5 text-xs font-semibold text-finno-red hover:bg-finno-red/25';
 
   return (
@@ -63,11 +76,11 @@ export default function MovementTotals({
             <span className="block font-normal text-finno-yellow">Compras parceladas são excluídas inteiras, com todas as parcelas.</span>
           )}
         </p>
-        {hasSelection && deletedSoFar === null && (
+        {hasSelection && deletedSoFar === null && action !== 'category' && (
           <div className="ml-auto flex gap-1">
             {confirming ? (
               <>
-                <button className={quietButton} onClick={onCancelDelete} type="button">Cancelar</button>
+                <button className={quietButton} onClick={() => onAction(null)} type="button">Cancelar</button>
                 <button className={redButton} onClick={onConfirmDelete} type="button">Confirmar exclusão</button>
               </>
             ) : (
@@ -75,13 +88,28 @@ export default function MovementTotals({
                 <button aria-label="Limpar seleção" className={quietButton} onClick={onClear} type="button">
                   Limpar<span className="hidden sm:inline">&nbsp;seleção</span>
                 </button>
-                <button aria-label="Excluir selecionadas" className={redButton} onClick={onAskDelete} type="button">
+                {canChangeCategory && (
+                  <button aria-label="Trocar categoria das selecionadas" className={categoryButton} onClick={() => onAction('category')} type="button">
+                    <Tag aria-hidden="true" size={14} />
+                    <span><span className="hidden sm:inline">Trocar c</span><span className="sm:hidden">C</span>ategoria</span>
+                  </button>
+                )}
+                <button aria-label="Excluir selecionadas" className={redButton} onClick={() => onAction('delete')} type="button">
                   <Trash2 aria-hidden="true" size={14} />
                   <span>Excluir<span className="hidden sm:inline"> selecionadas</span></span>
                 </button>
               </>
             )}
           </div>
+        )}
+        {hasSelection && action === 'category' && (
+          <BulkCategoryForm
+            categories={categories}
+            onCancel={() => onAction(null)}
+            onConfirm={onConfirmCategory}
+            saving={changingCategory}
+            selected={selected}
+          />
         )}
       </div>
       {/* No celular, uma linha por total (nome à esquerda, valor à direita); a partir de sm, três colunas. */}
