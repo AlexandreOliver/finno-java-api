@@ -1,6 +1,6 @@
 import { positionIn, scaleWithZero } from '../../../shared/lib/chart';
 import { formatBRL } from '../../../shared/lib/format';
-import type { ProjectionMonth } from '../../analysis/model/analysis';
+import { noIncomeMonths, type ProjectionMonth } from '../../analysis/model/analysis';
 import MonthChart from './MonthChart';
 
 type MonthBalanceChartProps = {
@@ -37,6 +37,7 @@ export default function MonthBalanceChart({ months, selectedMonth, onSelect }: M
         describe={index => `saldo de ${signed(months[index].surplusCents)}`}
         label="Saldo previsto de cada mês"
         months={months.map(month => month.month)}
+        noIncome={noIncomeMonths(months)}
         onSelect={onSelect}
         scale={scale}
         selectedMonth={selectedMonth}

@@ -8,6 +8,7 @@ import api.financas.dtos.response.SimulationResponse;
 import api.financas.dtos.response.SimulationResponse.BrokenGoal;
 import api.financas.dtos.response.SimulationResponse.MonthSummary;
 import api.financas.dtos.response.SimulationResponse.Option;
+import api.financas.dtos.response.SimulationResponse.Shortage;
 import api.financas.dtos.response.StatisticsResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
@@ -95,6 +96,9 @@ public class AnalysisService {
    * fim das parcelas (pelo menos {@value #SIMULATION_MONTHS}). Entre as opções que não usam a
    * reserva nem os investimentos (ADR 0037), recomenda a que faz descumprir menos metas; no empate, a de
    * menos parcelas (ADR 0038).
+   *
+   * <p>Julga só até o último mês com renda prevista (ADR 0039): depois dele, a falta de receitas é do que
+   * ainda não foi planejado. As parcelas que caem depois precisam caber no que sobra no fim dele.
    */
   @Transactional(readOnly = true)
   public SimulationResponse simulate(UserEntity owner, SimulationRequest request, String timeZone) {
@@ -130,7 +134,13 @@ public class AnalysisService {
 
     Data data = load(owner, range, today, timeZone);
     List<Month> baseline = AnalysisEngine.evaluate(data, range);
-    Set<String> alreadyBroken = brokenGoals(baseline).keySet();
+    Set<YearMonth> income = AnalysisEngine.incomeMonths(data, range.getLast());
+    YearMonth lastIncome = range.stream().filter(income::contains).reduce((first, second) -> second).orElse(null);
+    YearMonth judgedUntil = lastIncome == null ? current : lastIncome;
+    int judged = range.indexOf(judgedUntil) + 1;
+    List<Month> judgedBaseline = baseline.subList(0, judged);
+    List<Month> laterBaseline = baseline.subList(judged, baseline.size());
+    Set<String> alreadyBroken = brokenGoals(judgedBaseline).keySet();
 
     List<Option> options = new ArrayList<>();
     for (int count = 1; count <= maxInstallments; count++) {
@@ -142,7 +152,13 @@ public class AnalysisService {
         purchase.add(new Flow(request.date().plusMonths(k), TransactionType.SAIDA, account.getId(), category.getId(),
             part + (k == 0 ? remainder : 0), count > 1, true));
       }
-      List<Month> evaluated = AnalysisEngine.evaluate(data.withExtra(purchase), range);
+      List<Month> all = AnalysisEngine.evaluate(data.withExtra(purchase), range);
+      List<Month> evaluated = all.subList(0, judged);
+      List<Month> later = all.subList(judged, all.size());
+      List<Flow> lateInstallments = purchase.stream().filter(flow -> YearMonth.from(flow.date()).isAfter(judgedUntil)).toList();
+      // O que a previsão guardaria no último mês ainda pode pagar as parcelas que vêm depois.
+      long left = Math.max(0, evaluated.getLast().availableCents() + evaluated.getLast().plannedSavingsCents());
+      long uncovered = Math.max(0, lateInstallments.stream().mapToLong(Flow::amountCents).sum() - left);
       Map<String, BrokenGoal> broken = brokenGoals(evaluated);
       Month lowest = evaluated.stream().min(Comparator.comparingLong(Month::endBalanceCents)).orElseThrow();
       Month lowestAvailable = evaluated.stream().min(Comparator.comparingLong(Month::availableCents)).orElseThrow();
@@ -156,8 +172,13 @@ public class AnalysisService {
           lowest.month(),
           lowestAvailable.availableCents(),
           lowestAvailable.month(),
-          account.bucket() != MoneyBucket.AVAILABLE || drainsAvailable(baseline, evaluated),
-          Math.max(0, plannedSavings(baseline) - plannedSavings(evaluated)),
+          account.bucket() != MoneyBucket.AVAILABLE || drainsAvailable(judgedBaseline, evaluated)
+              || reserveUsed(evaluated) > reserveUsed(judgedBaseline) || uncovered > 0,
+          Math.max(0, plannedSavings(judgedBaseline) - plannedSavings(evaluated)),
+          lateInstallments.size(),
+          uncovered,
+          reserveCoversUntil(later),
+          Math.max(0, reserveUsed(later) - reserveUsed(laterBaseline)),
           (int) broken.keySet().stream().filter(alreadyBroken::contains).count(),
           broken.entrySet().stream().filter(entry -> !alreadyBroken.contains(entry.getKey())).map(Map.Entry::getValue).toList(),
           evaluated.stream().map(month -> new MonthSummary(month.month(), month.surplusCents(), month.endBalanceCents(),
@@ -169,8 +190,13 @@ public class AnalysisService {
         .min(Comparator.comparingInt((Option option) -> option.brokenGoals().size()).thenComparingInt(Option::installments))
         .map(Option::installments)
         .orElse(null);
-    return new SimulationResponse(range.getFirst().toString(), range.getLast().toString(), recommended,
-        baseline.stream().anyMatch(month -> month.goals().stream().anyMatch(AnalysisService::weighs)), options);
+    return new SimulationResponse(range.getFirst().toString(), judgedUntil.toString(), recommended,
+        judgedBaseline.stream().anyMatch(month -> month.goals().stream().anyMatch(AnalysisService::weighs)),
+        lastIncome != null, laterBaseline.isEmpty() ? null : laterBaseline.getFirst().month(),
+        judgedBaseline.stream().filter(month -> month.availableCents() < 0)
+            .min(Comparator.comparingLong(Month::availableCents))
+            .map(month -> new Shortage(month.month(), -month.availableCents())).orElse(null),
+        reserveCoversUntil(laterBaseline), options);
   }
 
   /**
@@ -269,6 +295,22 @@ public class AnalysisService {
       }
     }
     return false;
+  }
+
+  private static long reserveUsed(List<Month> months) {
+    return months.stream().mapToLong(Month::reserveUsedCents).sum();
+  }
+
+  /** O último dos meses seguidos, sem renda, em que o disponível e a reserva cobrem as despesas. */
+  private static String reserveCoversUntil(List<Month> months) {
+    String until = null;
+    for (Month month : months) {
+      if (month.availableCents() < 0) {
+        break;
+      }
+      until = month.month();
+    }
+    return until;
   }
 
   private static long plannedSavings(List<Month> months) {

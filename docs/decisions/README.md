@@ -42,6 +42,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0036: Calendário de limite diário](0036-calendario-de-limite-diario.md)
 - [ADR 0037: Saldo disponível, reserva e investido](0037-saldo-disponivel-reserva-e-investido.md)
 - [ADR 0038: Metas no lugar dos critérios](0038-metas-no-lugar-dos-criterios.md)
+- [ADR 0039: Meses sem renda na previsão e no simulador](0039-meses-sem-renda.md)
 
 ## Modelo para novas decisões
 

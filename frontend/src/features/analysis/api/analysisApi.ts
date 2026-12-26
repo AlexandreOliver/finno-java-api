@@ -29,16 +29,22 @@ function isProjection(value: unknown): value is Projection {
   return isRecord(value) && typeof value.today === 'string' && Array.isArray(value.months) && value.months.every(month =>
     isRecord(month) && typeof month.month === 'string'
     && ['revenueCents', 'expenseCents', 'surplusCents', 'installmentsCents', 'endBalanceCents',
-      'availableCents', 'reserveCents', 'investedCents', 'plannedSavingsCents', 'missingSavingsCents'].every(key => isInt(month[key])));
+      'availableCents', 'reserveCents', 'investedCents', 'plannedSavingsCents', 'missingSavingsCents',
+      'reserveUsedCents'].every(key => isInt(month[key]))
+    && typeof month.hasIncome === 'boolean');
 }
 
 function isSimulation(value: unknown): value is SimulationResult {
   return isRecord(value) && typeof value.fromMonth === 'string' && typeof value.toMonth === 'string'
-    && isIntOrNull(value.recommendedInstallments) && typeof value.hasGoals === 'boolean' && Array.isArray(value.options) && value.options.every(option =>
+    && isIntOrNull(value.recommendedInstallments) && typeof value.hasGoals === 'boolean'
+    && typeof value.hasIncome === 'boolean' && isStringOrNull(value.noIncomeFrom) && isStringOrNull(value.reserveCoversUntil)
+    && (value.shortage === null || (isRecord(value.shortage) && typeof value.shortage.month === 'string' && isInt(value.shortage.cents)))
+    && Array.isArray(value.options) && value.options.every(option =>
       isRecord(option)
       && ['installments', 'amountCents', 'installmentCents', 'firstInstallmentCents', 'minBalanceCents',
         'minAvailableCents', 'savingsCutCents',
-        'alreadyBrokenGoals'].every(key => isInt(option[key]))
+        'alreadyBrokenGoals', 'installmentsWithoutIncome', 'uncoveredCents', 'extraReserveCents'].every(key => isInt(option[key]))
+      && isStringOrNull(option.reserveCoversUntil)
       && typeof option.lastMonth === 'string' && typeof option.minBalanceMonth === 'string'
       && typeof option.minAvailableMonth === 'string' && typeof option.usesReserve === 'boolean'
       && Array.isArray(option.brokenGoals) && option.brokenGoals.every(isBrokenGoal)

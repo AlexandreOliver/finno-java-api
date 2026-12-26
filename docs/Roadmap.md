@@ -49,6 +49,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 ### 3. Organizar e consultar dados financeiros
 
+- [x] Meses sem renda planejada: o simulador julga só até o último mês com renda, e o Planejamento mostra até quando a reserva cobre as despesas ([ADR 0039](decisions/0039-meses-sem-renda.md)).
 - [x] Calendário com a receita e o gasto médios por dia e o limite de gasto de cada dia, que se ajusta ao longo do mês ([ADR 0036](decisions/0036-calendario-de-limite-diario.md)).
 - [x] Saldo disponível separado da reserva de emergência e dos investimentos sem liquidez, na Visão geral, em Contas, no Planejamento, no Simulador e no Calendário ([ADR 0037](decisions/0037-saldo-disponivel-reserva-e-investido.md)).
 - [x] Troca de categoria de vários lançamentos de uma vez, em Transações ([ADR 0035](decisions/0035-troca-de-categoria-em-lote.md)).

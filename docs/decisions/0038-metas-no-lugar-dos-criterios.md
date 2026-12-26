@@ -1,6 +1,6 @@
 # ADR 0038: Metas no lugar dos critérios
 
-- Status: Adotada; substitui os critérios da [ADR 0028](0028-criterios-projecao-e-simulacao.md) e altera a recomendação do simulador da [ADR 0037](0037-saldo-disponivel-reserva-e-investido.md)
+- Status: Adotada; substitui os critérios da [ADR 0028](0028-criterios-projecao-e-simulacao.md) e altera a recomendação do simulador da [ADR 0037](0037-saldo-disponivel-reserva-e-investido.md). O período avaliado mudou na [ADR 0039](0039-meses-sem-renda.md)
 
 ## Contexto
 

@@ -7,6 +7,7 @@ type PlannedChartProps = {
   months: PlannedMonth[];
   selectedMonth: string;
   onSelect: (month: string) => void;
+  noIncome?: ReadonlySet<string>;
 };
 
 const bars = [
@@ -15,7 +16,7 @@ const bars = [
 ] as const;
 
 /** Receitas e despesas planejadas de cada mês, em duas barras lado a lado (ADR 0034). */
-export default function PlannedChart({ months, selectedMonth, onSelect }: PlannedChartProps) {
+export default function PlannedChart({ months, selectedMonth, onSelect, noIncome }: PlannedChartProps) {
   const scale = scaleWithZero(months.flatMap(month => [month.revenueCents, month.expenseCents]));
   return (
     <div className="flex flex-col gap-2">
@@ -38,6 +39,7 @@ export default function PlannedChart({ months, selectedMonth, onSelect }: Planne
         describe={index => `receitas ${formatBRL(months[index].revenueCents)}, despesas ${formatBRL(months[index].expenseCents)}`}
         label="Receitas e despesas planejadas por mês"
         months={months.map(month => month.month)}
+        noIncome={noIncome}
         onSelect={onSelect}
         scale={scale}
         selectedMonth={selectedMonth}

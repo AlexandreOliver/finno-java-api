@@ -42,9 +42,13 @@ describe('análise', () => {
   test('a análise mostra os indicadores, e o simulador testa uma compra e destaca a opção recomendada', async () => {
     const simulation: SimulationResult = {
       fromMonth: '2026-12',
-      toMonth: '2027-11',
+      toMonth: '2026-12',
       recommendedInstallments: 2,
       hasGoals: true,
+      hasIncome: true,
+      noIncomeFrom: '2027-01',
+      shortage: null,
+      reserveCoversUntil: '2027-05',
       options: [1, 2].map(count => ({
         installments: count,
         amountCents: 50000,
@@ -57,6 +61,10 @@ describe('análise', () => {
         minAvailableMonth: '2027-01',
         usesReserve: count === 1,
         savingsCutCents: count === 1 ? 3000 : 0,
+        installmentsWithoutIncome: count - 1,
+        uncoveredCents: 0,
+        reserveCoversUntil: count === 1 ? '2027-03' : '2027-05',
+        extraReserveCents: 50000,
         alreadyBrokenGoals: 1,
         brokenGoals: count === 1
           ? [{ month: '2026-12', goalId: 'g1', type: 'SAIDA' as const, label: null, period: 'MONTHLY' as const, actualCents: 410000, targetCents: 400000 }]
@@ -102,13 +110,25 @@ describe('análise', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({
       description: null, amountCents: 50000, cashAmountCents: null, accountId: 'card', categoryId: 'cat-food', date: '2026-12-25', maxInstallments: 2,
     });
+    expect(screen.getByText(/1 parcela cai depois de dez\/2026, sem renda planejada\. O que sobra até lá cobre essa parcela/)).toBeTruthy();
+    expect(screen.getByText(/Avaliado só em dez\/2026, o último mês com renda planejada\./)).toBeTruthy();
     const options = screen.getByRole('list', { name: 'Opções de parcelamento' });
     expect(options.textContent).toMatch(/1x.*Usa a reserva.*2x.*Recomendada/);
     fireEvent.click(within(options).getByRole('button', { name: /^.*1x/ }));
     expect(options.textContent).toMatch(/dez\/2026 · Gasto total: R\$\s4\.100,00 de no máximo R\$\s4\.000,00/);
     expect(options.textContent).toMatch(/Menor disponível[−-]R\$\s200,00/);
     expect(options.textContent).toMatch(/Só cabe usando a reserva ou os investimentos: faltam R\$\s200,00 no disponível em jan\/2027/);
+    expect(options.textContent).toMatch(/sem renda a partir de jan\/2027, você usaria R\$\s500,00 a mais da reserva, e suas despesas ficariam cobertas até mar\/2027, em vez de até mai\/2027/);
     expect(options.textContent).toMatch(/guardaria R\$\s30,00 a menos da meta de poupança/);
     expect(options.textContent).toMatch(/alguma meta já ficaria descumprida 1 vez no período/);
+
+    Object.assign(simulation, { recommendedInstallments: null, shortage: { month: '2026-12', cents: 4591 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simular' }));
+    expect(await screen.findByText(/Mesmo sem a compra, já faltam R\$\s45,91 no disponível em dez\/2026/)).toBeTruthy();
+
+    Object.assign(simulation, { shortage: null, hasIncome: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Simular' }));
+    expect(await screen.findByText(/Avaliado só em dez\/2026, porque não há renda planejada/)).toBeTruthy();
+    expect(screen.getByText(/Nenhuma opção cabe no saldo disponível/)).toBeTruthy();
   });
 });
