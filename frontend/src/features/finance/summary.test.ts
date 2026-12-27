@@ -31,9 +31,9 @@ describe('summary helpers', () => {
 
   test('withColors dá cores estáveis por tipo', () => {
     const colored = withColors([
-      { id: 'a', label: 'Moradia', description: '', appliesTo: 'SAIDA', custom: false },
-      { id: 'b', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false },
-      { id: 'c', label: 'Lazer', description: '', appliesTo: 'SAIDA', custom: true },
+      { id: 'a', label: 'Moradia', description: '', appliesTo: 'SAIDA', custom: false, essential: false },
+      { id: 'b', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, essential: false },
+      { id: 'c', label: 'Lazer', description: '', appliesTo: 'SAIDA', custom: true, essential: false },
     ]);
     expect(colored.map(category => category.color)).toEqual(['#ff8a7e', '#4fd08f', '#f2c14e']);
   });

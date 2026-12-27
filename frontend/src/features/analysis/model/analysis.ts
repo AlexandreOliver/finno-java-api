@@ -126,7 +126,6 @@ export interface Statistics {
   averageMonthlyRevenue12Cents: number;
   /** (receitas − despesas) / receitas nos 12 meses anteriores; `null` sem receitas. */
   averageSavingsRate12Percent: number | null;
-  last12MonthsExpenseCents: number;
   yearToDateExpenseCents: number;
   previousYearExpenseCents: number;
   /** Saldo das contas de reserva no fim do mês, ou o patrimônio total sem elas. */
@@ -134,4 +133,14 @@ export interface Statistics {
   usesReserveAccounts: boolean;
   /** Meses do gasto médio que a reserva cobre; `null` sem gasto. */
   reserveMonths: number | null;
+  /** Parcelas e despesas de planejados mensais ou anuais, por mês, nos 12 meses anteriores (ADR 0040). */
+  averageMonthlyFixedExpense12Cents: number;
+  /** Custo fixo sobre a receita, nos mesmos meses; `null` sem receitas. */
+  fixedExpenseRate12Percent: number | null;
+  /** Quantas categorias o usuário marcou como essenciais (ADR 0040). */
+  essentialCategories: number;
+  /** Gasto médio mensal nelas, nos 6 meses anteriores. */
+  averageMonthlyEssentialExpense6Cents: number;
+  /** Meses desse gasto que a reserva cobre; `null` sem gasto nelas. */
+  essentialReserveMonths: number | null;
 }

@@ -16,8 +16,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 const categories: Category[] = [
-  { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
-  { id: 'cat-salary', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, color: '#fff' },
+  { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false, essential: false, color: '#fff' },
+  { id: 'cat-salary', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, essential: false, color: '#fff' },
 ];
 
 const progress = (overrides: Partial<GoalProgress>): GoalProgress => ({

@@ -13,7 +13,6 @@ package api.financas.dtos.response;
  * @param averageMonthlyRevenue12Cents   receita média mensal dos 12 meses anteriores
  * @param averageSavingsRate12Percent    (receitas − despesas) / receitas nos 12 meses anteriores, em
  *                                       pontos percentuais inteiros; nulo sem receitas
- * @param last12MonthsExpenseCents       gasto total dos 12 meses anteriores
  * @param yearToDateExpenseCents         gasto lançado no ano do mês de referência, até o fim dele
  * @param previousYearExpenseCents       gasto lançado no ano anterior inteiro
  * @param reserveCents                   saldo da reserva de emergência no fim do mês de referência
@@ -21,6 +20,14 @@ package api.financas.dtos.response;
  * @param usesReserveAccounts            verdadeiro quando há contas marcadas como reserva
  * @param reserveMonths                  quantos meses do gasto médio de 6 meses a reserva cobre, com
  *                                       uma casa decimal; nulo sem gasto
+ * @param averageMonthlyFixedExpense12Cents custo fixo médio mensal dos 12 meses anteriores: parcelas e
+ *                                       despesas de planejados mensais ou anuais (ADR 0040)
+ * @param fixedExpenseRate12Percent      custo fixo sobre a receita, nos mesmos meses, em pontos
+ *                                       percentuais inteiros; nulo sem receitas
+ * @param essentialCategories            quantas categorias o usuário marcou como essenciais (ADR 0040)
+ * @param averageMonthlyEssentialExpense6Cents gasto médio mensal nelas, nos 6 meses anteriores
+ * @param essentialReserveMonths         quantos meses desse gasto a reserva cobre, com uma casa
+ *                                       decimal; nulo sem gasto nelas
  */
 public record StatisticsResponse(
     String month,
@@ -30,10 +37,14 @@ public record StatisticsResponse(
     int averageMonths12,
     long averageMonthlyRevenue12Cents,
     Integer averageSavingsRate12Percent,
-    long last12MonthsExpenseCents,
     long yearToDateExpenseCents,
     long previousYearExpenseCents,
     long reserveCents,
     boolean usesReserveAccounts,
-    Double reserveMonths
+    Double reserveMonths,
+    long averageMonthlyFixedExpense12Cents,
+    Integer fixedExpenseRate12Percent,
+    int essentialCategories,
+    long averageMonthlyEssentialExpense6Cents,
+    Double essentialReserveMonths
 ) { }

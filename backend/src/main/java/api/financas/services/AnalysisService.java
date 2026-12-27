@@ -230,7 +230,7 @@ public class AnalysisService {
         AnalysisEngine.averageExpense(data, month, AnalysisEngine.AVERAGE_MONTHS).cents(), growth);
   }
 
-  /** Indicadores em relação ao mês (o atual, quando nulo): gasto médio, gasto anual, reserva (ADR 0030). */
+  /** Indicadores em relação ao mês (o atual, quando nulo): gasto médio, gasto anual, reserva (ADR 0030), custo fixo e custo mínimo (ADR 0040). */
   @Transactional(readOnly = true)
   public StatisticsResponse statistics(UserEntity owner, YearMonth reference, String timeZone) {
     LocalDate today = LocalDate.now(OccurrenceTime.zone(timeZone));
@@ -242,6 +242,9 @@ public class AnalysisService {
     Data data = load(owner, monthsBetween(january, month), today, timeZone);
     AnalysisEngine.Average average6 = AnalysisEngine.averageExpense(data, month, 6);
     AnalysisEngine.Average average12 = AnalysisEngine.averageExpense(data, month, 12);
+    AnalysisEngine.Average fixed12 = AnalysisEngine.averageExpense(data, month, 12, Flow::fixedExpense);
+    Set<UUID> essential = categoryRepository.findEssentialIds(owner.getId());
+    long essential6 = AnalysisEngine.averageExpense(data, month, 6, flow -> essential.contains(flow.categoryId())).cents();
     long revenue12 = 0;
     long expense12 = 0;
     int counted12 = 0;
@@ -257,21 +260,31 @@ public class AnalysisService {
     long yearToDate = realizedExpense(data, YearMonth.of(month.getYear(), 1), month);
     long previousYear = realizedExpense(data, YearMonth.of(month.getYear() - 1, 1), YearMonth.of(month.getYear() - 1, 12));
     long reserve = AnalysisEngine.realizedReserveEnd(data, month);
+    long averageRevenue12 = counted12 == 0 ? 0 : Math.round((double) revenue12 / counted12);
     return new StatisticsResponse(
         month.toString(),
         average6.cents(),
         average6.months(),
         average12.cents(),
         average12.months(),
-        counted12 == 0 ? 0 : Math.round((double) revenue12 / counted12),
+        averageRevenue12,
         revenue12 == 0 ? null : (int) Math.round(100.0 * (revenue12 - expense12) / revenue12),
-        expense12,
         yearToDate,
         previousYear,
         reserve,
         !data.reserveAccounts().isEmpty(),
-        average6.cents() == 0 ? null : Math.round(10.0 * reserve / average6.cents()) / 10.0
+        monthsCovered(reserve, average6.cents()),
+        fixed12.cents(),
+        averageRevenue12 == 0 ? null : (int) Math.round(100.0 * fixed12.cents() / averageRevenue12),
+        essential.size(),
+        essential6,
+        monthsCovered(reserve, essential6)
     );
+  }
+
+  /** Quantos meses do gasto a reserva cobre, com uma casa decimal; nulo sem gasto. */
+  private static Double monthsCovered(long reserve, long monthlyCents) {
+    return monthlyCents == 0 ? null : Math.round(10.0 * Math.max(0, reserve) / monthlyCents) / 10.0;
   }
 
   /** Gasto lançado de {@code from} a {@code to}, sem os planejados. */
@@ -391,11 +404,11 @@ public class AnalysisService {
       }
       TransactionType type = entry.kind() == MovementKind.ENTRADA ? TransactionType.ENTRADA : TransactionType.SAIDA;
       flows.add(new Flow(entry.occurredAt().toLocalDate(), type, entry.accountId(), entry.categoryId(),
-          Math.abs((long) entry.amount()), entry.installments() > 1, false));
+          Math.abs((long) entry.amount()), entry.installments() > 1, false, entry.recurring() > 0));
     }
     for (PendingAmount pending : plannedItemService.pendingAmounts(owner, loadFrom, loadTo, timeZone)) {
       flows.add(new Flow(pending.date(), pending.type(), pending.accountId(), pending.categoryId(),
-          pending.amountCents(), pending.installments() > 1, true));
+          pending.amountCents(), pending.installments() > 1, true, pending.recurring()));
     }
 
     List<GoalEntity> ownedGoals = goalRepository.findAllOwned(owner.getId());

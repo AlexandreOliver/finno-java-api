@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
-import { formatBRL, formatMonthLabel } from '../../../shared/lib/format';
+import { formatBRL, formatMonthLabel, formatShortMonth } from '../../../shared/lib/format';
 import { useAsync } from '../../../shared/lib/useAsync';
 import { fetchCardInvoices } from '../api/accountsApi';
 import type { Account, CardInvoice, InvoiceStatus } from '../model/account';
@@ -67,6 +67,11 @@ export default function CardInvoices({ card, timeZone, version, onPay }: CardInv
   const recent = list ? list.filter(invoice => invoice.status !== 'FUTURE').reverse() : [];
   const future = list ? list.filter(invoice => invoice.status === 'FUTURE') : [];
 
+  // A última fatura com parcela (a aberta já pode ter a do mês que vem): depois dela, o cartão não tem mais nada parcelado (ADR 0040).
+  const lastInstallment = (list ?? [])
+    .filter(invoice => (invoice.status === 'OPEN' || invoice.status === 'FUTURE') && invoice.items.some(item => item.installmentCount > 1))
+    .at(-1)?.month;
+
   const row = (invoice: CardInvoice) => {
     const open = expanded === invoice.month;
     return (
@@ -121,6 +126,7 @@ export default function CardInvoices({ card, timeZone, version, onPay }: CardInv
         {card.upcomingCents !== 0 && (
           <span className="ml-auto text-xs text-finno-muted">
             Parcelas dos próximos meses: <span className="num text-finno-ink">{formatBRL(-card.upcomingCents)}</span>
+            {lastInstallment && ` · terminam na fatura de ${formatShortMonth(lastInstallment)}/${lastInstallment.slice(0, 4)}`}
           </span>
         )}
       </div>

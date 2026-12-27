@@ -1,6 +1,6 @@
 # ADR 0030: Reserva de emergência, metas de poupança e indicadores
 
-- Status: Adotada; o saldo total, a base da poupança e o critério de reserva mínima foram alterados pela [ADR 0037](0037-saldo-disponivel-reserva-e-investido.md); os critérios saíram na [ADR 0038](0038-metas-no-lugar-dos-criterios.md)
+- Status: Adotada; o saldo total, a base da poupança e o critério de reserva mínima foram alterados pela [ADR 0037](0037-saldo-disponivel-reserva-e-investido.md); os critérios saíram na [ADR 0038](0038-metas-no-lugar-dos-criterios.md); os indicadores mudaram na [ADR 0040](0040-custo-fixo-e-custo-minimo.md)
 
 ## Contexto
 

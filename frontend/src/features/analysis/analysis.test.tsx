@@ -3,8 +3,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Account, Category } from '../finance/model';
 import { FinanceDataProvider } from '../finance/FinanceDataContext';
 import AnalysisPage from './pages/AnalysisPage';
+import StatisticsPanel from './components/StatisticsPanel';
 import SimulatorPage from './pages/SimulatorPage';
-import { checkTitle, describeCheck, type SimulationResult } from './model/analysis';
+import { checkTitle, describeCheck, type SimulationResult, type Statistics } from './model/analysis';
 
 vi.mock('../auth/api/authApi', () => ({ authorizedFetch: vi.fn() }));
 const { authorizedFetch } = await import('../auth/api/authApi');
@@ -23,8 +24,8 @@ const card: Account = {
   openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
-  { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
-  { id: 'cat-salary', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, color: '#fff' },
+  { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false, essential: false, color: '#fff' },
+  { id: 'cat-salary', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, essential: false, color: '#fff' },
 ];
 
 afterEach(() => {
@@ -37,6 +38,30 @@ describe('análise', () => {
     expect(checkTitle({ type: 'ENTRADA', label: null, period: 'YEARLY' })).toBe('Receita total no ano');
     expect(describeCheck({ type: 'SAIDA', actualCents: 90000, targetCents: 80000 })).toMatch(/R\$\s900,00 de no máximo R\$\s800,00/);
     expect(describeCheck({ type: 'SAVINGS', actualCents: -1000, targetCents: 5000 })).toMatch(/[−-]R\$\s10,00 de no mínimo R\$\s50,00/);
+  });
+
+  test('mostra a tendência do gasto e o custo mínimo com o fôlego da reserva', () => {
+    const statistics: Statistics = {
+      month: '2026-12', averageMonthlyExpense6Cents: 300000, averageMonths6: 6, averageMonthlyExpense12Cents: 250000,
+      averageMonths12: 9, averageMonthlyRevenue12Cents: 0, averageSavingsRate12Percent: null,
+      yearToDateExpenseCents: 0, previousYearExpenseCents: 0, reserveCents: 900000, usesReserveAccounts: true, reserveMonths: 3,
+      averageMonthlyFixedExpense12Cents: 0, fixedExpenseRate12Percent: null,
+      essentialCategories: 2, averageMonthlyEssentialExpense6Cents: 200000, essentialReserveMonths: 4.5,
+    };
+    const panel = (changes: Partial<Statistics> = {}) => (
+      <StatisticsPanel error="" loading={false} onRetry={vi.fn()} statistics={{ ...statistics, ...changes }} />
+    );
+    const { container, rerender } = render(panel());
+    expect(container.textContent).toMatch(/subindo: \+20% contra a média de 9 meses \(R\$\s2\.500,00\)/);
+    expect(container.textContent).toMatch(/Custo mínimo mensalR\$\s2\.000,00só o essencial; a reserva cobre 4,5 meses assim/);
+    expect(container.textContent).toMatch(/Custo fixo sobre a renda—/);
+
+    rerender(panel({ averageMonthlyExpense6Cents: 200000, usesReserveAccounts: false }));
+    expect(container.textContent).toMatch(/caindo: −20% contra/);
+    expect(container.textContent).toMatch(/o patrimônio cobre 4,5 meses assim/);
+    rerender(panel({ averageMonths6: 3, averageMonths12: 3, essentialReserveMonths: null, averageMonthlyEssentialExpense6Cents: 0 }));
+    expect(container.textContent).toMatch(/média de 3 meses, ainda sem tendência/);
+    expect(container.textContent).toMatch(/sem gasto nas categorias essenciais/);
   });
 
   test('a análise mostra os indicadores, e o simulador testa uma compra e destaca a opção recomendada', async () => {
@@ -75,8 +100,10 @@ describe('análise', () => {
     const statistics = {
       month: '2026-12', averageMonthlyExpense6Cents: 250000, averageMonths6: 6, averageMonthlyExpense12Cents: 240000,
       averageMonths12: 12, averageMonthlyRevenue12Cents: 500000, averageSavingsRate12Percent: 52,
-      last12MonthsExpenseCents: 2880000, yearToDateExpenseCents: 2700000, previousYearExpenseCents: 3000000,
+      yearToDateExpenseCents: 2700000, previousYearExpenseCents: 3000000,
       reserveCents: 900000, usesReserveAccounts: true, reserveMonths: 3.6,
+      averageMonthlyFixedExpense12Cents: 175000, fixedExpenseRate12Percent: 35,
+      essentialCategories: 0, averageMonthlyEssentialExpense6Cents: 0, essentialReserveMonths: null as number | null,
     };
     authorizedFetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
@@ -89,19 +116,25 @@ describe('análise', () => {
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
 
+    const onChooseEssential = vi.fn();
     render(
       <FinanceDataProvider>
         <SimulatorPage now="2026-12-25T10:00" timeZone="America/Sao_Paulo" />
-        <AnalysisPage now="2026-12-25T10:00" timeZone="America/Sao_Paulo" />
+        <AnalysisPage now="2026-12-25T10:00" onChooseEssential={onChooseEssential} timeZone="America/Sao_Paulo" />
       </FinanceDataProvider>,
     );
 
     expect(await screen.findByText(/ainda não tem metas neste mês/)).toBeTruthy();
     const kpis = await screen.findByRole('region', { name: 'Indicadores' });
-    expect(kpis.textContent).toMatch(/Gasto médio \(6 meses\)R\$\s2\.500,00os 6 meses anteriores/);
+    expect(kpis.textContent).toMatch(/Gasto médio mensalR\$\s2\.500,00últimos 6 meses, estável: perto da média de 12 meses \(R\$\s2\.400,00\)/);
     expect(kpis.textContent).toMatch(/Gasto em 2026R\$\s27\.000,00R\$\s30\.000,00 em 2025/);
     expect(kpis.textContent).toMatch(/Taxa de poupança52%/);
     expect(kpis.textContent).toMatch(/Reserva de emergênciaR\$\s9\.000,00cobre 3,6 meses de gasto/);
+    expect(kpis.textContent).not.toMatch(/Gasto em 12 meses/);
+    expect(kpis.textContent).toMatch(/Custo fixo sobre a renda35%R\$\s1\.750,00 por mês/);
+    expect(kpis.textContent).toMatch(/Custo mínimo mensal—Marque quais categorias são essenciais/);
+    fireEvent.click(within(kpis).getByRole('button', { name: 'Escolher categorias' }));
+    expect(onChooseEssential).toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Valor total'), { target: { value: '500,00' } });
     fireEvent.change(screen.getByLabelText('Testar até'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Simular' }));

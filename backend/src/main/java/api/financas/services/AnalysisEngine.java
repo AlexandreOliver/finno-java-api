@@ -30,9 +30,21 @@ final class AnalysisEngine {
   /**
    * Uma receita ou despesa numa data, em centavos positivos. {@code pending} marca o que ainda não
    * foi lançado (planejados e a compra simulada): conta no patrimônio a partir de hoje.
+   * {@code recurring} marca o que veio de um planejado mensal ou anual (ADR 0040).
    */
   record Flow(LocalDate date, TransactionType type, UUID accountId, UUID categoryId, long amountCents,
-              boolean installment, boolean pending) { }
+              boolean installment, boolean pending, boolean recurring) {
+
+    Flow(LocalDate date, TransactionType type, UUID accountId, UUID categoryId, long amountCents,
+         boolean installment, boolean pending) {
+      this(date, type, accountId, categoryId, amountCents, installment, pending, false);
+    }
+
+    /** Custo fixo (ADR 0040): uma parcela, ou uma despesa de um planejado que se repete. */
+    boolean fixedExpense() {
+      return type == TransactionType.SAIDA && (installment || recurring);
+    }
+  }
 
   /** Uma meta de gasto ou de receita; a poupança e a reserva ficam em {@link Savings}. */
   record GoalSpec(UUID id, GoalKind kind, UUID categoryId, String categoryLabel, GoalPeriod period, long amountCents,
@@ -90,6 +102,11 @@ final class AnalysisEngine {
    * conta não contam; nos meses que já acabaram, só o lançado; nos outros, também os planejados.
    */
   static Average averageExpense(Data data, YearMonth month, int span) {
+    return averageExpense(data, month, span, flow -> true);
+  }
+
+  /** {@link #averageExpense(Data, YearMonth, int)} só das despesas escolhidas, nos mesmos meses. */
+  static Average averageExpense(Data data, YearMonth month, int span, Predicate<Flow> filter) {
     long total = 0;
     int counted = 0;
     for (int back = 1; back <= span; back++) {
@@ -98,15 +115,19 @@ final class AnalysisEngine {
         continue;
       }
       counted++;
-      total += monthTotal(data, previous, TransactionType.SAIDA);
+      total += monthTotal(data, previous, TransactionType.SAIDA, filter);
     }
     return new Average(counted == 0 ? 0 : Math.round((double) total / counted), counted);
   }
 
   /** Receitas ou despesas do mês; num mês que já acabou, só o lançado. */
   static long monthTotal(Data data, YearMonth month, TransactionType type) {
+    return monthTotal(data, month, type, flow -> true);
+  }
+
+  private static long monthTotal(Data data, YearMonth month, TransactionType type, Predicate<Flow> filter) {
     boolean ended = month.atEndOfMonth().isBefore(data.today());
-    return sum(data, flow -> inMonth(flow, month) && flow.type() == type && !(ended && flow.pending()));
+    return sum(data, flow -> inMonth(flow, month) && flow.type() == type && !(ended && flow.pending()) && filter.test(flow));
   }
 
   /**

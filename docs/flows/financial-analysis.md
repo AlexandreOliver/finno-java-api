@@ -24,10 +24,15 @@ A meta de reserva não conta em `brokenGoals` nem em `alreadyBrokenGoals`.
 
 ## Indicadores
 
-`GET /api/v1/statistics?month=YYYY-MM&timeZone=` (mês opcional; padrão, o atual) devolve `averageMonthlyExpense6Cents` e `averageMonths6`, `averageMonthlyExpense12Cents` e `averageMonths12`, `averageMonthlyRevenue12Cents`, `averageSavingsRate12Percent` (nulo sem receitas), `last12MonthsExpenseCents`, `yearToDateExpenseCents`, `previousYearExpenseCents`, `reserveCents`, `usesReserveAccounts` e `reserveMonths` (nulo sem gasto). As médias usam os meses completos antes do mês, só com o lançado ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
+`GET /api/v1/statistics?month=YYYY-MM&timeZone=` (mês opcional; padrão, o atual) devolve `averageMonthlyExpense6Cents` e `averageMonths6`, `averageMonthlyExpense12Cents` e `averageMonths12`, `averageMonthlyRevenue12Cents`, `averageSavingsRate12Percent` (nulo sem receitas), `yearToDateExpenseCents`, `previousYearExpenseCents`, `reserveCents`, `usesReserveAccounts` e `reserveMonths` (nulo sem gasto). As médias usam os meses completos antes do mês, só com o lançado ([ADR 0030](../decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
+
+Traz também ([ADR 0040](../decisions/0040-custo-fixo-e-custo-minimo.md)):
+
+- `averageMonthlyFixedExpense12Cents` e `fixedExpenseRate12Percent` (nulo sem receitas): o custo fixo médio dos 12 meses anteriores e quanto ele é da receita média. Fixo é cada parcela e cada despesa lançada de um planejado mensal ou anual.
+- `essentialCategories`, `averageMonthlyEssentialExpense6Cents` e `essentialReserveMonths` (nulo sem gasto nelas): quantas categorias o usuário marcou como essenciais, o gasto médio nelas nos 6 meses anteriores e quantos meses dele a reserva cobre.
 
 ## Código
 
 - Cálculo em `services/AnalysisEngine.java` (sem banco) e `services/AnalysisService.java` (carrega os dados e escolhe a recomendação); rotas em `controllers/AnalysisController.java` e `controllers/StatisticsController.java`.
 - A tabela `criteria` (V13) ficou no banco sem uso.
-- Testes: `AnalysisEngineTest`, `AnalysisIntegrationTest`, `ReserveIntegrationTest`; no frontend, `src/features/analysis/analysis.test.tsx`.
+- Testes: `AnalysisEngineTest`, `AnalysisIntegrationTest`, `ReserveIntegrationTest`, `EssentialAndFixedCostIntegrationTest`; no frontend, `src/features/analysis/analysis.test.tsx`.

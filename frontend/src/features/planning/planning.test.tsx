@@ -31,8 +31,8 @@ const card: Account = {
   openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
-  { id: 'cat-home', label: 'Moradia', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
-  { id: 'cat-salary', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, color: '#fff' },
+  { id: 'cat-home', label: 'Moradia', description: '', appliesTo: 'SAIDA', custom: false, essential: false, color: '#fff' },
+  { id: 'cat-salary', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, essential: false, color: '#fff' },
 ];
 
 const salary: PlannedItem = {

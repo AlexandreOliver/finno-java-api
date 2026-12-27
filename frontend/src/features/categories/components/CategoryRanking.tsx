@@ -67,7 +67,7 @@ export default function CategoryRanking({ rows, type, mode, totalCents, elapsedM
                       <span className="absolute -inset-y-[3px] w-0.5 bg-finno-ink/75" style={{ left: `${(row.baselineCents / scale) * 100}%` }} />
                     )}
                   </span>
-                  <span className="text-[11px] text-finno-muted">{note}</span>
+                  <span className="text-[11px] text-finno-muted">{note}{row.essential && ' · essencial'}</span>
                 </button>
               </li>
             );

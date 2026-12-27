@@ -81,7 +81,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   faturas: a que falta pagar em destaque, com vencimento, situação e o botão
   "Pagar fatura" (abre a transferência já preenchida), a lista das faturas com
   as compras de cada uma, as futuras recolhidas, e o total das parcelas dos
-  próximos meses. "Nova conta" (`Banco`, `Investimento`, `Espécie` ou `Cartão`, saldo
+  próximos meses, com a fatura em que elas terminam. "Nova conta" (`Banco`, `Investimento`, `Espécie` ou `Cartão`, saldo
   inicial e data de abertura; no cartão, valor devido e dias de fechamento e
   vencimento; fora do cartão, a caixa "É reserva de emergência", e a conta marcada
   mostra "Reserva de emergência" embaixo do nome), "Editar" e "Transferir" abrem o painel lateral; a
@@ -127,9 +127,11 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   ([ADR 0038](../docs/decisions/0038-metas-no-lugar-dos-criterios.md)). O julgamento vai até o último mês
   com renda planejada; a tela avisa das parcelas depois dele, do efeito na reserva e de um disponível que já
   seria negativo sem a compra ([ADR 0039](../docs/decisions/0039-meses-sem-renda.md)).
-- **Análise financeira:** os **Indicadores** (gasto médio de 6 e de 12 meses, gasto em 12 meses, no ano
-  e no ano anterior, receita média, taxa de poupança e a reserva de emergência em meses de gasto,
-  [ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)). A evolução dos próximos meses
+- **Análise financeira:** os **Indicadores** (gasto médio com a tendência, custo fixo sobre a renda, custo mínimo
+  das categorias essenciais e quantos meses a reserva cobre assim, receita média, taxa de poupança, reserva de
+  emergência em meses de gasto e gasto no ano e no anterior,
+  [ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md) e
+  [ADR 0040](../docs/decisions/0040-custo-fixo-e-custo-minimo.md)). A evolução dos próximos meses
   fica no Planejamento ([ADR 0038](../docs/decisions/0038-metas-no-lugar-dos-criterios.md)).
 - **Calendário:** o mês dia a dia, com setas de mês: receita e gasto médios por dia, limite de hoje e
   economia no ritmo atual; em cada dia, o gasto e o limite, em vermelho quando passou, e um ponto azul
@@ -143,7 +145,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   anterior) e a diferença, em vezes acima de 100%; ao lado, a categoria escolhida, com colunas mês a mês,
   médias de 6 e 12 meses, totais do ano, a meta do mês e os maiores lançamentos,
   com atalho para Transações filtradas. "Nova categoria" abre o cadastro no painel
-  lateral; excluir (só as do usuário sem uso) fica na categoria escolhida. O
+  lateral; excluir (só as do usuário sem uso) fica na categoria escolhida, como a caixa
+  "Essencial" das despesas ([ADR 0040](../docs/decisions/0040-custo-fixo-e-custo-minimo.md)). O
   formulário de transações tem um atalho para esta tela
   ([ADR 0031](../docs/decisions/0031-tela-de-categorias-com-analise.md),
   [entidade Category](../docs/Entities/Category.md)).

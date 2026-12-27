@@ -36,9 +36,9 @@ describe('números das categorias', () => {
 
   test('ordena o ranking e inclui as categorias sem lançamentos', () => {
     const categories = [
-      { id: 'fun', label: 'Lazer', color: '#c9a7ff' },
-      { id: 'food', label: 'Alimentação', color: '#ff8a7e' },
-      { id: 'pets', label: 'Pets', color: '#fff' },
+      { id: 'fun', label: 'Lazer', color: '#c9a7ff', essential: false },
+      { id: 'food', label: 'Alimentação', color: '#ff8a7e', essential: false },
+      { id: 'pets', label: 'Pets', color: '#fff', essential: false },
     ];
     const month = buildRanking(stats, categories, 'MONTH', '2026-12');
     expect(month.map(row => [row.label, row.valueCents, row.baselineCents])).toEqual([

@@ -6,7 +6,12 @@ import {
   fetchAccounts,
   updateAccount as apiUpdateAccount,
 } from '../accounts/api/accountsApi';
-import { createCategory as apiCreateCategory, deleteCategory as apiDeleteCategory, fetchCategories } from '../categories/api/categoriesApi';
+import {
+  createCategory as apiCreateCategory,
+  deleteCategory as apiDeleteCategory,
+  fetchCategories,
+  setCategoryEssential as apiSetCategoryEssential,
+} from '../categories/api/categoriesApi';
 import {
   createTransaction as apiCreateTransaction,
   deleteTransaction as apiDeleteTransaction,
@@ -56,6 +61,7 @@ type FinanceData = {
   deleteTransfer: (id: string) => Promise<void>;
   createCategory: (input: CreateCategoryInput) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
+  setCategoryEssential: (id: string, essential: boolean) => Promise<void>;
 };
 
 const FinanceDataContext = createContext<FinanceData | null>(null);
@@ -128,6 +134,7 @@ export function FinanceDataProvider({ children }: { children: ReactNode }) {
     deleteTransfer: id => afterWrite(() => apiDeleteTransfer(id)),
     createCategory: input => afterCategoryWrite(() => apiCreateCategory(input)),
     deleteCategory: id => afterCategoryWrite(() => apiDeleteCategory(id)),
+    setCategoryEssential: (id, essential) => afterCategoryWrite(() => apiSetCategoryEssential(id, essential)),
   }), [status, loadError, accounts, categories, version, afterWrite, afterCategoryWrite]);
 
   return <FinanceDataContext.Provider value={value}>{children}</FinanceDataContext.Provider>;
