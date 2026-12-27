@@ -2,7 +2,7 @@ import { ErrorNote } from '../../../shared/components/Status';
 import { useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { fetchGoalProgress } from '../api/goalsApi';
-import GoalProgressList from './GoalProgressList';
+import GoalRingList from './GoalRingList';
 
 type GoalsOverviewProps = {
   /** Mês escolhido na visão geral, como "2026-12". */
@@ -31,7 +31,6 @@ export default function GoalsOverview({ month, timeZone, onManage, emptyNote }: 
     <section aria-labelledby="goals-overview-title" className="panel flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-2.5">
         <h2 className="text-sm font-semibold" id="goals-overview-title">Metas</h2>
-        {progress.data.length > 0 && <span className="text-xs text-finno-muted">lançado e, em cor clara, o que ainda está planejado</span>}
         {onManage && (
           <button className="ml-auto font-medium text-finno-green hover:underline" onClick={onManage} type="button">
             {progress.data.length > 0 ? 'Gerenciar' : 'Criar meta'}
@@ -39,7 +38,7 @@ export default function GoalsOverview({ month, timeZone, onManage, emptyNote }: 
         )}
       </div>
       {progress.data.length > 0
-        ? <GoalProgressList goals={progress.data} label="Progresso das metas" />
+        ? <GoalRingList goals={progress.data} label="Progresso das metas" />
         : <p className="text-xs text-finno-muted">{emptyNote}</p>}
     </section>
   );

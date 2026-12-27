@@ -16,9 +16,10 @@ import {
   type SaveGoalInput,
   type UpdateGoalInput,
 } from '../model/goal';
+import { details } from '../model/goalText';
 import GoalForm from './GoalForm';
 import GoalMenu from './GoalMenu';
-import GoalProgressList from './GoalProgressList';
+import GoalRingList from './GoalRingList';
 
 type Panel = { kind: 'create' } | { kind: 'edit'; goal: Goal };
 
@@ -109,7 +110,7 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
         </p>
       )}
       {goals.data && goals.data.length > 0 && progress.data && (
-        <GoalProgressList
+        <GoalRingList
           cards
           menu={row => {
             const goal = goalById.get(row.goalId);
@@ -117,6 +118,7 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
               return null;
             }
             const name = describeGoal(goal);
+            const extra = details(row);
             return (
               <GoalMenu
                 label={name}
@@ -130,6 +132,11 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
                 <p className="px-2 pb-1.5 pt-0.5 text-[11px] text-finno-muted">
                   {describeTarget(goal)}, {describeValidity(goal)}
                 </p>
+                {extra.length > 0 && (
+                  <ul aria-label="Como a meta é calculada" className="flex flex-col gap-0.5 px-2 pb-1.5 text-[11px] text-finno-muted">
+                    {extra.map(line => <li key={line}>{line.charAt(0).toUpperCase() + line.slice(1)}</li>)}
+                  </ul>
+                )}
                 <button
                   className={menuItem}
                   onClick={() => {
@@ -167,6 +174,7 @@ export default function GoalsPanel({ initialMonth, timeZone }: { initialMonth: s
           }}
           goals={progress.data}
           label="Metas"
+          reserveMonths
         />
       )}
       {panel && (

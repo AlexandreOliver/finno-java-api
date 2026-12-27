@@ -42,7 +42,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   do mês (transferências incluídas, vindos de `/api/v1/movements`), com "Ver todas" abrindo a tela de transações no mesmo mês. O gráfico
   de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
   o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do
-  mês e a variação sobre o anterior. Os números vêm de `/api/v1/summary/*`.
+  mês e a variação sobre o anterior, sem o total ganho no ano ao lado do título. Os números vêm de `/api/v1/summary/*`.
   Havendo reserva ou investimentos à parte, uma primeira faixa mostra o disponível, a reserva, o
   investido e o patrimônio, o gráfico ganha a linha do disponível, e o menu lateral destaca o disponível;
   Contas mostra a mesma divisão ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)).
@@ -104,17 +104,18 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   uma vez no cartão pode ser parcelada. Na visão geral do mês corrente, o bloco
   **A lançar** mostra as pendentes do mês e as atrasadas
   ([ADR 0026](../docs/decisions/0026-receitas-e-despesas-planejadas.md)).
-  Abaixo da lista do mês fica o bloco **Metas**, e a lista dos planejados fica à direita (no celular, por último). O bloco tem setas de mês e mostra cada meta num card, em duas colunas (uma no celular), com a barra de progresso (realizado, planejado e a marca do alvo), a situação e um botão ⋮ que abre um painel com a vigência e as opções de editar e tirar: tetos de gasto
+  Abaixo da lista do mês fica o bloco **Metas**, e a lista dos planejados fica à direita (no celular, por último). O bloco tem setas de mês e mostra cada meta num card, em duas colunas (uma no celular), com o aro de progresso, a situação e um botão ⋮ que abre um painel com a vigência, como a meta de poupança ou de reserva é calculada e as opções de editar e tirar: tetos de gasto
   e mínimos de receita, por categoria ou no total, mensais ou anuais, com a
   vigência de cada um ("desde dez/2026", "só em jan/2027"). Criar vale a partir
   do mês escolhido ou só nele; mudar o valor, só nele ou dele em diante; tirar,
   só dele, a partir dele ou de vez. Na visão geral, o bloco **Metas** mostra o progresso no mês
-  escolhido (as anuais no ano dele): o lançado em cor cheia, o planejado em cor
-  clara, um traço no valor da meta e a situação (dentro da meta, em risco,
-  estourada; atingida, no caminho, abaixo)
+  escolhido (as anuais no ano dele): um aro com o lançado em cor cheia, o planejado em cor
+  clara e o percentual no centro, o que falta abaixo dele e, ao lado, o nome, o valor da meta e a situação (dentro da meta, em risco,
+  estourada; atingida, no caminho, abaixo). O aro é o mesmo no Planejamento, no Simulador e em Categorias;
+  só o Planejamento diz de quantos meses é a reserva
   ([ADR 0027](../docs/decisions/0027-metas-de-gasto-e-receita.md)). A meta pode ser também de
   **Poupança** (percentual de todas as receitas ou de uma categoria, como Salário, ou um valor por mês)
-  ou de **Reserva** (meses do gasto médio, 6 por padrão, ou um valor); o card mostra a base do
+  ou de **Reserva** (meses do gasto médio, 6 por padrão, ou um valor); o painel do ⋮ mostra a base do
   percentual, o gasto médio usado e o mês previsto para completar a reserva, e avisa quando não há
   contas de reserva ([ADR 0030](../docs/decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md)).
 - **Simulador:** à esquerda, o simulador de compra (o que é, valor total, local,
