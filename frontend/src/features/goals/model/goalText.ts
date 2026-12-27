@@ -13,8 +13,8 @@ export function remainder(goal: GoalProgress): string | null {
   return difference > 0 ? `faltam ${formatBRL(difference)}` : `passou ${formatBRL(-difference)}`;
 }
 
-/** De onde vem o alvo calculado, e o que a meta mede quando não há contas de reserva (ADR 0030). `reserveMonths` inclui de quantos meses é a reserva. */
-export function details(goal: GoalProgress, reserveMonths = true): string[] {
+/** De onde vem o alvo calculado, e o que a meta mede quando não há contas de reserva (ADR 0030). */
+export function details(goal: GoalProgress): string[] {
   const lines: string[] = [];
   if (goal.type === 'SAVINGS') {
     if (goal.percent !== null && goal.baseCents !== null) {
@@ -27,7 +27,7 @@ export function details(goal: GoalProgress, reserveMonths = true): string[] {
     }
   }
   if (goal.type === 'EMERGENCY_RESERVE') {
-    if (reserveMonths && goal.months !== null && goal.baseCents !== null) {
+    if (goal.months !== null && goal.baseCents !== null) {
       lines.push(`${goal.months} × gasto médio de ${formatBRL(goal.baseCents)}`);
     }
     if (goal.reserveComplete) {

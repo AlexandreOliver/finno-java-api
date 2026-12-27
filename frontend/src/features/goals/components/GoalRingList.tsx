@@ -1,6 +1,6 @@
 import { formatBRL } from '../../../shared/lib/format';
 import { describeGoal, statusLabel, type GoalProgress, type GoalStatus } from '../model/goal';
-import { details, periodSuffix, remainder } from '../model/goalText';
+import { periodSuffix, remainder } from '../model/goalText';
 
 const tone: Record<GoalStatus, { ring: string; chip: string }> = {
   WITHIN: { ring: 'text-finno-green', chip: 'border-finno-green/40 text-finno-green' },
@@ -50,14 +50,13 @@ type GoalRingListProps = {
 
 /**
  * Metas em aro (ADR 0027), na visão geral e no Simulador: o progresso no aro e, abaixo dele, o que falta;
- * ao lado, o nome, o valor da meta e a situação.
+ * ao lado, o nome, o valor da meta e a situação. De onde vem o alvo da poupança e da reserva fica no Planejamento.
  */
 export default function GoalRingList({ goals, label, hideMonthly = false }: GoalRingListProps) {
   return (
     <ul aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-8 gap-y-5">
       {goals.map(goal => {
         const period = hideMonthly && goal.period === 'MONTHLY' ? '' : periodSuffix(goal);
-        const extra = details(goal, false);
         // "faltam R$ 500,00" em duas linhas: o verbo e o valor.
         const rest = remainder(goal);
         const [verb, amount] = rest ? [rest.slice(0, rest.indexOf(' ')), rest.slice(rest.indexOf(' ') + 1)] : ['cumprida', null];
@@ -77,7 +76,6 @@ export default function GoalRingList({ goals, label, hideMonthly = false }: Goal
               <span className={`mt-1.5 inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] ${tone[goal.status].chip}`}>
                 {statusLabel[goal.status]}
               </span>
-              {extra.length > 0 && <p className="mt-1 text-[11px] text-finno-muted">{extra.join(' · ')}</p>}
             </div>
           </li>
         );

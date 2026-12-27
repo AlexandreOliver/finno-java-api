@@ -112,7 +112,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   escolhido (as anuais no ano dele): um aro com o lançado em cor cheia, o planejado em cor
   clara e o percentual no centro, o que falta abaixo dele e, ao lado, o nome, o valor da meta e a situação (dentro da meta, em risco,
   estourada; atingida, no caminho, abaixo), sem legenda, sem "no mês"
-  em cada meta e sem os meses da reserva, que ficam só no Planejamento
+  em cada meta e sem os textos de apoio da poupança e da reserva, que ficam só no Planejamento
   ([ADR 0027](../docs/decisions/0027-metas-de-gasto-e-receita.md)). A meta pode ser também de
   **Poupança** (percentual de todas as receitas ou de uma categoria, como Salário, ou um valor por mês)
   ou de **Reserva** (meses do gasto médio, 6 por padrão, ou um valor); o card mostra a base do

@@ -158,7 +158,7 @@ describe('metas', () => {
     expect(items[1].textContent).toMatch(/pode ir para um investimento/);
   });
 
-  test('na visão geral, omite a legenda, o "no mês" e os meses da reserva', async () => {
+  test('na visão geral, omite a legenda, o "no mês" e os textos de apoio da poupança e da reserva', async () => {
     authorizedFetchMock.mockImplementation(async input => {
       const url = String(input);
       if (url === '/api/v1/accounts') return jsonResponse([]);
@@ -169,7 +169,10 @@ describe('metas', () => {
           progress({ goalId: 'y', period: 'YEARLY' }),
           progress({ goalId: 'r', type: 'EMERGENCY_RESERVE', categoryId: null, categoryLabel: null, months: 6, baseCents: 250000 }),
           progress({ goalId: 'x', realizedCents: 120000, status: 'EXCEEDED' }),
-          progress({ goalId: 's', type: 'SAVINGS', realizedCents: 100000, status: 'REACHED' }),
+          progress({
+            goalId: 's', type: 'SAVINGS', percent: 30, baseCents: 500000, realizedCents: 100000, status: 'REACHED',
+            usesReserveAccounts: true, reserveComplete: true,
+          }),
         ]);
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -188,6 +191,7 @@ describe('metas', () => {
     expect(items[3].textContent).toMatch(/^100%.*passou R\$\s200,00.*Estourada/);
     expect(items[4].textContent).toMatch(/100%.*cumprida/);
     expect(items[4].textContent).not.toMatch(/passou|faltam/);
+    expect(items[4].textContent).not.toMatch(/30% de|reserva completa/);
   });
 
   test('só diz que passou quando o valor ultrapassa a meta', () => {
