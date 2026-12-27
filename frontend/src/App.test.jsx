@@ -465,6 +465,10 @@ describe('workspace', () => {
     const indicators = await screen.findByRole('region', { name: /indicadores do mês/i });
     // Banco: 5.000 iniciais + 8.000 − 450 − 38,90; carteira: −100.
     expect(within(indicators).getByText(/R\$\s12\.411,10/)).toBeInTheDocument();
+    // Só o sinal e o número, no canto do card: de 4.900 para 12.411,10.
+    const [balanceChange] = await within(indicators).findAllByTitle('Em relação ao mês anterior');
+    expect(balanceChange).toHaveTextContent(/^\+2\.5x em relação ao mês anterior$/);
+    expect(indicators).not.toHaveTextContent('vs mês anterior');
     expect(within(indicators).getByText(/R\$\s8\.000,00/)).toBeInTheDocument();
     expect(within(indicators).getByText(/R\$\s488,90/)).toBeInTheDocument();
     expect(await screen.findByText('Ana')).toHaveTextContent('Ana');

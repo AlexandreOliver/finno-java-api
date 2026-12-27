@@ -21,7 +21,7 @@ Aumentos e reduções acima de 100% aparecem em vezes, por faixa:
 
 - A faixa é escolhida pela variação exata, antes de arredondar.
 - Reduções acima de 100% só existem quando o valor passa a ser negativo, como no Resultado e no saldo. Receitas, despesas e categorias caem no máximo 100% e continuam em porcentagem.
-- Vale para os indicadores da Visão geral e, em Categorias, para a diferença do período, o ranking e a comparação com o ano anterior. A regra fica em `formatMultiplier`, em `frontend/src/shared/lib/format.ts`, usada pelas duas telas. As cores não mudam ([ADR 0031](0031-tela-de-categorias-com-analise.md)).
+- Vale para os indicadores da Visão geral e, em Categorias, para a diferença do período, o ranking e a comparação com o ano anterior. A regra fica em `formatMultiplier`, em `frontend/src/shared/lib/format.ts`, usada pelas duas telas. Na Visão geral, a variação fica no canto superior direito de cada card, só com o sinal e o número; "em relação ao mês anterior" aparece ao passar o mouse e para leitores de tela. As cores não mudam ([ADR 0031](0031-tela-de-categorias-com-analise.md)).
 
 ## Alternativas descartadas
 

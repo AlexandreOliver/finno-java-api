@@ -71,7 +71,6 @@ export default function OverviewPage({
   // Sem reserva nem investimentos à parte, o disponível é o patrimônio inteiro: basta um número.
   const divided = accounts.some(isOutsideAvailable);
   const monthName = formatMonthLabel(month).split(' ')[0].toLowerCase();
-  const versus = (change: string | null) => (change ? `${change} vs mês anterior` : null);
   const tone = (good: boolean) => (good ? 'good' : 'bad');
   const colorById = new Map(categories.map(category => [category.id, category.color]));
 
@@ -81,9 +80,9 @@ export default function OverviewPage({
   const availableCard = (
     <KpiCard
       label={isCurrent ? 'Saldo disponível' : 'Disponível no fim do mês'}
-      note={balance && previousBalance ? versus(formatChange(balance.availableCents, previousBalance.availableCents)) : null}
+      change={balance && previousBalance ? formatChange(balance.availableCents, previousBalance.availableCents) : null}
       // Guardar também diminui o disponível: a queda não é boa nem ruim.
-      noteTone={divided ? 'neutral' : tone(!balance || !previousBalance || balance.availableCents >= previousBalance.availableCents)}
+      changeTone={divided ? 'neutral' : tone(!balance || !previousBalance || balance.availableCents >= previousBalance.availableCents)}
       tone={divided ? 'positive' : 'neutral'}
       value={balance ? formatBRL(balance.availableCents) : '—'}
     />
@@ -129,8 +128,8 @@ export default function OverviewPage({
           <KpiCard label="Investido" note="Fora do disponível" value={balance ? formatBRL(balance.investedCents) : '—'} />
           <KpiCard
             label="Patrimônio"
-            note={balance && previousBalance ? versus(formatChange(balance.totalCents, previousBalance.balanceCents)) : null}
-            noteTone={tone(!balance || !previousBalance || balance.totalCents >= previousBalance.balanceCents)}
+            change={balance && previousBalance ? formatChange(balance.totalCents, previousBalance.balanceCents) : null}
+            changeTone={tone(!balance || !previousBalance || balance.totalCents >= previousBalance.balanceCents)}
             value={balance ? formatBRL(balance.totalCents) : '—'}
           />
         </section>
@@ -141,22 +140,22 @@ export default function OverviewPage({
           {!divided && availableCard}
           <KpiCard
             label="Receitas"
-            note={versus(formatChange(current.revenueCents, previous.revenueCents))}
-            noteTone={tone(current.revenueCents >= previous.revenueCents)}
+            change={formatChange(current.revenueCents, previous.revenueCents)}
+            changeTone={tone(current.revenueCents >= previous.revenueCents)}
             tone="positive"
             value={formatBRL(current.revenueCents)}
           />
           <KpiCard
             label="Despesas"
-            note={versus(formatChange(current.expenseCents, previous.expenseCents))}
-            noteTone={tone(current.expenseCents <= previous.expenseCents)}
+            change={formatChange(current.expenseCents, previous.expenseCents)}
+            changeTone={tone(current.expenseCents <= previous.expenseCents)}
             tone="negative"
             value={formatBRL(current.expenseCents)}
           />
           <KpiCard
             label="Resultado"
-            note={versus(formatChange(current.resultCents, previous.resultCents))}
-            noteTone={tone(current.resultCents >= previous.resultCents)}
+            change={formatChange(current.resultCents, previous.resultCents)}
+            changeTone={tone(current.resultCents >= previous.resultCents)}
             value={formatBRL(current.resultCents)}
           />
           <KpiCard
