@@ -123,7 +123,6 @@ describe('metas', () => {
   test('mostra a base da poupança e a previsão da reserva', () => {
     render(
       <GoalProgressList
-        cards
         goals={[
           progress({
             goalId: 's', type: 'SAVINGS', categoryLabel: 'Salário', amountCents: null, percent: 30, targetCents: 150000,
@@ -166,9 +165,11 @@ describe('metas', () => {
       if (url === '/api/v1/categories') return jsonResponse([]);
       if (url.startsWith('/api/v1/goals/progress?')) {
         return jsonResponse([
-          progress({ goalId: 'm' }),
+          progress({ goalId: 'm', pendingCents: 20000 }),
           progress({ goalId: 'y', period: 'YEARLY' }),
           progress({ goalId: 'r', type: 'EMERGENCY_RESERVE', categoryId: null, categoryLabel: null, months: 6, baseCents: 250000 }),
+          progress({ goalId: 'x', realizedCents: 120000, status: 'EXCEEDED' }),
+          progress({ goalId: 's', type: 'SAVINGS', realizedCents: 100000, status: 'REACHED' }),
         ]);
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -181,6 +182,12 @@ describe('metas', () => {
     expect(items[1].textContent).toMatch(/no ano/);
     expect(items[2].textContent).not.toMatch(/gasto médio/);
     expect(container.textContent).not.toMatch(/em cor clara/);
+    // O aro mostra o percentual; embaixo, o que falta; ao lado, o nome e o valor da meta.
+    expect(items[0].textContent).toMatch(/30%.*restam R\$\s700,00.*Gasto com Alimentação.*Meta: R\$\s1\.000,00/);
+    expect(within(items[0]).getByRole('img', { name: /30% da meta: R\$\s300,00 de R\$\s1\.000,00, mais R\$\s200,00 planejado/ })).toBeTruthy();
+    expect(items[3].textContent).toMatch(/120%.*passou R\$\s200,00.*Estourada/);
+    expect(items[4].textContent).toMatch(/100%.*cumprida/);
+    expect(items[4].textContent).not.toMatch(/passou|faltam/);
   });
 
   test('só diz que passou quando o valor ultrapassa a meta', () => {

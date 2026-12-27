@@ -2,7 +2,7 @@ import { ErrorNote } from '../../../shared/components/Status';
 import { useAsync } from '../../../shared/lib/useAsync';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { fetchGoalProgress } from '../api/goalsApi';
-import GoalProgressList from './GoalProgressList';
+import GoalRingList from './GoalRingList';
 
 type GoalsOverviewProps = {
   /** Mês escolhido na visão geral, como "2026-12". */
@@ -41,7 +41,7 @@ export default function GoalsOverview({ month, timeZone, onManage, emptyNote, co
         )}
       </div>
       {progress.data.length > 0
-        ? <GoalProgressList goals={progress.data} hideMonthly={compact} label="Progresso das metas" />
+        ? <GoalRingList goals={progress.data} hideMonthly={compact} label="Progresso das metas" />
         : <p className="text-xs text-finno-muted">{emptyNote}</p>}
     </section>
   );

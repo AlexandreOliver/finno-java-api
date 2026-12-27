@@ -109,8 +109,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   vigência de cada um ("desde dez/2026", "só em jan/2027"). Criar vale a partir
   do mês escolhido ou só nele; mudar o valor, só nele ou dele em diante; tirar,
   só dele, a partir dele ou de vez. Na visão geral, o bloco **Metas** mostra o progresso no mês
-  escolhido (as anuais no ano dele): o lançado em cor cheia, o planejado em cor
-  clara, um traço no valor da meta e a situação (dentro da meta, em risco,
+  escolhido (as anuais no ano dele): um aro com o lançado em cor cheia, o planejado em cor
+  clara e o percentual no centro, o que falta abaixo dele e, ao lado, o nome, o valor da meta e a situação (dentro da meta, em risco,
   estourada; atingida, no caminho, abaixo), sem legenda, sem "no mês"
   em cada meta e sem os meses da reserva, que ficam só no Planejamento
   ([ADR 0027](../docs/decisions/0027-metas-de-gasto-e-receita.md)). A meta pode ser também de
