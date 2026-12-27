@@ -42,7 +42,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   do mês (transferências incluídas, vindos de `/api/v1/movements`), com "Ver todas" abrindo a tela de transações no mesmo mês. O gráfico
   de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
   o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do
-  mês e a variação sobre o anterior, sem o total ganho no ano ao lado do título. Os números vêm de `/api/v1/summary/*`.
+  mês e a variação sobre o anterior, sem o total ganho no ano ao lado do título. Meses com patrimônio e disponível zerados ficam fora do gráfico, que some com menos de dois meses com saldo. Os números vêm de `/api/v1/summary/*`.
   Havendo reserva ou investimentos à parte, uma primeira faixa mostra o disponível, a reserva, o
   investido e o patrimônio, o gráfico ganha a linha do disponível, e o menu lateral destaca o disponível;
   Contas mostra a mesma divisão ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)).

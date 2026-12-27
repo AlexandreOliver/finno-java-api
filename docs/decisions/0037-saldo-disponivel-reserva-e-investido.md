@@ -24,7 +24,7 @@ As escolhas do usuário:
 
 - A migração **V16** cria `counts_as_available`, falsa por padrão, com um `CHECK`: só um investimento que não é reserva pode marcá-la (`400` na API). Marcar a conta como reserva desliga a opção.
 - O **patrimônio** é a soma das três, o antigo saldo total. Guardar dinheiro muda a divisão, não o patrimônio.
-- O menu, a Visão geral e Contas destacam o disponível e mostram as outras partes ao lado. Sem nenhuma conta fora do disponível, mostram um número só.
+- O menu, a Visão geral e Contas destacam o disponível e mostram as outras partes ao lado. Sem nenhuma conta fora do disponível, mostram um número só. O gráfico da Visão geral omite os meses em que patrimônio e disponível são zero, para não começar com um trecho vazio.
 - `GET /api/v1/summary/balance-history` devolve as três partes em cada mês. As marcas não guardam data: uma conta marcada hoje conta como reserva também nos meses passados.
 
 ### Previsão
