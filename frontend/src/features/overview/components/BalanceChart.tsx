@@ -41,7 +41,6 @@ export default function BalanceChart({ points, selectedMonth, currentMonth, divi
     const top = Math.min(100, Math.max(0, 100 - (point.availableCents / 100 / maxValue) * 100));
     return `${((positions[index].left / 100) * WIDTH).toFixed(1)} ${((top / 100) * HEIGHT).toFixed(1)}`;
   }).join(' L')}`;
-  const growth = last.balanceCents - first.balanceCents;
   const selectedIndex = points.findIndex(point => point.month === selectedMonth);
 
   const active = activeIndex === null ? null : points[activeIndex];
@@ -82,9 +81,6 @@ export default function BalanceChart({ points, selectedMonth, currentMonth, divi
             <span><span aria-hidden="true" className="text-finno-blue">● </span>Disponível</span>
           </span>
         )}
-        <span className={`num text-sm ${growth >= 0 ? 'text-finno-green' : 'text-finno-red'}`}>
-          {formatBRL(growth, { signed: true })} desde {formatShortMonth(first.month)}
-        </span>
       </div>
       <div className="grid grid-cols-[44px_minmax(0,1fr)] gap-2">
         <div aria-hidden="true" className="num flex h-56 flex-col justify-between text-right text-[11px] text-finno-muted">

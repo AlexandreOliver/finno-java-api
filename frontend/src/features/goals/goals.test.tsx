@@ -5,6 +5,7 @@ import { FinanceDataProvider } from '../finance/FinanceDataContext';
 import GoalForm from './components/GoalForm';
 import GoalsPanel from './components/GoalsPanel';
 import GoalProgressList from './components/GoalProgressList';
+import GoalsOverview from './components/GoalsOverview';
 import { describeGoal, describeTarget, describeValidity, type GoalProgress } from './model/goal';
 
 vi.mock('../auth/api/authApi', () => ({ authorizedFetch: vi.fn() }));
@@ -122,6 +123,7 @@ describe('metas', () => {
   test('mostra a base da poupança e a previsão da reserva', () => {
     render(
       <GoalProgressList
+        cards
         goals={[
           progress({
             goalId: 's', type: 'SAVINGS', categoryLabel: 'Salário', amountCents: null, percent: 30, targetCents: 150000,
@@ -155,6 +157,47 @@ describe('metas', () => {
     const items = within(screen.getByRole('list', { name: 'Progresso' })).getAllByRole('listitem');
     expect(items[0].textContent).toMatch(/conta também o que vai para investimentos/);
     expect(items[1].textContent).toMatch(/pode ir para um investimento/);
+  });
+
+  test('na visão geral, omite a legenda, o "no mês" e os meses da reserva', async () => {
+    authorizedFetchMock.mockImplementation(async input => {
+      const url = String(input);
+      if (url === '/api/v1/accounts') return jsonResponse([]);
+      if (url === '/api/v1/categories') return jsonResponse([]);
+      if (url.startsWith('/api/v1/goals/progress?')) {
+        return jsonResponse([
+          progress({ goalId: 'm' }),
+          progress({ goalId: 'y', period: 'YEARLY' }),
+          progress({ goalId: 'r', type: 'EMERGENCY_RESERVE', categoryId: null, categoryLabel: null, months: 6, baseCents: 250000 }),
+        ]);
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const { container } = render(
+      <FinanceDataProvider><GoalsOverview compact month="2026-12" timeZone="America/Sao_Paulo" /></FinanceDataProvider>,
+    );
+    const items = within(await screen.findByRole('list', { name: 'Progresso das metas' })).getAllByRole('listitem');
+    expect(items[0].textContent).not.toMatch(/no mês/);
+    expect(items[1].textContent).toMatch(/no ano/);
+    expect(items[2].textContent).not.toMatch(/gasto médio/);
+    expect(container.textContent).not.toMatch(/em cor clara/);
+  });
+
+  test('só diz que passou quando o valor ultrapassa a meta', () => {
+    render(
+      <GoalProgressList
+        goals={[
+          progress({ goalId: 'a', type: 'SAVINGS', targetCents: 100000, realizedCents: 100000, status: 'REACHED' }),
+          progress({ goalId: 'b', type: 'SAVINGS', targetCents: 100000, realizedCents: 120000, status: 'REACHED' }),
+          progress({ goalId: 'c', targetCents: 100000, realizedCents: 100000 }),
+        ]}
+        label="Progresso"
+      />,
+    );
+    const items = within(screen.getByRole('list', { name: 'Progresso' })).getAllByRole('listitem');
+    expect(items[0].textContent).not.toMatch(/passou|faltam/);
+    expect(items[1].textContent).toMatch(/passou R\$\s200,00/);
+    expect(items[2].textContent).not.toMatch(/passou/);
   });
 
   test('descreve o alvo de cada tipo de meta', () => {

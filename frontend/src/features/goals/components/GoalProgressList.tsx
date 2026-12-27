@@ -11,17 +11,20 @@ const tone: Record<GoalStatus, { bar: string; chip: string }> = {
   EXCEEDED: { bar: 'bg-finno-red', chip: 'border-finno-red/40 text-finno-red' },
 };
 
-/** O que falta ou o que passou, na linguagem de cada tipo de meta. */
-function remainder(goal: GoalProgress): string {
+/** O que falta ou o que passou, na linguagem de cada tipo de meta; `null` num mínimo atingido na conta exata. */
+function remainder(goal: GoalProgress): string | null {
   const difference = goal.targetCents - goal.realizedCents;
   if (!isMinimum(goal.type)) {
     return difference >= 0 ? `restam ${formatBRL(difference)}` : `passou ${formatBRL(-difference)}`;
   }
+  if (difference === 0) {
+    return null;
+  }
   return difference > 0 ? `faltam ${formatBRL(difference)}` : `passou ${formatBRL(-difference)}`;
 }
 
-/** De onde vem o alvo calculado, e o que a meta mede quando não há contas de reserva (ADR 0030). */
-function details(goal: GoalProgress): string[] {
+/** De onde vem o alvo calculado, e o que a meta mede quando não há contas de reserva (ADR 0030). `reserveMonths` inclui de quantos meses é a reserva. */
+function details(goal: GoalProgress, reserveMonths: boolean): string[] {
   const lines: string[] = [];
   if (goal.type === 'SAVINGS') {
     if (goal.percent !== null && goal.baseCents !== null) {
@@ -34,7 +37,7 @@ function details(goal: GoalProgress): string[] {
     }
   }
   if (goal.type === 'EMERGENCY_RESERVE') {
-    if (goal.months !== null && goal.baseCents !== null) {
+    if (reserveMonths && goal.months !== null && goal.baseCents !== null) {
       lines.push(`${goal.months} × gasto médio de ${formatBRL(goal.baseCents)}`);
     }
     if (goal.reserveComplete) {
@@ -65,13 +68,15 @@ function periodSuffix(goal: GoalProgress): string {
 type GoalProgressListProps = {
   goals: GoalProgress[];
   label: string;
-  /** Mostra cada meta num card, em duas colunas (uma no celular), como no Planejamento. */
+  /** Mostra cada meta num card, em duas colunas (uma no celular), e de quantos meses é a reserva, como no Planejamento. */
   cards?: boolean;
+  /** Omite o "no mês" das metas mensais; "no ano" fica, para distinguir as anuais. */
+  hideMonthly?: boolean;
   /** Conteúdo ao lado da situação, como o menu de opções. */
   menu?: (goal: GoalProgress) => ReactNode;
 };
 
-export default function GoalProgressList({ goals, label, cards = false, menu }: GoalProgressListProps) {
+export default function GoalProgressList({ goals, label, cards = false, hideMonthly = false, menu }: GoalProgressListProps) {
   return (
     <ul
       aria-label={label}
@@ -85,14 +90,16 @@ export default function GoalProgressList({ goals, label, cards = false, menu }: 
         const realized = (Math.min(realizedCents, scale) / scale) * 100;
         const pending = (pendingCents / scale) * 100;
         const target = (goal.targetCents / scale) * 100;
-        const extra = details(goal);
+        const extra = details(goal, cards);
+        const rest = remainder(goal);
+        const period = hideMonthly && goal.period === 'MONTHLY' ? '' : periodSuffix(goal);
         return (
           <li className={cards ? 'flex flex-col rounded-lg border border-finno-line bg-finno-field p-3' : undefined} key={goal.goalId}>
             <div className="flex items-start gap-1.5">
               {/* O nome quebra de linha; a situação e o menu ficam sempre à direita. */}
               <span className="min-w-0 flex-1 break-words pt-px">
-                <span className="font-medium">{describeGoal(goal)}</span>{' '}
-                <span className="whitespace-nowrap text-xs text-finno-muted">{periodSuffix(goal)}</span>
+                <span className="font-medium">{describeGoal(goal)}</span>
+                {period && <>{' '}<span className="whitespace-nowrap text-xs text-finno-muted">{period}</span></>}
               </span>
               <span className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] ${tone[goal.status].chip}`}>{statusLabel[goal.status]}</span>
               {menu?.(goal)}
@@ -107,7 +114,7 @@ export default function GoalProgressList({ goals, label, cards = false, menu }: 
             </div>
             <div className="num mt-1 flex flex-wrap gap-x-3 text-xs text-finno-muted">
               <span><span className="text-finno-ink">{formatBRL(goal.realizedCents)}</span> de {formatBRL(goal.targetCents)}</span>
-              <span>{remainder(goal)}</span>
+              {rest && <span>{rest}</span>}
               {goal.pendingCents > 0 && <span>+ {formatBRL(goal.pendingCents)} planejado</span>}
             </div>
             {extra.length > 0 && <p className="mt-0.5 text-[11px] text-finno-muted">{extra.join(' · ')}</p>}

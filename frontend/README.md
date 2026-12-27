@@ -42,7 +42,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   do mês (transferências incluídas, vindos de `/api/v1/movements`), com "Ver todas" abrindo a tela de transações no mesmo mês. O gráfico
   de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
   o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do
-  mês e a variação sobre o anterior. Os números vêm de `/api/v1/summary/*`.
+  mês e a variação sobre o anterior, sem o total ganho no ano ao lado do título. Os números vêm de `/api/v1/summary/*`.
   Havendo reserva ou investimentos à parte, uma primeira faixa mostra o disponível, a reserva, o
   investido e o patrimônio, o gráfico ganha a linha do disponível, e o menu lateral destaca o disponível;
   Contas mostra a mesma divisão ([ADR 0037](../docs/decisions/0037-saldo-disponivel-reserva-e-investido.md)).
@@ -111,7 +111,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   só dele, a partir dele ou de vez. Na visão geral, o bloco **Metas** mostra o progresso no mês
   escolhido (as anuais no ano dele): o lançado em cor cheia, o planejado em cor
   clara, um traço no valor da meta e a situação (dentro da meta, em risco,
-  estourada; atingida, no caminho, abaixo)
+  estourada; atingida, no caminho, abaixo), sem legenda, sem "no mês"
+  em cada meta e sem os meses da reserva, que ficam só no Planejamento
   ([ADR 0027](../docs/decisions/0027-metas-de-gasto-e-receita.md)). A meta pode ser também de
   **Poupança** (percentual de todas as receitas ou de uma categoria, como Salário, ou um valor por mês)
   ou de **Reserva** (meses do gasto médio, 6 por padrão, ou um valor); o card mostra a base do

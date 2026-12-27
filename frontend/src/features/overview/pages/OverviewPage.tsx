@@ -170,7 +170,7 @@ export default function OverviewPage({
 
       {isCurrent && <PendingPlanned month={currentMonth} now={now} onOpenPlanning={onOpenPlanning} timeZone={timeZone} />}
 
-      <GoalsOverview month={month} onManage={onOpenPlanning} timeZone={timeZone} />
+      <GoalsOverview compact month={month} onManage={onOpenPlanning} timeZone={timeZone} />
 
       <div className="flex flex-wrap gap-3.5">
         {history.error ? (
