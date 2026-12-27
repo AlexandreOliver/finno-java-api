@@ -166,15 +166,15 @@ export default function BalanceChart({ points: allPoints, selectedMonth, current
           )}
         </div>
         <span />
-        {/* Cada rótulo fica na mesma posição horizontal do seu ponto. Em telas estreitas,
-            os meses pares somem (menos o escolhido e o apontado) para não se encostarem. */}
+        {/* Cada rótulo fica na mesma posição horizontal do seu ponto. Em telas estreitas e com mais de
+            seis meses, os pares somem (menos o escolhido e o apontado) para não se encostarem. */}
         <div aria-hidden="true" className="num relative h-4 text-[11px] text-finno-muted">
           {points.map((point, index) => {
             const highlighted = point.month === active?.month || point.month === selectedMonth;
             return (
               <span
                 className={`absolute top-0 -translate-x-1/2 whitespace-nowrap ${highlighted ? 'text-finno-ink' : ''} ${
-                  index % 2 === 1 && !highlighted ? 'max-sm:hidden' : ''
+                  points.length > 6 && index % 2 === 1 && !highlighted ? 'max-sm:hidden' : ''
                 }`}
                 key={point.month}
                 style={{ left: `${positions[index].left}%` }}
