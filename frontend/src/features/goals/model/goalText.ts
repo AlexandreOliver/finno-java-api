@@ -1,16 +1,16 @@
 import { formatBRL, formatShortMonth } from '../../../shared/lib/format';
 import { isMinimum, type GoalProgress } from './goal';
 
-/** O que falta ou o que passou, na linguagem de cada tipo de meta; `null` num mínimo atingido na conta exata. */
-export function remainder(goal: GoalProgress): string | null {
+/** O que falta, resta ou passou, na linguagem de cada tipo de meta; um mínimo atingido na conta exata fica "cumprida", sem valor. */
+export function remainder(goal: GoalProgress): { verb: string; amountCents: number | null } {
   const difference = goal.targetCents - goal.realizedCents;
+  if (difference < 0) {
+    return { verb: 'passou', amountCents: -difference };
+  }
   if (!isMinimum(goal.type)) {
-    return difference >= 0 ? `restam ${formatBRL(difference)}` : `passou ${formatBRL(-difference)}`;
+    return { verb: 'restam', amountCents: difference };
   }
-  if (difference === 0) {
-    return null;
-  }
-  return difference > 0 ? `faltam ${formatBRL(difference)}` : `passou ${formatBRL(-difference)}`;
+  return difference === 0 ? { verb: 'cumprida', amountCents: null } : { verb: 'faltam', amountCents: difference };
 }
 
 /** De onde vem o alvo calculado, e o que a meta mede quando não há contas de reserva (ADR 0030). */
@@ -43,10 +43,7 @@ export function details(goal: GoalProgress): string[] {
   return lines;
 }
 
-/** "no mês", "no ano"; a reserva é um saldo, sem período. */
+/** "no ano" numa meta anual; uma mensal, o comum, não diz o período. */
 export function periodSuffix(goal: GoalProgress): string {
-  if (goal.type === 'EMERGENCY_RESERVE') {
-    return '';
-  }
-  return goal.period === 'MONTHLY' ? 'no mês' : 'no ano';
+  return goal.type !== 'EMERGENCY_RESERVE' && goal.period === 'YEARLY' ? 'no ano' : '';
 }

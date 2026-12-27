@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { formatBRL, formatShortMonth } from '../../../shared/lib/format';
 import type { Category, TransactionType } from '../../finance/model';
-import GoalProgressList from '../../goals/components/GoalProgressList';
+import GoalRingList from '../../goals/components/GoalRingList';
 import type { GoalProgress } from '../../goals/model/goal';
 import type { Movement } from '../../movements/model/movement';
 import {
@@ -194,7 +194,7 @@ export default function CategoryDetail({
         ))}
       </dl>
 
-      {goal && <GoalProgressList goals={[goal]} label="Meta da categoria" />}
+      {goal && <GoalRingList goals={[goal]} label="Meta da categoria" />}
 
       <div>
         <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">

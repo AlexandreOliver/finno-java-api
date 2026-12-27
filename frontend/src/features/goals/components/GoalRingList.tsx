@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatBRL } from '../../../shared/lib/format';
 import { describeGoal, statusLabel, type GoalProgress, type GoalStatus } from '../model/goal';
 import { periodSuffix, remainder } from '../model/goalText';
@@ -44,39 +45,51 @@ function Ring({ goal }: { goal: GoalProgress }) {
 type GoalRingListProps = {
   goals: GoalProgress[];
   label: string;
-  /** Omite o "no mês" das metas mensais; "no ano" fica, para distinguir as anuais. */
-  hideMonthly?: boolean;
+  /** Mostra cada meta num card, em até duas colunas, como no Planejamento. */
+  cards?: boolean;
+  /** Mostra de quantos meses é a reserva, ao lado do valor da meta. */
+  reserveMonths?: boolean;
+  /** Conteúdo à direita do nome, como o menu de opções. */
+  menu?: (goal: GoalProgress) => ReactNode;
 };
 
 /**
- * Metas em aro (ADR 0027), na visão geral e no Simulador: o progresso no aro e, abaixo dele, o que falta;
- * ao lado, o nome, o valor da meta e a situação. De onde vem o alvo da poupança e da reserva fica no Planejamento.
+ * Progresso das metas (ADR 0027), igual em todas as telas: o aro e, abaixo dele, o que falta; ao lado, o
+ * nome, o valor da meta e a situação. De onde vem o alvo da poupança e da reserva fica no menu do Planejamento.
  */
-export default function GoalRingList({ goals, label, hideMonthly = false }: GoalRingListProps) {
+export default function GoalRingList({ goals, label, cards = false, reserveMonths = false, menu }: GoalRingListProps) {
   return (
-    <ul aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-8 gap-y-5">
+    <ul
+      aria-label={label}
+      className={cards
+        ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(260px,calc(50%-6px))),1fr))] gap-3'
+        : 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-8 gap-y-5'}
+    >
       {goals.map(goal => {
-        const period = hideMonthly && goal.period === 'MONTHLY' ? '' : periodSuffix(goal);
-        // "faltam R$ 500,00" em duas linhas: o verbo e o valor.
-        const rest = remainder(goal);
-        const [verb, amount] = rest ? [rest.slice(0, rest.indexOf(' ')), rest.slice(rest.indexOf(' ') + 1)] : ['cumprida', null];
+        const period = periodSuffix(goal);
+        const { verb, amountCents } = remainder(goal);
+        const months = reserveMonths && goal.type === 'EMERGENCY_RESERVE' ? goal.months : null;
         return (
-          <li className="flex items-start gap-3" key={goal.goalId}>
+          <li className={`flex items-start gap-3 ${cards ? 'rounded-lg border border-finno-line bg-finno-field p-3' : ''}`} key={goal.goalId}>
             <div className="flex min-w-24 shrink-0 flex-col items-center text-center">
               <Ring goal={goal} />
               <span className="mt-1.5 text-[11px] leading-tight text-finno-muted">{verb}</span>{' '}
-              {amount && <span className="num whitespace-nowrap text-xs">{amount}</span>}
+              {amountCents !== null && <span className="num whitespace-nowrap text-xs">{formatBRL(amountCents)}</span>}
             </div>
             <div className="min-w-0 flex-1 pt-1">
               <p className="break-words">
                 <span className="font-medium">{describeGoal(goal)}</span>
                 {period && <>{' '}<span className="whitespace-nowrap text-xs text-finno-muted">{period}</span></>}
               </p>
-              <p className="num mt-0.5 text-xs text-finno-muted">Meta: {formatBRL(goal.targetCents)}</p>
+              <p className="num mt-0.5 text-xs text-finno-muted">
+                <span className="whitespace-nowrap">Meta: {formatBRL(goal.targetCents)}</span>
+                {months !== null && <>{' '}<span className="whitespace-nowrap">({months} {months === 1 ? 'mês' : 'meses'})</span></>}
+              </p>
               <span className={`mt-1.5 inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] ${tone[goal.status].chip}`}>
                 {statusLabel[goal.status]}
               </span>
             </div>
+            {menu?.(goal)}
           </li>
         );
       })}

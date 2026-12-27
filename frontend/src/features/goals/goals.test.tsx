@@ -4,9 +4,10 @@ import type { Category } from '../finance/model';
 import { FinanceDataProvider } from '../finance/FinanceDataContext';
 import GoalForm from './components/GoalForm';
 import GoalsPanel from './components/GoalsPanel';
-import GoalProgressList from './components/GoalProgressList';
+import GoalRingList from './components/GoalRingList';
 import GoalsOverview from './components/GoalsOverview';
 import { describeGoal, describeTarget, describeValidity, type GoalProgress } from './model/goal';
+import { details } from './model/goalText';
 
 vi.mock('../auth/api/authApi', () => ({ authorizedFetch: vi.fn() }));
 const { authorizedFetch } = await import('../auth/api/authApi');
@@ -120,42 +121,23 @@ describe('metas', () => {
     })));
   });
 
-  test('mostra a base da poupança e a previsão da reserva', () => {
-    render(
-      <GoalProgressList
-        goals={[
-          progress({
-            goalId: 's', type: 'SAVINGS', categoryLabel: 'Salário', amountCents: null, percent: 30, targetCents: 150000,
-            baseCents: 500000, realizedCents: 100000, status: 'ON_TRACK', usesReserveAccounts: true,
-          }),
-          progress({
-            goalId: 'r', type: 'EMERGENCY_RESERVE', categoryId: null, categoryLabel: null, amountCents: null, months: 6,
-            targetCents: 1500000, baseCents: 250000, realizedCents: 900000, status: 'BELOW', usesReserveAccounts: false,
-            estimatedCompletion: '2027-06',
-          }),
-        ]}
-        label="Progresso"
-      />,
-    );
-    const items = within(screen.getByRole('list', { name: 'Progresso' })).getAllByRole('listitem');
-    expect(items[0].textContent).toMatch(/Poupança do Salário.*no mês.*R\$\s1\.000,00 de R\$\s1\.500,00.*faltam R\$\s500,00.*30% de R\$\s5\.000,00 de Salário/);
-    expect(items[1].textContent).toMatch(/Reserva de emergência.*Abaixo.*R\$\s9\.000,00 de R\$\s15\.000,00/);
-    expect(items[1].textContent).toMatch(/6 × gasto médio de R\$\s2\.500,00.*completa em jun\/2027.*usa o patrimônio total/);
+  test('explica a base da poupança e a previsão da reserva', () => {
+    expect(details(progress({
+      type: 'SAVINGS', categoryLabel: 'Salário', percent: 30, baseCents: 500000, usesReserveAccounts: true,
+    })).join(' · ')).toMatch(/^30% de R\$\s5\.000,00 de Salário$/);
+    expect(details(progress({
+      type: 'EMERGENCY_RESERVE', categoryLabel: null, months: 6, baseCents: 250000, usesReserveAccounts: false, estimatedCompletion: '2027-06',
+    })).join(' · ')).toMatch(/6 × gasto médio de R\$\s2\.500,00.*completa em jun\/2027.*usa o patrimônio total/);
   });
 
   test('com a reserva completa, sugere mudar o destino do que se guarda', () => {
-    render(
-      <GoalProgressList
-        goals={[
-          progress({ goalId: 's', type: 'SAVINGS', usesReserveAccounts: true, reserveComplete: true }),
-          progress({ goalId: 'r', type: 'EMERGENCY_RESERVE', status: 'REACHED', usesReserveAccounts: true, reserveComplete: true }),
-        ]}
-        label="Progresso"
-      />,
-    );
-    const items = within(screen.getByRole('list', { name: 'Progresso' })).getAllByRole('listitem');
-    expect(items[0].textContent).toMatch(/conta também o que vai para investimentos/);
-    expect(items[1].textContent).toMatch(/pode ir para um investimento/);
+    expect(details(progress({ type: 'SAVINGS', usesReserveAccounts: true, reserveComplete: true })).join()).toMatch(/conta também o que vai para investimentos/);
+    expect(details(progress({ type: 'EMERGENCY_RESERVE', usesReserveAccounts: true, reserveComplete: true })).join()).toMatch(/pode ir para um investimento/);
+  });
+
+  test('no Planejamento, diz de quantos meses é a reserva', () => {
+    render(<GoalRingList goals={[progress({ type: 'EMERGENCY_RESERVE', categoryLabel: null, months: 6 })]} label="Progresso" reserveMonths />);
+    expect(screen.getByRole('list', { name: 'Progresso' }).textContent).toMatch(/Reserva de emergência.*Meta: R\$\s1\.000,00 \(6 meses\)/);
   });
 
   test('na visão geral, omite a legenda, o "no mês" e os textos de apoio da poupança e da reserva', async () => {
@@ -178,12 +160,12 @@ describe('metas', () => {
       throw new Error(`Unexpected request: ${url}`);
     });
     const { container } = render(
-      <FinanceDataProvider><GoalsOverview compact month="2026-12" timeZone="America/Sao_Paulo" /></FinanceDataProvider>,
+      <FinanceDataProvider><GoalsOverview month="2026-12" timeZone="America/Sao_Paulo" /></FinanceDataProvider>,
     );
     const items = within(await screen.findByRole('list', { name: 'Progresso das metas' })).getAllByRole('listitem');
     expect(items[0].textContent).not.toMatch(/no mês/);
     expect(items[1].textContent).toMatch(/no ano/);
-    expect(items[2].textContent).not.toMatch(/gasto médio/);
+    expect(items[2].textContent).not.toMatch(/gasto médio|meses/);
     expect(container.textContent).not.toMatch(/em cor clara/);
     // O aro mostra o percentual; embaixo, o que falta; ao lado, o nome e o valor da meta.
     expect(items[0].textContent).toMatch(/30%.*restam R\$\s700,00.*Gasto com Alimentação.*Meta: R\$\s1\.000,00/);
@@ -196,7 +178,7 @@ describe('metas', () => {
 
   test('só diz que passou quando o valor ultrapassa a meta', () => {
     render(
-      <GoalProgressList
+      <GoalRingList
         goals={[
           progress({ goalId: 'a', type: 'SAVINGS', targetCents: 100000, realizedCents: 100000, status: 'REACHED' }),
           progress({ goalId: 'b', type: 'SAVINGS', targetCents: 100000, realizedCents: 120000, status: 'REACHED' }),
@@ -221,7 +203,7 @@ describe('metas', () => {
 
   test('mostra quanto resta, quanto passou e o que está planejado', () => {
     render(
-      <GoalProgressList
+      <GoalRingList
         goals={[
           progress({ pendingCents: 80000, status: 'AT_RISK' }),
           progress({ goalId: 'g2', categoryId: null, categoryLabel: null, realizedCents: 120000, status: 'EXCEEDED' }),
@@ -231,9 +213,9 @@ describe('metas', () => {
       />,
     );
     const items = within(screen.getByRole('list', { name: 'Progresso' })).getAllByRole('listitem');
-    expect(items[0].textContent).toMatch(/Gasto com Alimentação.*Em risco.*restam R\$\s700,00.*\+ R\$\s800,00 planejado/);
-    expect(items[1].textContent).toMatch(/Gasto total.*Estourada.*passou R\$\s200,00/);
-    expect(items[2].textContent).toMatch(/Receita total.*no ano.*Abaixo.*faltam R\$\s200,00/);
+    expect(items[0].textContent).toMatch(/restam R\$\s700,00.*Gasto com Alimentação.*Em risco/);
+    expect(items[1].textContent).toMatch(/passou R\$\s200,00.*Gasto total.*Estourada/);
+    expect(items[2].textContent).toMatch(/faltam R\$\s200,00.*Receita total.*no ano.*Abaixo/);
   });
 
   test('no Planejamento, lista as metas do mês e tira uma só daquele mês', async () => {
@@ -259,7 +241,7 @@ describe('metas', () => {
 
     render(<FinanceDataProvider><GoalsPanel initialMonth="2026-12" timeZone="America/Sao_Paulo" /></FinanceDataProvider>);
     const list = await screen.findByRole('list', { name: 'Metas' });
-    expect(list.textContent).toMatch(/Gasto com Alimentação.*Dentro da meta.*R\$\s300,00 de R\$\s1\.000,00/);
+    expect(list.textContent).toMatch(/30%.*restam R\$\s700,00.*Gasto com Alimentação.*Meta: R\$\s1\.000,00.*Dentro da meta/);
     expect(list.textContent).not.toMatch(/desde out/);
     fireEvent.click(screen.getByRole('button', { name: 'Opções da meta Gasto com Alimentação' }));
     expect(screen.getByRole('group', { name: 'Opções da meta Gasto com Alimentação' }).textContent).toMatch(/No máximo R\$\s800,00 por mês, desde out\/2026.*Editar.*Tirar/);
