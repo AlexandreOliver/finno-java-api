@@ -124,8 +124,8 @@ export default function OverviewPage({
       {divided && (
         <section aria-label="Seu dinheiro" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-2.5">
           {availableCard}
-          <KpiCard label="Reserva de emergência" note="Fora do disponível" value={balance ? formatBRL(balance.reserveCents) : '—'} />
-          <KpiCard label="Investido" note="Fora do disponível" value={balance ? formatBRL(balance.investedCents) : '—'} />
+          <KpiCard label="Reserva de emergência" value={balance ? formatBRL(balance.reserveCents) : '—'} />
+          <KpiCard label="Investido" value={balance ? formatBRL(balance.investedCents) : '—'} />
           <KpiCard
             label="Patrimônio"
             change={balance && previousBalance ? formatChange(balance.totalCents, previousBalance.balanceCents) : null}
@@ -160,7 +160,6 @@ export default function OverviewPage({
           />
           <KpiCard
             label="Taxa de poupança"
-            note="Parte das receitas que sobrou"
             tone="highlight"
             value={formatPercent(savingsRate(current.revenueCents, current.resultCents))}
           />
