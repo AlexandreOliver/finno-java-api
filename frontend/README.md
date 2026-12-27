@@ -38,7 +38,7 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   blocos: indicadores (receitas, despesas, resultado e taxa de poupança, com
   variação contra o mês anterior no canto superior direito do card, em vezes quando passa de 100%
   ([ADR 0033](../docs/decisions/0033-variacoes-altas-em-vezes.md)); nos meses passados, o saldo no fim do mês),
-  despesas por categoria (as 10 maiores e as demais somadas em "Outros"), variação de cada conta e os cinco últimos lançamentos
+  despesas por categoria (as 10 maiores e as demais somadas em "Outros"), variação de cada conta no mês (só o valor) e os cinco últimos lançamentos
   do mês (transferências incluídas, vindos de `/api/v1/movements`), com "Ver todas" abrindo a tela de transações no mesmo mês. O gráfico
   de saldo acumulado mostra o ano do mês escolhido, marca esse mês e, ao passar
   o mouse (ou tocar, ou usar as setas com o gráfico em foco), mostra o saldo do

@@ -508,7 +508,10 @@ describe('workspace', () => {
     const recent = screen.getByRole('table', { name: /últimos cinco lançamentos/i });
     await waitFor(() => expect(within(recent).getAllByRole('row').slice(1)).toHaveLength(1));
     expect(within(recent).getByText('Feira')).toBeInTheDocument();
-    expect(screen.getByText('Saldos de hoje; variação em novembro.')).toBeInTheDocument();
+    // Cada conta mostra só o valor da variação, sem repetir o mês.
+    const accountsPanel = screen.getByRole('heading', { name: 'Contas' }).closest('section');
+    expect(within(accountsPanel).getByText('Saldos de hoje; variação em novembro.')).toBeInTheDocument();
+    expect(within(accountsPanel).getByText(/^−\sR\$\s100,00$/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver todas' }));
     const period = await screen.findByRole('group', { name: 'Período' });
