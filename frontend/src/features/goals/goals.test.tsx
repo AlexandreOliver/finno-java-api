@@ -185,7 +185,7 @@ describe('metas', () => {
     // O aro mostra o percentual; embaixo, o que falta; ao lado, o nome e o valor da meta.
     expect(items[0].textContent).toMatch(/30%.*restam R\$\s700,00.*Gasto com Alimentação.*Meta: R\$\s1\.000,00/);
     expect(within(items[0]).getByRole('img', { name: /30% da meta: R\$\s300,00 de R\$\s1\.000,00, mais R\$\s200,00 planejado/ })).toBeTruthy();
-    expect(items[3].textContent).toMatch(/120%.*passou R\$\s200,00.*Estourada/);
+    expect(items[3].textContent).toMatch(/^100%.*passou R\$\s200,00.*Estourada/);
     expect(items[4].textContent).toMatch(/100%.*cumprida/);
     expect(items[4].textContent).not.toMatch(/passou|faltam/);
   });

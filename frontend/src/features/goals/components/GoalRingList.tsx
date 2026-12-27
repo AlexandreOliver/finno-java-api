@@ -11,18 +11,17 @@ const tone: Record<GoalStatus, { ring: string; chip: string }> = {
   EXCEEDED: { ring: 'text-finno-red', chip: 'border-finno-red/40 text-finno-red' },
 };
 
-/** Percentual do alvo, arredondado para baixo: 100% só com a meta alcançada. Sem alvo a atingir, conta como completo. */
+/** Percentual do alvo, de 0 a 100 e arredondado para baixo: 100% só com a meta alcançada, e nunca mais que isso. Sem alvo a atingir, conta como completo. */
 function percentOf(cents: number, targetCents: number): number {
-  return targetCents > 0 ? Math.floor((Math.max(cents, 0) / targetCents) * 100) : 100;
+  return targetCents > 0 ? Math.min(Math.floor((Math.max(cents, 0) / targetCents) * 100), 100) : 100;
 }
 
 /** O lançado em cor cheia e, em seguida, os planejados pendentes em cor clara; acima do alvo, o aro fica cheio. */
 function Ring({ goal }: { goal: GoalProgress }) {
-  const percent = percentOf(goal.realizedCents, goal.targetCents);
-  const realized = Math.min(percent, 100);
-  const total = Math.min(percentOf(goal.realizedCents + Math.max(goal.pendingCents, 0), goal.targetCents), 100);
+  const realized = percentOf(goal.realizedCents, goal.targetCents);
+  const total = percentOf(goal.realizedCents + Math.max(goal.pendingCents, 0), goal.targetCents);
   const summary = [
-    `${percent}% da meta: ${formatBRL(goal.realizedCents)} de ${formatBRL(goal.targetCents)}`,
+    `${realized}% da meta: ${formatBRL(goal.realizedCents)} de ${formatBRL(goal.targetCents)}`,
     ...(goal.pendingCents > 0 ? [`mais ${formatBRL(goal.pendingCents)} planejado`] : []),
   ].join(', ');
   const arc = { cx: 32, cy: 32, r: 27, fill: 'none', strokeWidth: 7, pathLength: 100 };
@@ -36,7 +35,7 @@ function Ring({ goal }: { goal: GoalProgress }) {
         {realized > 0 && <circle {...arc} stroke="currentColor" strokeDasharray={dash(realized)} />}
       </svg>
       <span aria-hidden="true" className="num absolute inset-0 grid place-items-center text-xs font-semibold text-finno-ink">
-        {percent > 999 ? '>999%' : `${percent}%`}
+        {realized}%
       </span>
     </div>
   );
