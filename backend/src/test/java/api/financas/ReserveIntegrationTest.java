@@ -177,10 +177,13 @@ class ReserveIntegrationTest {
     assertEquals(6, statistics.averageMonths12());
     assertEquals(200_000, statistics.averageMonthlyRevenue12Cents());
     assertEquals(75, statistics.averageSavingsRate12Percent());
-    assertEquals(300_000, statistics.last12MonthsExpenseCents());
     assertEquals(252_000, statistics.reserveCents());
     assertTrue(statistics.usesReserveAccounts());
     assertEquals(5.0, statistics.reserveMonths());
+    assertEquals(0, statistics.averageMonthlyFixedExpense12Cents(), "gastos lançados à mão não são fixos");
+    assertEquals(0, statistics.fixedExpenseRate12Percent());
+    assertEquals(0, statistics.essentialCategories());
+    assertNull(statistics.essentialReserveMonths());
   }
 
   @Test

@@ -35,7 +35,7 @@ type CategoriesPageProps = {
  * painel lateral; excluir fica na categoria, só nas do usuário.
  */
 export default function CategoriesPage({ now, timeZone = browserTimeZone(), onSeeTransactions }: CategoriesPageProps) {
-  const { categories, createCategory, deleteCategory, version } = useFinanceData();
+  const { categories, createCategory, deleteCategory, setCategoryEssential, version } = useFinanceData();
   const currentMonth = (now ?? nowLocalDateTime()).slice(0, 7);
   const [type, setType] = useState<TransactionType>('SAIDA');
   const [mode, setMode] = useState<PeriodMode>('MONTH');
@@ -104,6 +104,17 @@ export default function CategoriesPage({ now, timeZone = browserTimeZone(), onSe
       setNotice('');
       setActionError(errorMessage(reason, 'Não foi possível excluir a categoria.'));
       return false;
+    }
+  }
+
+  async function handleEssential(category: Category, essential: boolean): Promise<void> {
+    try {
+      await setCategoryEssential(category.id, essential);
+      setActionError('');
+      setNotice(essential ? `"${category.label}" agora é essencial.` : `"${category.label}" não é mais essencial.`);
+    } catch (reason) {
+      setNotice('');
+      setActionError(errorMessage(reason, 'Não foi possível mudar a categoria.'));
     }
   }
 
@@ -201,6 +212,7 @@ export default function CategoriesPage({ now, timeZone = browserTimeZone(), onSe
                 mode={mode}
                 month={month}
                 onDelete={handleDelete}
+                onEssentialChange={handleEssential}
                 onSeeTransactions={() => onSeeTransactions?.({ month: mode === 'MONTH' ? month : null, categoryId: selectedCategory.id, type })}
                 periodLabel={label}
                 row={selectedRow}

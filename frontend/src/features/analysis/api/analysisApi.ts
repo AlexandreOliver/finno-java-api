@@ -87,14 +87,17 @@ function isStatistics(value: unknown): value is Statistics {
   return isRecord(value)
     && typeof value.month === 'string'
     && ['averageMonthlyExpense6Cents', 'averageMonths6', 'averageMonthlyExpense12Cents', 'averageMonths12',
-      'averageMonthlyRevenue12Cents', 'last12MonthsExpenseCents', 'yearToDateExpenseCents', 'previousYearExpenseCents',
-      'reserveCents'].every(key => isInt(value[key]))
+      'averageMonthlyRevenue12Cents', 'yearToDateExpenseCents', 'previousYearExpenseCents',
+      'reserveCents', 'averageMonthlyFixedExpense12Cents', 'essentialCategories',
+      'averageMonthlyEssentialExpense6Cents'].every(key => isInt(value[key]))
     && isIntOrNull(value.averageSavingsRate12Percent)
+    && isIntOrNull(value.fixedExpenseRate12Percent)
+    && (value.essentialReserveMonths === null || typeof value.essentialReserveMonths === 'number')
     && typeof value.usesReserveAccounts === 'boolean'
     && (value.reserveMonths === null || typeof value.reserveMonths === 'number');
 }
 
-/** Indicadores em relação ao mês ("2026-12"): gasto médio, gasto no ano, reserva (ADR 0030). */
+/** Indicadores em relação ao mês ("2026-12"): gasto médio, gasto no ano, reserva (ADR 0030), custo fixo e mínimo (ADR 0040). */
 export async function fetchStatistics(month: string, timeZone: string): Promise<Statistics> {
   const response = await authorizedFetch(`/api/v1/statistics?${new URLSearchParams({ month, timeZone }).toString()}`);
   if (!response.ok) {

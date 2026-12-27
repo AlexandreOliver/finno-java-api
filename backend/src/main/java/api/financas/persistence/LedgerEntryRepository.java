@@ -136,7 +136,10 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
           entry.account.id,
           movement.kind,
           category.id,
-          (select count(other) from LedgerEntryEntity other where other.movement = movement)
+          (select count(other) from LedgerEntryEntity other where other.movement = movement),
+          (select count(occurrence) from PlannedOccurrenceEntity occurrence
+           where occurrence.movement = movement
+             and occurrence.plannedItem.frequency <> api.financas.enums.PlannedFrequency.ONCE)
       )
       from LedgerEntryEntity entry
       join entry.movement movement

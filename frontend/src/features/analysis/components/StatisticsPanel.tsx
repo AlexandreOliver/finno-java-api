@@ -1,5 +1,6 @@
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { formatBRL } from '../../../shared/lib/format';
+import { changeText, changeTone } from '../../categories/model/categoryStatistics';
 import type { Statistics } from '../model/analysis';
 
 type StatisticsPanelProps = {
@@ -7,39 +8,70 @@ type StatisticsPanelProps = {
   loading: boolean;
   error: string;
   onRetry: () => void;
+  /** Abre a tela em que se marca o que é essencial. */
+  onChooseEssential?: () => void;
 };
 
-type Kpi = { label: string; value: string; note: string };
+type Kpi = { label: string; value: string; note: string; action?: { label: string; onClick?: () => void } };
 
 const monthsText = (count: number) => (count === 1 ? '1 mês' : `${count} meses`);
+const decimal = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const coveredText = (months: number) => `${decimal(months)} ${months >= 2 ? 'meses' : 'mês'}`;
+
+/** O gasto médio de 6 meses e para onde ele vai, comparado com o de 12 (ADR 0040). */
+function averageNote(statistics: Statistics): string {
+  const { averageMonths6, averageMonths12, averageMonthlyExpense6Cents: recent, averageMonthlyExpense12Cents: longer } = statistics;
+  if (averageMonths6 === 0) {
+    return 'ainda sem meses completos';
+  }
+  // Com até 6 meses de uso, as duas médias são a mesma: não há tendência.
+  if (averageMonths12 <= averageMonths6 || longer === 0) {
+    return averageMonths6 < 6
+      ? `média de ${monthsText(averageMonths6)}, ainda sem tendência`
+      : 'últimos 6 meses, ainda sem tendência';
+  }
+  const base = `média de ${averageMonths12} meses (${formatBRL(longer)})`;
+  const tone = changeTone('SAIDA', recent, longer);
+  return tone === 'neutral'
+    ? `últimos 6 meses, estável: perto da ${base}`
+    : `últimos 6 meses, ${tone === 'bad' ? 'subindo' : 'caindo'}: ${changeText(recent, longer)} contra a ${base}`;
+}
+
+/** O gasto só com o essencial e quantos meses a reserva aguenta assim (ADR 0040). */
+function minimumCost(statistics: Statistics, onChooseEssential?: () => void): Kpi {
+  const label = 'Custo mínimo mensal';
+  if (statistics.essentialCategories === 0) {
+    return { label, value: '—', note: 'Marque quais categorias são essenciais.', action: { label: 'Escolher categorias', onClick: onChooseEssential } };
+  }
+  if (statistics.essentialReserveMonths === null) {
+    return { label, value: formatBRL(0), note: 'sem gasto nas categorias essenciais nos últimos 6 meses' };
+  }
+  const source = statistics.usesReserveAccounts ? 'a reserva' : 'o patrimônio';
+  return {
+    label,
+    value: formatBRL(statistics.averageMonthlyEssentialExpense6Cents),
+    note: `só o essencial; ${source} cobre ${coveredText(statistics.essentialReserveMonths)} assim`,
+  };
+}
 
 /** Os indicadores, com o recorte de cada um na linha de baixo. */
-function kpis(statistics: Statistics): Kpi[] {
+function kpis(statistics: Statistics, onChooseEssential?: () => void): Kpi[] {
   const year = Number(statistics.month.slice(0, 4));
   const reserveMonths = statistics.reserveMonths === null
     ? 'sem gasto para comparar'
-    : `cobre ${statistics.reserveMonths.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses de gasto`;
+    : `cobre ${coveredText(statistics.reserveMonths)} de gasto`;
   return [
     {
-      label: 'Gasto médio (6 meses)',
+      label: 'Gasto médio mensal',
       value: formatBRL(statistics.averageMonthlyExpense6Cents),
-      note: statistics.averageMonths6 === 0 ? 'ainda sem meses completos' : statistics.averageMonths6 < 6 ? `só ${monthsText(statistics.averageMonths6)} completos até agora` : 'os 6 meses anteriores',
+      note: averageNote(statistics),
     },
     {
-      label: 'Gasto médio (12 meses)',
-      value: formatBRL(statistics.averageMonthlyExpense12Cents),
-      note: statistics.averageMonths12 === 0 ? 'ainda sem meses completos' : statistics.averageMonths12 < 12 ? `só ${monthsText(statistics.averageMonths12)} completos até agora` : 'os 12 meses anteriores',
+      label: 'Custo fixo sobre a renda',
+      value: statistics.fixedExpenseRate12Percent === null ? '—' : `${statistics.fixedExpenseRate12Percent}%`,
+      note: `${formatBRL(statistics.averageMonthlyFixedExpense12Cents)} por mês em contas planejadas que se repetem e parcelas, 12 meses`,
     },
-    {
-      label: 'Gasto em 12 meses',
-      value: formatBRL(statistics.last12MonthsExpenseCents),
-      note: 'soma dos 12 meses anteriores',
-    },
-    {
-      label: `Gasto em ${year}`,
-      value: formatBRL(statistics.yearToDateExpenseCents),
-      note: `${formatBRL(statistics.previousYearExpenseCents)} em ${year - 1}`,
-    },
+    minimumCost(statistics, onChooseEssential),
     {
       label: 'Receita média mensal',
       value: formatBRL(statistics.averageMonthlyRevenue12Cents),
@@ -55,14 +87,19 @@ function kpis(statistics: Statistics): Kpi[] {
       value: formatBRL(statistics.reserveCents),
       note: statistics.usesReserveAccounts ? reserveMonths : `${reserveMonths} · sem contas de reserva`,
     },
+    {
+      label: `Gasto em ${year}`,
+      value: formatBRL(statistics.yearToDateExpenseCents),
+      note: `${formatBRL(statistics.previousYearExpenseCents)} em ${year - 1}`,
+    },
   ];
 }
 
 /**
- * Indicadores da análise financeira (ADR 0030). As médias usam só o que foi lançado nos meses
+ * Indicadores da análise financeira (ADRs 0030 e 0040). As médias usam só o que foi lançado nos meses
  * completos antes do atual; o gasto do ano inclui o mês atual.
  */
-export default function StatisticsPanel({ statistics, loading, error, onRetry }: StatisticsPanelProps) {
+export default function StatisticsPanel({ statistics, loading, error, onRetry, onChooseEssential }: StatisticsPanelProps) {
   return (
     <section aria-labelledby="statistics-title" className="panel flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-2.5">
@@ -73,11 +110,18 @@ export default function StatisticsPanel({ statistics, loading, error, onRetry }:
       {!statistics && loading && <LoadingNote>Calculando os indicadores...</LoadingNote>}
       {statistics && (
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]">
-          {kpis(statistics).map(kpi => (
+          {kpis(statistics, onChooseEssential).map(kpi => (
             <div className="min-w-0 rounded-lg border border-finno-line bg-finno-field px-3 py-2.5" key={kpi.label}>
               <dt className="text-xs text-finno-muted">{kpi.label}</dt>
               <dd className="num mt-0.5 text-base font-semibold sm:text-lg">{kpi.value}</dd>
-              <dd className="text-[11px] leading-snug text-finno-muted">{kpi.note}</dd>
+              <dd className="text-[11px] leading-snug text-finno-muted">
+                {kpi.note}
+                {kpi.action?.onClick && (
+                  <button className="mt-1 block font-semibold text-finno-green hover:underline" onClick={kpi.action.onClick} type="button">
+                    {kpi.action.label}
+                  </button>
+                )}
+              </dd>
             </div>
           ))}
         </dl>

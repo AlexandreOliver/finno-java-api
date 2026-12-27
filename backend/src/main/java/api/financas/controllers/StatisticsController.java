@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.YearMonth;
 
-/** Indicadores da análise financeira: gasto médio, gasto anual, taxa de poupança e reserva (ADR 0030). */
+/** Indicadores da análise financeira: gasto médio, gasto anual, taxa de poupança, reserva (ADR 0030), custo fixo e custo mínimo (ADR 0040). */
 @RestController
 @RequestMapping("/api/v1/statistics")
 @RequiredArgsConstructor

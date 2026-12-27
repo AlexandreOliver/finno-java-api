@@ -34,6 +34,7 @@ type CategoryDetailProps = {
   transactions: { data: Movement[] | null; loading: boolean; error: string; reload: () => void };
   onSeeTransactions: () => void;
   onDelete: (category: Category) => Promise<boolean>;
+  onEssentialChange: (category: Category, essential: boolean) => Promise<void>;
 };
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -45,10 +46,11 @@ const CHART_HEIGHT = 140;
  * excluídas enquanto nada as usar.
  */
 export default function CategoryDetail({
-  category, row, stats, type, mode, month, periodLabel, goal, transactions, onSeeTransactions, onDelete,
+  category, row, stats, type, mode, month, periodLabel, goal, transactions, onSeeTransactions, onDelete, onEssentialChange,
 }: CategoryDetailProps) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [marking, setMarking] = useState(false);
   const series = row.series;
   const year = series.slice(12, 24);
   const reference = mode === 'MONTH' ? indexOf(stats, month) : Math.min(24, indexOf(stats, stats.currentMonth));
@@ -79,6 +81,12 @@ export default function CategoryDetail({
     if (!deleted) {
       setConfirming(false);
     }
+  }
+
+  async function changeEssential(essential: boolean) {
+    setMarking(true);
+    await onEssentialChange(category, essential);
+    setMarking(false);
   }
 
   return (
@@ -118,6 +126,23 @@ export default function CategoryDetail({
           </button>
         )}
       </div>
+
+      {type === 'SAIDA' && (
+        <div className="flex flex-col gap-1 rounded-lg border border-finno-line bg-finno-field px-3 py-2.5">
+          <label className="flex items-center gap-2.5 text-[13px] text-finno-ink">
+            <input
+              checked={category.essential}
+              className="size-4 accent-[var(--color-finno-green)]"
+              disabled={marking}
+              name="essential"
+              onChange={event => void changeEssential(event.target.checked)}
+              type="checkbox"
+            />
+            Essencial
+          </label>
+          <p className="text-[11px] text-finno-muted">Entra no custo mínimo mensal, na Análise financeira.</p>
+        </div>
+      )}
 
       <div>
         <div className="mb-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-finno-muted">

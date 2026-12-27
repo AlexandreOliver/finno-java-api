@@ -4,7 +4,12 @@ import type { ApiCategory, CreateCategoryInput } from '../model/category';
 import type { CategoryStatistics } from '../model/categoryStatistics';
 import type { TransactionType } from '../../finance/model';
 
-function isCategory(value: unknown): value is ApiCategory {
+/** Sem `essential`, a resposta é da versão anterior da API, no meio de uma publicação: conta como não essencial. */
+type CategoryPayload = Omit<ApiCategory, 'essential'> & { essential?: boolean };
+
+const toCategory = (payload: CategoryPayload): ApiCategory => ({ ...payload, essential: payload.essential === true });
+
+function isCategory(value: unknown): value is CategoryPayload {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -13,7 +18,8 @@ function isCategory(value: unknown): value is ApiCategory {
     && typeof record.label === 'string'
     && typeof record.description === 'string'
     && (record.appliesTo === 'ENTRADA' || record.appliesTo === 'SAIDA')
-    && typeof record.custom === 'boolean';
+    && typeof record.custom === 'boolean'
+    && (record.essential === undefined || typeof record.essential === 'boolean');
 }
 
 export async function fetchCategories(): Promise<ApiCategory[]> {
@@ -26,7 +32,7 @@ export async function fetchCategories(): Promise<ApiCategory[]> {
   if (!Array.isArray(result) || !result.every(isCategory)) {
     throw new ApiError('A API retornou uma lista de categorias inválida.');
   }
-  return result;
+  return result.map(toCategory);
 }
 
 /*
@@ -51,7 +57,19 @@ export async function createCategory(input: CreateCategoryInput): Promise<ApiCat
   if (!isCategory(result)) {
     throw new ApiError('A API retornou uma categoria inválida.');
   }
-  return result;
+  return toCategory(result);
+}
+
+/** Marca ou desmarca a categoria de despesa como essencial (ADR 0040). */
+export async function setCategoryEssential(id: string, essential: boolean): Promise<void> {
+  const response = await authorizedFetch(`/api/v1/categories/${encodeURIComponent(id)}/essential`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ essential }),
+  });
+  if (!response.ok) {
+    return throwResponseError(response, 'Não foi possível mudar a categoria.');
+  }
 }
 
 export async function deleteCategory(id: string): Promise<void> {

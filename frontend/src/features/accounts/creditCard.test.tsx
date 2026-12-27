@@ -27,8 +27,8 @@ const card: Account = {
   openingBalanceCents: 0, openedOn: '2026-01-01', emergencyReserve: false, countsAsAvailable: false, closingDay: 6, dueDay: 13,
 };
 const categories: Category[] = [
-  { id: 'cat-tech', label: 'Eletrônicos', description: '', appliesTo: 'SAIDA', custom: false, color: '#fff' },
-  { id: 'cat-income', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, color: '#fff' },
+  { id: 'cat-tech', label: 'Eletrônicos', description: '', appliesTo: 'SAIDA', custom: false, essential: false, color: '#fff' },
+  { id: 'cat-income', label: 'Salário', description: '', appliesTo: 'ENTRADA', custom: false, essential: false, color: '#fff' },
 ];
 
 afterEach(() => {
@@ -155,6 +155,13 @@ describe('cartão de crédito', () => {
           }],
         },
         { month: '2027-01', closingOn: '2027-01-06', dueOn: '2027-01-13', status: 'OPEN', totalCents: 10000, paidCents: 0, items: [] },
+        {
+          month: '2027-02', closingOn: '2027-02-06', dueOn: '2027-02-13', status: 'FUTURE', totalCents: 10000, paidCents: 0,
+          items: [{
+            movementId: 'm1', description: 'Fone', categoryLabel: 'Eletrônicos', occurredAt: '2027-01-10T12:00',
+            amountCents: 10000, installmentNumber: 3, installmentCount: 3,
+          }],
+        },
       ],
     };
     authorizedFetchMock.mockResolvedValue(jsonResponse(data));
@@ -164,7 +171,7 @@ describe('cartão de crédito', () => {
     expect(await screen.findByText(/Fatura de dezembro de 2026 · vence 13\/12/)).toBeTruthy();
     expect(screen.getByText(/R\$\s40,00 já pagos de R\$\s100,00/)).toBeTruthy();
     expect(String(authorizedFetchMock.mock.calls[0][0])).toBe('/api/v1/accounts/card/invoices?timeZone=America%2FSao_Paulo');
-    expect(screen.getByText(/Parcelas dos próximos meses/)?.textContent).toMatch(/R\$\s100,00/);
+    expect(screen.getByText(/Parcelas dos próximos meses/)?.textContent).toMatch(/R\$\s100,00 · terminam na fatura de fev\/2027/);
 
     const list = screen.getByRole('list', { name: 'Faturas do cartão' });
     fireEvent.click(within(list).getByRole('button', { name: /Dezembro de 2026/ }));

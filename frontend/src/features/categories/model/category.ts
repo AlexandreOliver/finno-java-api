@@ -9,6 +9,8 @@ export interface ApiCategory {
   appliesTo: TransactionType;
   /** `true` para categorias criadas pelo usuário; `false` para as do sistema. */
   custom: boolean;
+  /** Se o usuário a marcou como essencial (ADR 0040); sempre `false` nas de receita. */
+  essential: boolean;
 }
 
 /** Corpo de `POST /api/v1/categories`. */

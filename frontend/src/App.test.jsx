@@ -14,9 +14,9 @@ function empty(status = 204) {
 }
 
 const CATEGORIES = [
-  { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false },
-  { id: 'cat-transport', label: 'Transporte', description: '', appliesTo: 'SAIDA', custom: false },
-  { id: 'cat-income', label: 'Renda', description: '', appliesTo: 'ENTRADA', custom: false },
+  { id: 'cat-food', label: 'Alimentação', description: '', appliesTo: 'SAIDA', custom: false, essential: false },
+  { id: 'cat-transport', label: 'Transporte', description: '', appliesTo: 'SAIDA', custom: false, essential: false },
+  { id: 'cat-income', label: 'Renda', description: '', appliesTo: 'ENTRADA', custom: false, essential: false },
 ];
 
 /**
@@ -87,7 +87,7 @@ function createFakeApi() {
       if (method === 'GET') return json(state.categories);
       if (method === 'POST') {
         if (state.categories.some(category => category.label.toLowerCase() === body.label.toLowerCase())) return springError(409);
-        const category = { id: newId('cat'), ...body, custom: true };
+        const category = { id: newId('cat'), ...body, custom: true, essential: false };
         state.categories.push(category);
         return json(category, 201);
       }
@@ -1208,7 +1208,7 @@ describe('categories', () => {
   });
 
   test('explains why a category in use cannot be deleted', async () => {
-    api.state.categories.push({ id: 'cat-pets', label: 'Pets', description: 'Ração', appliesTo: 'SAIDA', custom: true });
+    api.state.categories.push({ id: 'cat-pets', label: 'Pets', description: 'Ração', appliesTo: 'SAIDA', custom: true, essential: false });
     api.state.transactions.push({
       id: 'tx-vet', description: 'Veterinário', type: 'SAIDA', amountCents: 200000, paidAt: '2026-12-18T10:00',
       timeZone: TIME_ZONE, accountId: 'acc-bank', categoryId: 'cat-pets',

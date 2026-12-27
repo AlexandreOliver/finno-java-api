@@ -75,6 +75,8 @@ export interface RankingRow {
   id: string;
   label: string;
   color: string;
+  /** Marcada pelo usuário como essencial (ADR 0040). */
+  essential: boolean;
   /** Série de 24 meses; zeros numa categoria sem lançamentos. */
   series: number[];
   valueCents: number;
@@ -88,7 +90,7 @@ export interface RankingRow {
  */
 export function buildRanking(
   stats: CategoryStatistics,
-  categories: { id: string; label: string; color: string }[],
+  categories: { id: string; label: string; color: string; essential: boolean }[],
   mode: PeriodMode,
   month: string,
 ): RankingRow[] {
@@ -102,6 +104,7 @@ export function buildRanking(
         id: category.id,
         label: category.label,
         color: category.color,
+        essential: category.essential,
         series,
         valueCents: mode === 'MONTH' ? series[index] : yearTotal(series),
         baselineCents: mode === 'MONTH' ? average?.cents ?? null : previousYearTotal(series),

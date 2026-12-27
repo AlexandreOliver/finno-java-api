@@ -4,6 +4,7 @@ import api.financas.dtos.request.CreateCategoryRequest;
 import api.financas.dtos.response.CategoryResponse;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
+import api.financas.enums.TransactionType;
 import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.GoalRepository;
 import api.financas.persistence.MovementRepository;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** Categorias do sistema e do usuário (ADR 0008). */
@@ -31,9 +33,10 @@ public class CategoryService {
 
   @Transactional(readOnly = true)
   public List<CategoryResponse> findAll(UserEntity owner) {
+    Set<UUID> essential = categoryRepository.findEssentialIds(owner.getId());
     return categoryRepository.findAllVisibleTo(owner.getId())
         .stream()
-        .map(CategoryService::toResponse)
+        .map(category -> toResponse(category, essential.contains(category.getId())))
         .toList();
   }
 
@@ -58,10 +61,26 @@ public class CategoryService {
     category.setOwner(owner);
     try {
       // saveAndFlush faz o índice único agir aqui, caso outra requisição crie o mesmo nome.
-      return toResponse(categoryRepository.saveAndFlush(category));
+      return toResponse(categoryRepository.saveAndFlush(category), false);
     } catch (DataIntegrityViolationException exception) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_LABEL);
     }
+  }
+
+  /** Marca ou desmarca uma categoria de despesa, do sistema ou do usuário, como essencial para ele (ADR 0040). */
+  @Transactional
+  public CategoryResponse setEssential(UserEntity owner, UUID categoryId, boolean essential) {
+    CategoryEntity category = categoryRepository.findVisibleById(categoryId, owner.getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
+    if (category.getAppliesTo() != TransactionType.SAIDA) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Só categorias de despesa podem ser essenciais.");
+    }
+    if (essential) {
+      categoryRepository.markEssential(owner.getId(), categoryId);
+    } else {
+      categoryRepository.unmarkEssential(owner.getId(), categoryId);
+    }
+    return toResponse(category, essential);
   }
 
   @Transactional
@@ -83,13 +102,14 @@ public class CategoryService {
     categoryRepository.delete(category);
   }
 
-  private static CategoryResponse toResponse(CategoryEntity category) {
+  private static CategoryResponse toResponse(CategoryEntity category, boolean essential) {
     return new CategoryResponse(
         category.getId(),
         category.getLabel(),
         category.getDescription(),
         category.getAppliesTo(),
-        !category.isSystem()
+        !category.isSystem(),
+        essential
     );
   }
 }
