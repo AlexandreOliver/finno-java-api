@@ -37,7 +37,7 @@ export default function AccountsPanel({ accounts, onManage, monthName }: Account
                   account.changeCents > 0 ? 'text-finno-green' : account.changeCents < 0 ? 'text-finno-red' : 'text-finno-muted'
                 }`}
               >
-                {account.changeCents === 0 ? 'Sem variação' : `${formatBRL(account.changeCents, { signed: true })} ${monthName ? `em ${monthName}` : 'no mês'}`}
+                {account.changeCents === 0 ? 'Sem variação' : formatBRL(account.changeCents, { signed: true })}
               </span>
             </li>
           ))}

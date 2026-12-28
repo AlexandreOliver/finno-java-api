@@ -7,6 +7,7 @@ const WIDTH = 1200;
 const HEIGHT = 240;
 
 type BalanceChartProps = {
+  /** Os meses do ano; os que têm patrimônio e disponível zerados não aparecem. */
   points: BalancePoint[];
   /** Mês escolhido na visão geral, marcado no gráfico. */
   selectedMonth?: string;
@@ -18,11 +19,12 @@ type BalanceChartProps = {
 
 /**
  * Patrimônio no fim de cada mês do ano e, quando há reserva ou investimentos à parte, o disponível. Ao passar o mouse (ou o dedo, ou as setas do
- * teclado com o gráfico em foco), mostra o saldo do mês e a variação sobre o anterior.
+ * teclado com o gráfico em foco), mostra o saldo do mês e a variação sobre o anterior. Precisa de ao menos dois meses com saldo.
  */
-export default function BalanceChart({ points, selectedMonth, currentMonth, divided = false }: BalanceChartProps) {
+export default function BalanceChart({ points: allPoints, selectedMonth, currentMonth, divided = false }: BalanceChartProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
+  const points = allPoints.filter(point => point.balanceCents !== 0 || point.availableCents !== 0);
   if (points.length < 2) {
     return null;
   }
@@ -45,7 +47,9 @@ export default function BalanceChart({ points, selectedMonth, currentMonth, divi
 
   const active = activeIndex === null ? null : points[activeIndex];
   const activePosition = activeIndex === null ? null : positions[activeIndex];
-  const activeChange = activeIndex !== null && activeIndex > 0 ? points[activeIndex].balanceCents - points[activeIndex - 1].balanceCents : null;
+  // A variação é sobre o mês anterior de verdade, mesmo que ele esteja zerado e fora do gráfico.
+  const beforeActive = active ? allPoints[allPoints.indexOf(active) - 1] : undefined;
+  const activeChange = active && beforeActive ? active.balanceCents - beforeActive.balanceCents : null;
 
   function handlePointer(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -162,15 +166,15 @@ export default function BalanceChart({ points, selectedMonth, currentMonth, divi
           )}
         </div>
         <span />
-        {/* Cada rótulo fica na mesma posição horizontal do seu ponto. Em telas estreitas,
-            os meses pares somem (menos o escolhido e o apontado) para não se encostarem. */}
+        {/* Cada rótulo fica na mesma posição horizontal do seu ponto. Em telas estreitas e com mais de
+            seis meses, os pares somem (menos o escolhido e o apontado) para não se encostarem. */}
         <div aria-hidden="true" className="num relative h-4 text-[11px] text-finno-muted">
           {points.map((point, index) => {
             const highlighted = point.month === active?.month || point.month === selectedMonth;
             return (
               <span
                 className={`absolute top-0 -translate-x-1/2 whitespace-nowrap ${highlighted ? 'text-finno-ink' : ''} ${
-                  index % 2 === 1 && !highlighted ? 'max-sm:hidden' : ''
+                  points.length > 6 && index % 2 === 1 && !highlighted ? 'max-sm:hidden' : ''
                 }`}
                 key={point.month}
                 style={{ left: `${positions[index].left}%` }}
