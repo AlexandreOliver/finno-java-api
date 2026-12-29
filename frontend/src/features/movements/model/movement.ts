@@ -29,8 +29,18 @@ export interface Movement {
   targetAccountId: string | null;
   targetAccountLabel: string | null;
   targetAccountType: AccountType | null;
+  /** A outra pessoa, num empréstimo e nas devoluções e baixas dele (ADR 0041). */
+  counterparty?: string | null;
   /** Parcela que o item representa; `null` (ou ausente) quando não é parcelada (ADR 0025). */
   installment?: MovementInstallment | null;
+}
+
+/** "Empréstimo" ou "Devolução" numa transferência com a conta de empréstimos; "Transferência" nas outras (ADR 0041). */
+export function transferKind(movement: Movement): string {
+  if (movement.targetAccountType === 'RECEIVABLE') {
+    return 'Empréstimo';
+  }
+  return movement.sourceAccountType === 'RECEIVABLE' ? 'Devolução' : 'Transferência';
 }
 
 /** Identifica um item da lista: as parcelas de uma compra têm o mesmo id e se distinguem pelo número (ADR 0025). */

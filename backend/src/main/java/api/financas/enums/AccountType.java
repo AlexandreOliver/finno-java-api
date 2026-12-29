@@ -6,5 +6,7 @@ public enum AccountType {
   BANK,
   /** Investimentos como CDB, Tesouro e poupança (ADR 0030). */
   INVESTMENT,
-  CREDIT_CARD
+  CREDIT_CARD,
+  /** O que outras pessoas devem ao usuário; criada e movimentada só pelos empréstimos (ADR 0041). */
+  RECEIVABLE
 }

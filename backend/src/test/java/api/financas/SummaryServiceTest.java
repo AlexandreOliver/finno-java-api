@@ -192,8 +192,8 @@ class SummaryServiceTest {
 
     var points = summaryService.balanceHistory(owner, year, TIME_ZONE).points();
 
-    assertEquals(new BalanceHistoryResponse.Point(year + "-11", 125_000, 95_000, 0, 30_000), points.get(10));
-    assertEquals(new BalanceHistoryResponse.Point(year + "-12", 125_000, 55_000, 40_000, 30_000), points.get(11),
+    assertEquals(new BalanceHistoryResponse.Point(year + "-11", 125_000, 95_000, 0, 30_000, 0), points.get(10));
+    assertEquals(new BalanceHistoryResponse.Point(year + "-12", 125_000, 55_000, 40_000, 30_000, 0), points.get(11),
         "guardar muda a divisão, não o patrimônio");
   }
 

@@ -1,8 +1,8 @@
-/** Espécie, banco, investimento ou cartão de crédito (ADRs 0009, 0025 e 0030). */
-export type AccountType = 'CASH' | 'BANK' | 'INVESTMENT' | 'CREDIT_CARD';
+/** Espécie, banco, investimento, cartão de crédito ou o que outras pessoas devem (ADRs 0009, 0025, 0030 e 0041). */
+export type AccountType = 'CASH' | 'BANK' | 'INVESTMENT' | 'CREDIT_CARD' | 'RECEIVABLE';
 
 export function isAccountType(value: unknown): value is AccountType {
-  return value === 'CASH' || value === 'BANK' || value === 'INVESTMENT' || value === 'CREDIT_CARD';
+  return value === 'CASH' || value === 'BANK' || value === 'INVESTMENT' || value === 'CREDIT_CARD' || value === 'RECEIVABLE';
 }
 
 export interface Account {
@@ -60,18 +60,35 @@ export interface UpdateAccountInput {
   countsAsAvailable: boolean;
 }
 
-/** As três partes do patrimônio (ADR 0037). Os cartões descontam do disponível. */
-export type BalanceParts = { availableCents: number; reserveCents: number; investedCents: number; totalCents: number };
+/** As partes do patrimônio (ADRs 0037 e 0041). Os cartões descontam do disponível. */
+export type BalanceParts = {
+  availableCents: number;
+  reserveCents: number;
+  investedCents: number;
+  /** Emprestado e ainda não devolvido. */
+  receivableCents: number;
+  totalCents: number;
+};
 
-export function isOutsideAvailable(account: Pick<Account, 'type' | 'emergencyReserve' | 'countsAsAvailable'>): boolean {
+/** As contas que o usuário movimenta. A de empréstimos só muda ao emprestar, receber de volta ou dar baixa (ADR 0041). */
+export function moneyAccounts(accounts: Account[]): Account[] {
+  return accounts.filter(account => account.type !== 'RECEIVABLE');
+}
+
+export function isOutsideAvailable(account: Pick<Account, 'type' | 'emergencyReserve' | 'countsAsAvailable' | 'balanceCents'>): boolean {
+  // Sem nada emprestado agora, a conta de empréstimos não divide o patrimônio.
+  if (account.type === 'RECEIVABLE') {
+    return account.balanceCents !== 0;
+  }
   return account.emergencyReserve || (account.type === 'INVESTMENT' && !account.countsAsAvailable);
 }
 
-/** Divide o saldo de hoje em disponível, reserva e investido, com a mesma regra da API. */
+/** Divide o saldo de hoje em disponível, reserva, investido e a receber, com a mesma regra da API. */
 export function splitBalance(accounts: Account[]): BalanceParts {
-  const parts = { availableCents: 0, reserveCents: 0, investedCents: 0, totalCents: 0 };
+  const parts = { availableCents: 0, reserveCents: 0, investedCents: 0, receivableCents: 0, totalCents: 0 };
   for (const account of accounts) {
-    const part = !isOutsideAvailable(account) ? 'availableCents' : account.emergencyReserve ? 'reserveCents' : 'investedCents';
+    const part = account.type === 'RECEIVABLE' ? 'receivableCents'
+      : !isOutsideAvailable(account) ? 'availableCents' : account.emergencyReserve ? 'reserveCents' : 'investedCents';
     parts[part] += account.balanceCents;
     parts.totalCents += account.balanceCents;
   }

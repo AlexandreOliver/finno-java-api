@@ -77,19 +77,26 @@ final class AnalysisEngine {
   /**
    * O que separa o disponível do resto (ADR 0037): os investimentos fora dele e o saldo deles no fim de
    * cada mês, só com o lançado; o que as transferências puseram na reserva e nesses investimentos em
-   * cada mês; e as metas de poupança e de reserva.
+   * cada mês; as metas de poupança e de reserva; e o que foi emprestado e ainda não voltou no fim de cada
+   * mês, que a previsão não supõe receber de volta (ADR 0041).
    */
   record Savings(Set<UUID> investedAccounts, Map<YearMonth, Long> realizedInvestedEnd,
                  Map<YearMonth, Long> reserveTransfers, Map<YearMonth, Long> investedTransfers,
-                 List<SavingsGoal> goals, List<ReserveGoal> reserveGoals) {
+                 List<SavingsGoal> goals, List<ReserveGoal> reserveGoals, Map<YearMonth, Long> realizedReceivableEnd) {
+    Savings(Set<UUID> investedAccounts, Map<YearMonth, Long> realizedInvestedEnd,
+            Map<YearMonth, Long> reserveTransfers, Map<YearMonth, Long> investedTransfers,
+            List<SavingsGoal> goals, List<ReserveGoal> reserveGoals) {
+      this(investedAccounts, realizedInvestedEnd, reserveTransfers, investedTransfers, goals, reserveGoals, Map.of());
+    }
+
     static final Savings NONE = new Savings(Set.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of());
   }
 
   /**
-   * As três partes do patrimônio no fim de um mês, o que a previsão guarda nele, o que não coube e, num
+   * As partes do patrimônio no fim de um mês, o que a previsão guarda nele, o que não coube e, num
    * mês sem renda, o que saiu da reserva (ADR 0039).
    */
-  record Parts(long available, long reserve, long invested, long plannedSavings, long missingSavings, long reserveUsed) { }
+  record Parts(long available, long reserve, long invested, long receivable, long plannedSavings, long missingSavings, long reserveUsed) { }
 
   /** Quantos meses anteriores entram no gasto médio da reserva (ADR 0030). */
   static final int AVERAGE_MONTHS = 6;
@@ -132,11 +139,11 @@ final class AnalysisEngine {
 
   /**
    * A reserva no fim do mês: o saldo das contas de reserva, com os pendentes delas; sem contas de
-   * reserva, o patrimônio total (ADR 0030). Não supõe nada guardado.
+   * reserva, o patrimônio sem o emprestado (ADRs 0030 e 0041). Não supõe nada guardado.
    */
   static long reserveEnd(Data data, YearMonth month) {
     if (data.reserveAccounts().isEmpty()) {
-      return endBalance(data, month);
+      return endBalance(data, month) - receivableEnd(data, month);
     }
     return data.realizedReserveEnd().getOrDefault(month, 0L)
         + pendingUntil(data, month, flow -> data.reserveAccounts().contains(flow.accountId()));
@@ -172,7 +179,8 @@ final class AnalysisEngine {
       if (!income.contains(month)) {
         long used = Math.min(Math.max(0, -available), Math.max(0, reserve));
         toReserve -= used;
-        result.put(month, new Parts(available + used, reserve - used, recorded.invested() + toInvested, 0, 0, used));
+        result.put(month, new Parts(available + used, reserve - used, recorded.invested() + toInvested,
+            recorded.receivable(), 0, 0, used));
         continue;
       }
       long missing = Math.max(0, savingsTarget(data, month) - Math.max(0, savedIn(data, month)));
@@ -182,7 +190,7 @@ final class AnalysisEngine {
       toReserve += reservePart;
       toInvested += planned - reservePart;
       result.put(month, new Parts(available - planned, reserve + reservePart,
-          recorded.invested() + toInvested, planned, missing - planned, 0));
+          recorded.invested() + toInvested, recorded.receivable(), planned, missing - planned, 0));
     }
     return result;
   }
@@ -219,14 +227,20 @@ final class AnalysisEngine {
         .mapToLong(Map.Entry::getValue).average().orElse(0);
   }
 
-  /** As três partes com o lançado e os pendentes de cada conta, sem supor nada guardado. */
+  /** O emprestado no fim do mês (ADR 0041). Não há planejados nessa conta. */
+  private static long receivableEnd(Data data, YearMonth month) {
+    return data.savings().realizedReceivableEnd().getOrDefault(month, 0L);
+  }
+
+  /** As partes com o lançado e os pendentes de cada conta, sem supor nada guardado. */
   private static Parts recordedParts(Data data, YearMonth month) {
     Set<UUID> investedAccounts = data.savings().investedAccounts();
     long reserve = data.realizedReserveEnd().getOrDefault(month, 0L)
         + pendingUntil(data, month, flow -> data.reserveAccounts().contains(flow.accountId()));
     long invested = data.savings().realizedInvestedEnd().getOrDefault(month, 0L)
         + pendingUntil(data, month, flow -> investedAccounts.contains(flow.accountId()));
-    return new Parts(endBalance(data, month) - reserve - invested, reserve, invested, 0, 0, 0);
+    long receivable = receivableEnd(data, month);
+    return new Parts(endBalance(data, month) - reserve - invested - receivable, reserve, invested, receivable, 0, 0, 0);
   }
 
   /**
@@ -284,16 +298,16 @@ final class AnalysisEngine {
     return !startsOn.isAfter(unit) && (endsOn == null || !endsOn.isBefore(unit));
   }
 
-  /** O que foi lançado até o fim do mês, sem os pendentes: nas contas de reserva, ou no total. */
+  /** O que foi lançado até o fim do mês, sem os pendentes: nas contas de reserva, ou no total sem o emprestado. */
   static long realizedReserveEnd(Data data, YearMonth month) {
     return data.reserveAccounts().isEmpty()
-        ? data.realizedEndBalance().getOrDefault(month, 0L)
+        ? data.realizedEndBalance().getOrDefault(month, 0L) - receivableEnd(data, month)
         : data.realizedReserveEnd().getOrDefault(month, 0L);
   }
 
   /**
    * Avalia os meses e as metas de cada um (ADR 0038). A meta de reserva usa a reserva no fim do mês,
-   * com o que a previsão manda para ela (ADR 0037); sem contas de reserva, o patrimônio.
+   * com o que a previsão manda para ela (ADR 0037); sem contas de reserva, o patrimônio sem o emprestado.
    */
   static List<Month> evaluate(Data data, List<YearMonth> months) {
     Map<YearMonth, Parts> parts = parts(data, months);
@@ -312,7 +326,7 @@ final class AnalysisEngine {
       YearMonth month = months.get(index);
       long[] row = totals.get(index);
       Parts split = parts.get(month);
-      long reserve = data.reserveAccounts().isEmpty() ? row[3] : split.reserve();
+      long reserve = data.reserveAccounts().isEmpty() ? row[3] - split.receivable() : split.reserve();
       long revenue = row[0];
       long expense = row[1];
       long installments = row[2];
@@ -325,7 +339,7 @@ final class AnalysisEngine {
       }
       reserveCheck(data, month, reserve).ifPresent(goals::add);
       result.add(new Month(month.toString(), revenue, expense, surplus, installments, balance, split.available(),
-          split.reserve(), split.invested(), split.plannedSavings(), split.missingSavings(), income.contains(month),
+          split.reserve(), split.invested(), split.receivable(), split.plannedSavings(), split.missingSavings(), income.contains(month),
           split.reserveUsed(), goals));
     }
     return result;

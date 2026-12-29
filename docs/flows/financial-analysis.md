@@ -6,7 +6,7 @@ A projeção dos próximos meses, o simulador de compras e os indicadores. A pro
 
 Usada pelos gráficos do Planejamento ([ADR 0034](../decisions/0034-grafico-e-lista-mensal-no-planejamento.md)); a tela Análise financeira mostra só os indicadores.
 
-`GET /api/v1/analysis/projection?from=YYYY-MM&months=12&timeZone=`: cada mês com `revenueCents`, `expenseCents`, `surplusCents`, `installmentsCents`, `endBalanceCents` (o patrimônio), `availableCents`, `reserveCents`, `investedCents`, `plannedSavingsCents`, `missingSavingsCents`, `hasIncome` (se o mês tem renda), `reserveUsedCents` (o que sai da reserva num mês sem renda) e `goals`. Cada meta traz `goalId` (nulo na poupança, que junta todas), `type`, `label` (a categoria, ou nulo), `period`, `actualCents`, `targetCents` e `met`.
+`GET /api/v1/analysis/projection?from=YYYY-MM&months=12&timeZone=`: cada mês com `revenueCents`, `expenseCents`, `surplusCents`, `installmentsCents`, `endBalanceCents` (o patrimônio), `availableCents`, `reserveCents`, `investedCents`, `receivableCents` (o emprestado, que a previsão não supõe receber de volta; [ADR 0041](../decisions/0041-emprestimos-a-outras-pessoas.md)), `plannedSavingsCents`, `missingSavingsCents`, `hasIncome` (se o mês tem renda), `reserveUsedCents` (o que sai da reserva num mês sem renda) e `goals`. Cada meta traz `goalId` (nulo na poupança, que junta todas), `type`, `label` (a categoria, ou nulo), `period`, `actualCents`, `targetCents` e `met`.
 
 ## Simulador
 

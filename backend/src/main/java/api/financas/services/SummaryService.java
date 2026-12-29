@@ -101,8 +101,8 @@ public class SummaryService {
   }
 
   /**
-   * Saldo total no fim de cada mês do ano, com a divisão em disponível, reserva e investido (ADR
-   * 0037): a soma, por mês, dos saldos de {@link #accountBalanceHistory}. As duas linhas de uma
+   * Saldo total no fim de cada mês do ano, com a divisão em disponível, reserva, investido e a receber
+   * (ADRs 0037 e 0041): a soma, por mês, dos saldos de {@link #accountBalanceHistory}. As duas linhas de uma
    * transferência se anulam no total (ADR 0007), mas mudam a divisão quando as contas são de partes
    * diferentes.
    *
@@ -129,8 +129,9 @@ public class SummaryService {
       long available = sums[index][MoneyBucket.AVAILABLE.ordinal()];
       long reserve = sums[index][MoneyBucket.RESERVE.ordinal()];
       long invested = sums[index][MoneyBucket.INVESTED.ordinal()];
+      long receivable = sums[index][MoneyBucket.RECEIVABLE.ordinal()];
       points.add(new BalanceHistoryResponse.Point(
-          YearMonth.of(year, index + 1).toString(), available + reserve + invested, available, reserve, invested));
+          YearMonth.of(year, index + 1).toString(), available + reserve + invested + receivable, available, reserve, invested, receivable));
     }
     return new BalanceHistoryResponse(year, points);
   }

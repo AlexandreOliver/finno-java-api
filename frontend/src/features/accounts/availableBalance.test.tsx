@@ -20,7 +20,7 @@ const accounts = [
 
 describe('saldo disponível', () => {
   test('separa a reserva e os investimentos sem liquidez', () => {
-    expect(splitBalance(accounts)).toEqual({ availableCents: 270000, reserveCents: 900000, investedCents: 400000, totalCents: 1570000 });
+    expect(splitBalance(accounts)).toEqual({ availableCents: 270000, reserveCents: 900000, investedCents: 400000, receivableCents: 0, totalCents: 1570000 });
     // Uma conta de banco também pode ser a reserva.
     expect(splitBalance([account({ balanceCents: 100, emergencyReserve: true })]).reserveCents).toBe(100);
   });

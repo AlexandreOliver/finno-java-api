@@ -47,6 +47,7 @@ public class TransactionService {
     CategoryEntity category = findCategory(owner, request);
 
     AccountEntity account = accounts.get(request.accountId());
+    LoanService.requireNotReceivable(account);
     int installments = Installments.countOf(request.installments(), request.type(), account, request.amountCents());
 
     MovementEntity movement = new MovementEntity();
@@ -66,7 +67,12 @@ public class TransactionService {
     MovementEntity movement = findTransactionForUpdate(owner, transactionId);
     Map<UUID, AccountEntity> accounts =
         findAccountsForUpdate(owner, movement.firstEntry().getAccount().getId(), request.accountId());
+    if (movement.getLoan() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "A baixa de um empréstimo não pode ser editada. Exclua-a e registre de novo.");
+    }
     AccountEntity account = accounts.get(request.accountId());
+    LoanService.requireNotReceivable(account);
     CategoryEntity category = findCategory(owner, request);
     int installments = Installments.countOf(request.installments(), request.type(), account, request.amountCents());
 

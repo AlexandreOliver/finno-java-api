@@ -9,11 +9,12 @@ import { formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { deleteTransfer as apiDeleteTransfer } from '../../transfers/api/transfersApi';
 import { useFinanceData } from '../../finance/FinanceDataContext';
+import { moneyAccounts } from '../../accounts/model/account';
 import type { Category, SaveTransactionInput, SaveTransferInput, Transaction } from '../../finance/model';
 import { monthRange } from '../../finance/summary';
 import { fetchMovements } from '../../movements/api/movementsApi';
 import MovementsTable from '../../movements/components/MovementsTable';
-import { movementKey, type Movement, type MovementType } from '../../movements/model/movement';
+import { movementKey, transferKind, type Movement, type MovementType } from '../../movements/model/movement';
 import TransferForm from '../../transfers/components/TransferForm';
 import { changeTransactionsCategory, deleteTransaction as apiDeleteTransaction } from '../api/transactionsApi';
 import MovementTotals from '../components/MovementTotals';
@@ -219,7 +220,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
       if (editing?.id === movement.id) {
         setPanel(null);
       }
-      setNotice(isTransfer ? 'Transferência excluída.' : `"${movement.description}" foi excluída.`);
+      setNotice(isTransfer ? (movement.counterparty ? `${transferKind(movement)} excluíd${transferKind(movement) === 'Devolução' ? 'a' : 'o'}.` : 'Transferência excluída.') : `"${movement.description}" foi excluída.`);
     } catch (reason) {
       setNotice('');
       setActionError(errorMessage(reason, isTransfer ? 'Não foi possível excluir a transferência.' : 'Não foi possível excluir a transação.'));
@@ -313,9 +314,9 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
         <div className="ml-auto flex gap-2">
           <button
             className={outlineButton}
-            disabled={accounts.length < 2}
+            disabled={moneyAccounts(accounts).length < 2}
             onClick={() => openPanel({ kind: 'transfer' })}
-            title={accounts.length < 2 ? 'Cadastre pelo menos duas contas para transferir entre elas' : undefined}
+            title={moneyAccounts(accounts).length < 2 ? 'Cadastre pelo menos duas contas para transferir entre elas' : undefined}
             type="button"
           >
             <ArrowLeftRight aria-hidden="true" size={16} />
@@ -389,7 +390,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               maxLength={200}
               onChange={event => changeFilter(() => setQuery(event.target.value))}
               placeholder="Buscar"
-                  title="Busca na descrição e, nas transferências, também no nome das contas"
+                  title="Busca na descrição, no nome da pessoa dos empréstimos e, nas transferências, também no nome das contas"
               type="search"
               value={query}
             />

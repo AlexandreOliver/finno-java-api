@@ -119,6 +119,9 @@ public class CardInvoiceService {
   }
 
   private static String describeTransfer(MovementEntity movement) {
+    if (movement.getCounterparty() != null) {
+      return "Empréstimo a " + movement.getCounterparty();
+    }
     return movement.getDescription() == null ? "Transferência" : movement.getDescription();
   }
 }

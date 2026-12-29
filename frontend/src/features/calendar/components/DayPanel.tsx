@@ -13,7 +13,7 @@ function describeEntry(entry: CalendarEntry): string {
     parts.push('separado, não gasta o limite');
   }
   if (entry.kind === 'OUTSIDE_INCOME' || entry.kind === 'OUTSIDE_EXPENSE') {
-    parts.push('na reserva ou em investimentos, não muda o limite');
+    parts.push('fora do disponível, não muda o limite');
   }
   return parts.join(' · ');
 }

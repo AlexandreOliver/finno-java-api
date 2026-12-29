@@ -13,7 +13,7 @@ type AppShellProps = {
   current: WorkspacePage;
   onNavigate: (page: WorkspacePage) => void;
   onSignOut: () => void;
-  /** O saldo de hoje, dividido em disponível, reserva e investido (ADR 0037). */
+  /** O saldo de hoje, dividido em disponível, reserva, investido e a receber (ADRs 0037 e 0041). */
   balance: BalanceParts;
   signOutError?: string;
   /** Nome de quem está logado, quando já carregado. */
@@ -39,6 +39,7 @@ function Sidebar({ current, onNavigate, onSignOut, balance, userName }: SidebarP
   const others = [
     { label: 'Reserva', cents: balance.reserveCents },
     { label: 'Investido', cents: balance.investedCents },
+    { label: 'A receber', cents: balance.receivableCents },
   ].filter(part => part.cents !== 0);
   return (
     <>

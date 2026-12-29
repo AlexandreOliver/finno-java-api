@@ -31,6 +31,7 @@ function isProjection(value: unknown): value is Projection {
     && ['revenueCents', 'expenseCents', 'surplusCents', 'installmentsCents', 'endBalanceCents',
       'availableCents', 'reserveCents', 'investedCents', 'plannedSavingsCents', 'missingSavingsCents',
       'reserveUsedCents'].every(key => isInt(month[key]))
+    && (month.receivableCents === undefined || isInt(month.receivableCents))
     && typeof month.hasIncome === 'boolean');
 }
 

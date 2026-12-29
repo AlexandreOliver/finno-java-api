@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, ChevronLeft, ChevronRight, EllipsisVertical, Plus } from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, EllipsisVertical, HandCoins, Plus } from 'lucide-react';
 import SidePanel from '../../../shared/components/SidePanel';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
@@ -14,7 +14,11 @@ import AccountBalanceBars from '../components/AccountBalanceBars';
 import AccountForm from '../components/AccountForm';
 import BalanceSummary from '../components/BalanceSummary';
 import CardInvoices from '../components/CardInvoices';
-import type { CardInvoice } from '../model/account';
+import { moneyAccounts, type CardInvoice } from '../model/account';
+import { createLoan } from '../../loans/api/loansApi';
+import LoanForm from '../../loans/components/LoanForm';
+import LoansPanel from '../../loans/components/LoansPanel';
+import type { SaveLoanInput } from '../../loans/model/loan';
 
 /** Filtros com que a tela de Transações abre a partir daqui. */
 /** `month` nulo abre todo o período; ausente, o mês atual. */
@@ -31,7 +35,10 @@ type AccountsPageProps = {
 /** Transferência já preenchida para pagar uma fatura do cartão (ADR 0025). */
 type InvoicePayment = { sourceId?: string; targetId: string; amountCents: number; description: string };
 
-type Panel = { kind: 'create' } | { kind: 'edit'; account: Account } | { kind: 'transfer'; payment?: InvoicePayment };
+type Panel = { kind: 'create' } | { kind: 'edit'; account: Account } | { kind: 'transfer'; payment?: InvoicePayment } | { kind: 'loan' };
+
+/** Escolhe a conta de empréstimos sem saber o id: ela só passa a existir no primeiro (ADR 0041). */
+const RECEIVABLE = 'RECEIVABLE';
 
 /** "2026-06-15" → "15/06/2026". */
 function formatDate(isoDate: string): string {
@@ -51,7 +58,7 @@ function signedOrZero(cents: number): string {
  * aparecem na tela de Transações, misturadas a receitas e despesas.
  */
 export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeTransactions }: AccountsPageProps) {
-  const { accounts, version, createAccount, updateAccount, deleteAccount, createTransfer } = useFinanceData();
+  const { accounts, version, categories, createAccount, updateAccount, deleteAccount, createTransfer, runWrite } = useFinanceData();
   const today = (now ?? nowLocalDateTime()).slice(0, 10);
   const currentYear = Number(today.slice(0, 4));
   const [selectedId, setSelectedId] = useState<string | null>(accounts[0]?.id ?? null);
@@ -68,7 +75,7 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
     'Não foi possível carregar o histórico das contas.',
   );
 
-  const selected = accounts.find(account => account.id === selectedId) ?? accounts[0] ?? null;
+  const selected = accounts.find(account => account.id === selectedId || (selectedId === RECEIVABLE && account.type === RECEIVABLE)) ?? accounts[0] ?? null;
   const accountHistory = selected && history.data?.year === year
     ? history.data.accounts.find(entry => entry.accountId === selected.id)
     : undefined;
@@ -135,12 +142,21 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
     }
   }
 
+  async function handleLoan(input: SaveLoanInput): Promise<string> {
+    const error = await run(() => runWrite(() => createLoan(input)), `Empréstimo a ${input.person} registrado.`, 'Não foi possível registrar o empréstimo.');
+    if (!error) {
+      setPanel(null);
+      setSelectedId(RECEIVABLE);
+    }
+    return error;
+  }
+
   function payInvoice(card: Account, invoice: CardInvoice) {
     openPanel({
       kind: 'transfer',
       payment: {
         sourceId: accounts.find(account => account.type === 'BANK')?.id
-          ?? accounts.find(account => account.type !== 'CREDIT_CARD')?.id,
+          ?? moneyAccounts(accounts).find(account => account.type !== 'CREDIT_CARD')?.id,
         targetId: card.id,
         amountCents: invoice.totalCents - invoice.paidCents,
         description: `Fatura de ${formatMonthLabel(invoice.month).toLowerCase()}`,
@@ -154,8 +170,9 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
     setPanel(next);
   }
 
-  const outlineButton = 'inline-flex h-10 items-center gap-2 rounded-lg border border-finno-line bg-finno-panel px-3.5 font-semibold hover:bg-finno-raised';
-  const greenButton = 'inline-flex h-10 items-center gap-2 rounded-lg bg-finno-green px-3.5 font-bold text-finno-green-ink hover:brightness-110';
+  const onPhone = 'max-sm:flex-1 max-sm:justify-center max-sm:px-2 max-sm:[&>svg]:hidden';
+  const outlineButton = `${onPhone} inline-flex h-10 items-center gap-2 rounded-lg border border-finno-line bg-finno-panel px-3.5 font-semibold hover:bg-finno-raised`;
+  const greenButton = `${onPhone} inline-flex h-10 items-center gap-2 rounded-lg bg-finno-green px-3.5 font-bold text-finno-green-ink hover:brightness-110`;
   const shortMonth = point ? formatShortMonth(point.month) : '';
   const transfersNet = point ? point.transfersInCents - point.transfersOutCents : 0;
 
@@ -163,11 +180,17 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
     <>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="text-[22px] font-semibold">Contas</h1>
-        <div className="ml-auto flex gap-2">
-          {accounts.length >= 2 && (
+        <div className="ml-auto flex gap-2 max-sm:w-full">
+          {moneyAccounts(accounts).length >= 2 && (
             <button className={outlineButton} onClick={() => openPanel({ kind: 'transfer' })} type="button">
               <ArrowLeftRight aria-hidden="true" size={16} />
               Transferir
+            </button>
+          )}
+          {moneyAccounts(accounts).length > 0 && (
+            <button className={outlineButton} onClick={() => openPanel({ kind: 'loan' })} type="button">
+              <HandCoins aria-hidden="true" size={16} />
+              Emprestar
             </button>
           )}
           <button className={greenButton} onClick={() => openPanel({ kind: 'create' })} type="button">
@@ -235,7 +258,7 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
                     account={selected}
                     key={selected.id}
                     onDelete={() => void handleDelete(selected)}
-                    onEdit={() => openPanel({ kind: 'edit', account: selected })}
+                    onEdit={selected.type === RECEIVABLE ? undefined : () => openPanel({ kind: 'edit', account: selected })}
                   />
                 </div>
               </div>
@@ -244,10 +267,14 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
                 <CardInvoices
                   card={selected}
                   key={selected.id}
-                  onPay={accounts.length >= 2 ? invoice => payInvoice(selected, invoice) : undefined}
+                  onPay={moneyAccounts(accounts).length >= 2 ? invoice => payInvoice(selected, invoice) : undefined}
                   timeZone={timeZone}
                   version={version}
                 />
+              )}
+
+              {selected.type === RECEIVABLE && (
+                <LoansPanel accounts={accounts} categories={categories} now={now} onWrite={() => setNotice('')} runWrite={runWrite} timeZone={timeZone} version={version} />
               )}
 
               {history.error && <ErrorNote message={history.error} onRetry={history.reload} />}
@@ -320,6 +347,22 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
           <AccountForm editing={panel.account} onCancel={() => setPanel(null)} onCreate={handleCreate} onUpdate={handleUpdate} today={today} />
         </SidePanel>
       )}
+      {panel?.kind === 'loan' && (
+        <SidePanel
+          description="Sai do disponível e fica em “A receber”. Não conta como despesa, e a devolução não conta como receita."
+          onClose={() => setPanel(null)}
+          title="Emprestar dinheiro"
+        >
+          <LoanForm
+            accounts={accounts}
+            initialAccountId={selected?.id}
+            now={now}
+            onCancel={() => setPanel(null)}
+            onSubmit={handleLoan}
+            timeZone={timeZone}
+          />
+        </SidePanel>
+      )}
       {panel?.kind === 'transfer' && (
         <SidePanel
           description={panel.payment
@@ -374,7 +417,7 @@ function YearSelector({ year, min, max, onChange }: { year: number; min: number;
 }
 
 /** Botão "⋮" com os dados de abertura e as ações de editar e excluir a conta. */
-function AccountMenu({ account, onEdit, onDelete }: { account: Account; onEdit: () => void; onDelete: () => void }) {
+function AccountMenu({ account, onEdit, onDelete }: { account: Account; onEdit?: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -451,16 +494,18 @@ function AccountMenu({ account, onEdit, onDelete }: { account: Account; onEdit: 
               </div>
             ) : (
               <>
-                <button
-                  className={item}
-                  onClick={() => {
-                    setOpen(false);
-                    onEdit();
-                  }}
-                  type="button"
-                >
-                  Editar conta
-                </button>
+                {onEdit && (
+                  <button
+                    className={item}
+                    onClick={() => {
+                      setOpen(false);
+                      onEdit();
+                    }}
+                    type="button"
+                  >
+                    Editar conta
+                  </button>
+                )}
                 <button className={`${item} text-finno-red`} onClick={() => setConfirming(true)} type="button">
                   Excluir conta
                 </button>

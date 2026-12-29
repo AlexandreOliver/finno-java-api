@@ -15,6 +15,7 @@ export const accountTypeLabel = {
   BANK: 'Banco',
   INVESTMENT: 'Investimento',
   CREDIT_CARD: 'Cartão',
+  RECEIVABLE: 'Empréstimos',
 } as const;
 
 type AccountNaming = {
