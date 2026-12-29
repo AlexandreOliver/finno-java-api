@@ -44,6 +44,15 @@ public class MovementEntity {
   @JoinColumn(name = "category_id")
   private CategoryEntity category;
 
+  /** O empréstimo que esta devolução ou baixa abate; nulo nas demais, inclusive no próprio empréstimo (ADR 0041). */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "loan_id")
+  private MovementEntity loan;
+
+  /** A outra pessoa de um empréstimo, copiada para as devoluções e baixas dele; nula nas demais (ADR 0041). */
+  @Column(length = 100)
+  private String counterparty;
+
   /** Valor nominal, positivo, em centavos. */
   @Column(nullable = false)
   private Integer amount;

@@ -108,6 +108,7 @@ public class AnalysisService {
     AccountEntity account = accountRepository.findById(request.accountId())
         .filter(found -> found.getOwner().getId().equals(owner.getId()))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Local não encontrado."));
+    LoanService.requireNotReceivable(account);
     CategoryEntity category = categoryRepository.findVisibleById(request.categoryId(), owner.getId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
     if (category.getAppliesTo() != TransactionType.SAIDA) {
@@ -376,10 +377,12 @@ public class AnalysisService {
     List<AccountEntity> accounts = accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId());
     Set<UUID> reserveAccounts = new HashSet<>();
     Set<UUID> investedAccounts = new HashSet<>();
+    Set<UUID> receivableAccounts = new HashSet<>();
     for (AccountEntity account : accounts) {
       switch (account.bucket()) {
         case RESERVE -> reserveAccounts.add(account.getId());
         case INVESTED -> investedAccounts.add(account.getId());
+        case RECEIVABLE -> receivableAccounts.add(account.getId());
         case AVAILABLE -> { }
       }
     }
@@ -388,6 +391,8 @@ public class AnalysisService {
         ledgerEntryRepository.sumFrom(owner.getId(), toExclusive), account -> true);
     Map<YearMonth, Long> realizedReserveEnd = endBalancesIn(owner, reserveAccounts, accounts, entries, earliest, last, toExclusive);
     Map<YearMonth, Long> realizedInvestedEnd = endBalancesIn(owner, investedAccounts, accounts, entries, earliest, last, toExclusive);
+    Map<YearMonth, Long> realizedReceivableEnd =
+        endBalancesIn(owner, receivableAccounts, accounts, entries, earliest, last, toExclusive);
     Map<YearMonth, Long> reserveTransfers = new HashMap<>();
     Map<YearMonth, Long> investedTransfers = new HashMap<>();
 
@@ -434,7 +439,8 @@ public class AnalysisService {
         .min(YearMonth::compareTo)
         .orElse(null);
     return new Data(today, flows, realizedEnd, goals, reserveAccounts, realizedReserveEnd, firstMonth,
-        new Savings(investedAccounts, realizedInvestedEnd, reserveTransfers, investedTransfers, savingsGoals, reserveGoals));
+        new Savings(investedAccounts, realizedInvestedEnd, reserveTransfers, investedTransfers, savingsGoals, reserveGoals,
+            realizedReceivableEnd));
   }
 
   /** {@link #endBalances} de um grupo de contas; vazio quando não há nenhuma. */

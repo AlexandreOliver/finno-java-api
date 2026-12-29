@@ -10,7 +10,7 @@ function sumCents(accounts: Account[]): number {
 }
 
 /**
- * Com reserva ou investimentos à parte, a faixa mostra as três partes do patrimônio (ADR 0037) e, em
+ * Com reserva ou investimentos à parte, a faixa mostra as partes do patrimônio (ADRs 0037 e 0041) e, em
  * letra menor, onde o dinheiro está.
  */
 function DividedSummary({ accounts, types }: BalanceSummaryProps & { types: { label: string; cents: number }[] }) {
@@ -19,6 +19,9 @@ function DividedSummary({ accounts, types }: BalanceSummaryProps & { types: { la
     { label: 'Disponível', cents: balance.availableCents, dot: 'text-finno-green', bar: 'bg-finno-green' },
     { label: 'Reserva', cents: balance.reserveCents, dot: 'text-finno-yellow', bar: 'bg-finno-yellow' },
     { label: 'Investido', cents: balance.investedCents, dot: 'text-finno-blue', bar: 'bg-finno-blue' },
+    ...(balance.receivableCents !== 0
+      ? [{ label: 'A receber', cents: balance.receivableCents, dot: 'text-finno-muted', bar: 'bg-finno-muted' }]
+      : []),
   ];
   const positive = parts.reduce((total, part) => total + Math.max(part.cents, 0), 0);
 

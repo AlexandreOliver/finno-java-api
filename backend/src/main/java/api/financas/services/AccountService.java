@@ -62,6 +62,9 @@ public class AccountService {
     if (label.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o nome do local.");
     }
+    if (request.type() == AccountType.RECEIVABLE) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A conta de empréstimos é criada no primeiro empréstimo.");
+    }
     String institutionName = normalizeInstitutionName(request.type(), request.institutionName());
     requireValidOpeningDate(request.openedOn());
     requireCardDays(request.type(), request.closingDay(), request.dueDay());
@@ -106,6 +109,9 @@ public class AccountService {
   @Transactional
   public AccountResponse update(UserEntity owner, UUID accountId, UpdateAccountRequest request) {
     AccountEntity account = findForUpdate(owner, accountId);
+    if (account.getType() == AccountType.RECEIVABLE) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A conta de empréstimos não pode ser editada.");
+    }
     String label = TextNormalizer.normalize(request.label());
     if (label.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o nome do local.");

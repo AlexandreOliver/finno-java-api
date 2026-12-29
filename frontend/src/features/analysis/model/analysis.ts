@@ -24,12 +24,14 @@ export type ProjectionMonth = {
   expenseCents: number;
   surplusCents: number;
   installmentsCents: number;
-  /** Patrimônio: a soma do disponível, da reserva e do investido. */
+  /** Patrimônio: a soma do disponível, da reserva, do investido e do emprestado. */
   endBalanceCents: number;
   /** Já sem o que a previsão manda guardar (ADR 0037). */
   availableCents: number;
   reserveCents: number;
   investedCents: number;
+  /** Emprestado e ainda não devolvido; a previsão não supõe que volte (ADR 0041). Ausente numa API anterior a ele. */
+  receivableCents?: number;
   /** O que a previsão supõe guardar no mês: o que falta da meta de poupança e cabe no disponível. */
   plannedSavingsCents: number;
   /** A parte da meta de poupança que não cabe no disponível. */

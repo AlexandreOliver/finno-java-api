@@ -19,6 +19,7 @@ Este diretório registra o comportamento atual do sistema e as decisões que ori
 - [Calendário de limite diário](decisions/0036-calendario-de-limite-diario.md): quanto dá para gastar em cada dia, com a meta de poupança, os planejados e as parcelas separados antes (ADR 0036).
 - [Saldo disponível, reserva e investido](decisions/0037-saldo-disponivel-reserva-e-investido.md): as três partes do patrimônio, em todas as telas, e a previsão do disponível (ADR 0037).
 - [Meses sem renda](decisions/0039-meses-sem-renda.md): até onde o simulador julga uma compra e como a previsão usa a reserva (ADR 0039).
+- [Empréstimos a outras pessoas](decisions/0041-emprestimos-a-outras-pessoas.md): a conta "A receber", devoluções e baixas, sem virar receita (ADR 0041).
 - [Análise financeira](flows/financial-analysis.md): a projeção dos próximos meses e o simulador de compras parceladas, avaliados pelas metas ([ADR 0038](decisions/0038-metas-no-lugar-dos-criterios.md)), e os indicadores de `GET /api/v1/statistics` ([ADR 0030](decisions/0030-reserva-de-emergencia-e-metas-de-poupanca.md) e [ADR 0040](decisions/0040-custo-fixo-e-custo-minimo.md)).
 - [Livro-razão](Entities/Ledger.md): como receitas, despesas e transferências são gravadas, em cabeçalhos (`movements`) e linhas por conta (`ledger_entries`), e a lista unificada `GET /api/v1/movements`.
 - [Decisoes de arquitetura](decisions/README.md): ADRs (registros de decisões).

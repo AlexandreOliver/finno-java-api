@@ -51,7 +51,7 @@ const projected = (month: string, surplusCents: number, endBalanceCents: number)
   month, revenueCents: 480000, expenseCents: 480000 - surplusCents, surplusCents, installmentsCents: 0, endBalanceCents,
   availableCents: endBalanceCents, reserveCents: 0, investedCents: 0, plannedSavingsCents: 0, missingSavingsCents: 0, hasIncome: true, reserveUsedCents: 0,
 });
-const allAvailable = (cents: number) => ({ availableCents: cents, reserveCents: 0, investedCents: 0, totalCents: cents });
+const allAvailable = (cents: number) => ({ availableCents: cents, reserveCents: 0, investedCents: 0, receivableCents: 0, totalCents: cents });
 const projection = { today: '2026-12-20', months: [projected('2026-12', 480000, 580000), projected('2027-01', -80000, 500000)] };
 
 afterEach(() => {
@@ -240,7 +240,7 @@ describe('planejamento', () => {
   });
 
   test('a previsão mostra o disponível à parte e avisa quando a meta de poupança não cabe', () => {
-    const split = { availableCents: 300000, reserveCents: 100000, investedCents: 0, totalCents: 400000 };
+    const split = { availableCents: 300000, reserveCents: 100000, investedCents: 0, receivableCents: 0, totalCents: 400000 };
     const months = [
       { ...projected('2026-12', 0, 400000), availableCents: 0, reserveCents: 400000, plannedSavingsCents: 300000, missingSavingsCents: 20000 },
       { ...projected('2027-01', -50000, 350000), availableCents: -50000, reserveCents: 400000, missingSavingsCents: 320000 },
@@ -253,7 +253,7 @@ describe('planejamento', () => {
   });
 
   test('marca os meses sem renda planejada e diz até quando a reserva cobre', () => {
-    const split = { availableCents: 100000, reserveCents: 200000, investedCents: 0, totalCents: 300000 };
+    const split = { availableCents: 100000, reserveCents: 200000, investedCents: 0, receivableCents: 0, totalCents: 300000 };
     const months = [
       projected('2026-12', 0, 300000),
       { ...projected('2027-01', -150000, 150000), availableCents: 0, reserveCents: 150000, hasIncome: false, reserveUsedCents: 50000 },

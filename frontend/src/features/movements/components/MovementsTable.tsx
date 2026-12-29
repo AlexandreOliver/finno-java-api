@@ -2,7 +2,7 @@ import { ArrowLeftRight } from 'lucide-react';
 import { formatLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatDayMonth } from '../../../shared/lib/format';
 import type { Category } from '../../finance/model';
-import { movementKey, type Movement } from '../model/movement';
+import { movementKey, transferKind, type Movement } from '../model/movement';
 import MovementMenu from './MovementMenu';
 
 export type MovementSelection = {
@@ -22,7 +22,7 @@ type MovementsTableProps = {
   emptyMessage: string;
   /**
    * Com `onEdit` e `onDelete`, a tabela ganha o menu "⋮" em cada linha. Só receitas e despesas são
-   * editadas; transferências são excluídas e lançadas de novo.
+   * editadas; transferências e baixas de empréstimos são excluídas e lançadas de novo.
    */
   onEdit?: (movement: Movement) => void;
   onDelete?: (movement: Movement) => void;
@@ -41,7 +41,7 @@ export function transferRoute(movement: Movement): string {
 
 /** Nome do item para os botões e avisos. */
 export function movementName(movement: Movement): string {
-  return movement.type === 'TRANSFERENCIA' ? `transferência ${transferRoute(movement)}` : movement.description ?? '';
+  return movement.type === 'TRANSFERENCIA' ? `${transferKind(movement).toLowerCase()} ${movement.counterparty ?? transferRoute(movement)}` : movement.description ?? '';
 }
 
 /**
@@ -142,20 +142,20 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                       {movement.installment.number}/{movement.installment.count}
                     </span>
                   )}
-                  {isTransfer && movement.description && (
-                    <span className="block text-xs font-normal text-finno-muted">{movement.description}</span>
+                  {isTransfer && (movement.counterparty || movement.description) && (
+                    <span className="block text-xs font-normal text-finno-muted">{[movement.counterparty, movement.description].filter(Boolean).join(' · ')}</span>
                   )}
                   {/* Em telas estreitas, categoria e conta descem para baixo da descrição. */}
                   <span className="block text-xs font-normal text-finno-muted sm:hidden">
                     {selection && `${formatDayMonth(movement.occurredAt.slice(0, 10))} · `}
-                    {isTransfer ? '⇄ Transferência' : `${movement.categoryLabel} · ${movement.accountLabel}`}
+                    {isTransfer ? `⇄ ${transferKind(movement)}` : `${movement.categoryLabel} · ${movement.accountLabel}`}
                   </span>
                 </td>
                 <td className={`${cell} hidden sm:table-cell`}>
                   {isTransfer ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-finno-line px-2 py-0.5 text-[11px] text-finno-muted">
                       <ArrowLeftRight aria-hidden="true" size={11} />
-                      Transferência
+                      {transferKind(movement)}
                     </span>
                   ) : (
                     <>
@@ -177,7 +177,7 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                       installment={Boolean(movement.installment)}
                       name={name}
                       onDelete={() => actions.onDelete(movement)}
-                      onEdit={isTransfer ? undefined : () => actions.onEdit(movement)}
+                      onEdit={isTransfer || movement.accountType === 'RECEIVABLE' ? undefined : () => actions.onEdit(movement)}
                     />
                   </td>
                 )}

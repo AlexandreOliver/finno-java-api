@@ -82,6 +82,38 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
 
   boolean existsByCategory_Id(UUID categoryId);
 
+  boolean existsByLoan_Id(UUID loanId);
+
+  /** Os empréstimos do usuário (ADR 0041): as transferências para a conta "A receber", dos mais recentes para os mais antigos. */
+  @Query("""
+      select distinct movement from MovementEntity movement
+      join fetch movement.entries entry
+      join fetch entry.account
+      where movement.owner.id = :ownerId
+        and movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA
+        and exists (
+          select 1 from LedgerEntryEntity target
+          where target.movement = movement and target.amount > 0
+            and target.account.type = api.financas.enums.AccountType.RECEIVABLE)
+      order by movement.occurredAt desc, movement.createdAt desc
+      """)
+  List<MovementEntity> findLoans(@Param("ownerId") UUID ownerId);
+
+  /** As devoluções e baixas de todos os empréstimos do usuário, das mais antigas para as mais recentes. */
+  @Query("""
+      select distinct movement from MovementEntity movement
+      join fetch movement.entries entry
+      join fetch entry.account
+      left join fetch movement.category
+      where movement.owner.id = :ownerId and movement.loan is not null
+      order by movement.occurredAt, movement.createdAt
+      """)
+  List<MovementEntity> findLoanSettlements(@Param("ownerId") UUID ownerId);
+
+  /** Quanto de um empréstimo já voltou ou foi dado como perdido. */
+  @Query("select coalesce(sum(movement.amount), 0) from MovementEntity movement where movement.loan.id = :loanId")
+  long sumSettled(@Param("loanId") UUID loanId);
+
   /** Trava uma movimentação do usuário, se for de um dos tipos aceitos; de outro tipo, não encontra. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("""

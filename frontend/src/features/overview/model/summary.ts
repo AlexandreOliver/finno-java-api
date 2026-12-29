@@ -39,10 +39,12 @@ export interface BalancePoint {
   month: string;
   /** Saldo total no fim do mês; no mês corrente, o de agora. */
   balanceCents: number;
-  /** As três partes do saldo (ADR 0037), com as marcas de hoje das contas. */
+  /** As partes do saldo (ADR 0037), com as marcas de hoje das contas. */
   availableCents: number;
   reserveCents: number;
   investedCents: number;
+  /** Emprestado e ainda não devolvido (ADR 0041); ausente numa API anterior a ele. */
+  receivableCents?: number;
 }
 
 /** Resposta de `GET /api/v1/summary/balance-history`. */

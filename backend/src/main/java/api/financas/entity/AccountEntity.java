@@ -76,6 +76,9 @@ public class AccountEntity {
 
   /** Em qual parte do patrimônio o saldo entra (ADR 0037). */
   public MoneyBucket bucket() {
+    if (type == AccountType.RECEIVABLE) {
+      return MoneyBucket.RECEIVABLE;
+    }
     if (emergencyReserve) {
       return MoneyBucket.RESERVE;
     }

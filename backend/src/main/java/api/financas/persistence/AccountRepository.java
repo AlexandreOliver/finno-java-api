@@ -1,6 +1,7 @@
 package api.financas.persistence;
 
 import api.financas.entity.AccountEntity;
+import api.financas.enums.AccountType;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -13,6 +14,10 @@ import java.util.UUID;
 
 public interface AccountRepository extends JpaRepository<AccountEntity, UUID> {
   List<AccountEntity> findAllByOwner_IdOrderByCreatedAtAsc(UUID ownerId);
+
+  /** Só o id: carregar a conta antes de travá-la deixaria um saldo antigo na sessão. */
+  @Query("select account.id from AccountEntity account where account.owner.id = :ownerId and account.type = :type")
+  List<UUID> findIdsByType(@Param("ownerId") UUID ownerId, @Param("type") AccountType type);
 
   /**
    * Verifica o nome junto com a instituição, sem diferenciar maiúsculas (ADR 0009).

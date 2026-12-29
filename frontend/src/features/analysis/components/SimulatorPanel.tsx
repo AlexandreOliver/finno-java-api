@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { ErrorNote } from '../../../shared/components/Status';
 import { formatBRL, formatShortMonth, parseAmountToCents } from '../../../shared/lib/format';
 import { errorMessage } from '../../../shared/lib/useAsync';
+import { moneyAccounts } from '../../accounts/model/account';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { simulate } from '../api/analysisApi';
 import { checkTitle, describeCheck, type SimulationInput, type SimulationOption, type SimulationResult } from '../model/analysis';
@@ -68,7 +69,8 @@ function OptionStatus({ option, recommended, hasGoals }: { option: SimulationOpt
  * do atual até o fim das parcelas, e recomenda o número de parcelas. Nada é gravado.
  */
 export default function SimulatorPanel({ today, timeZone }: SimulatorPanelProps) {
-  const { accounts, categories, version } = useFinanceData();
+  const { accounts: allAccounts, categories, version } = useFinanceData();
+  const accounts = moneyAccounts(allAccounts);
   const expenseCategories = categories.filter(category => category.appliesTo === 'SAIDA');
   const firstCard = accounts.find(account => account.type === 'CREDIT_CARD');
   const [description, setDescription] = useState('');

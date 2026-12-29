@@ -86,6 +86,7 @@ public class MovementService {
           null, null,
           source.getId(), source.getLabel(), source.getType(),
           target.getId(), target.getLabel(), target.getType(),
+          movement.getCounterparty(),
           null
       );
     }
@@ -103,6 +104,7 @@ public class MovementService {
         category.getId(), category.getLabel(),
         null, null, null,
         null, null, null,
+        movement.getCounterparty(),
         installment
     );
   }

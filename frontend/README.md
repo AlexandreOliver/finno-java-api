@@ -87,6 +87,9 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   mostra "Reserva de emergência" embaixo do nome), "Editar" e "Transferir" abrem o painel lateral; a
   exclusão pede confirmação, e a API só a aceita com saldo zero e sem lançamentos
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
+  "Emprestar" registra dinheiro emprestado a uma pessoa, com sugestão dos nomes já usados. A conta
+  "A receber" mostra quem deve e quanto, com "Recebi de volta" e "Não vou receber" em cada
+  empréstimo, e os quitados recolhidos ([ADR 0041](../docs/decisions/0041-emprestimos-a-outras-pessoas.md)).
 - **Planejamento:** receitas e despesas planejadas (uma vez, mensal ou anual),
   que não mudam saldo até serem lançadas. No alto, a **Evolução do patrimônio**
   mostra em linha o patrimônio previsto no fim de cada mês e quanto ele cresce ou diminui a partir
@@ -186,6 +189,7 @@ npm run build
 - `src/features/goals/`: cliente de `/api/v1/goals`, formulário de meta, lista de metas do Planejamento e progresso na visão geral.
 - `src/features/analysis/`: cliente de `/api/v1/analysis` (a projeção também é usada no Planejamento) e `/api/v1/statistics`, indicadores, simulador e as telas de Simulador e de Análise financeira.
 - `src/features/categories/`: cliente de `/api/v1/categories` e `/api/v1/statistics/categories`, cálculo das médias, tela de categorias (ranking e detalhe) e formulário de cadastro.
+- `src/features/loans/`: cliente de `/api/v1/loans`, formulários de empréstimo, devolução e baixa e o painel de quem deve, usados na tela de contas.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.
 - `src/shared/`: formatação, datas, `useAsync`, painel lateral (`SidePanel`), filtro de várias opções (`MultiSelect`), avisos de carregamento e erro e tratamento de erros da API.

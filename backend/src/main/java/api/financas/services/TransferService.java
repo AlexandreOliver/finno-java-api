@@ -68,6 +68,7 @@ public class TransferService {
     int amountInCents = request.amountCents();
 
     Map<UUID, AccountEntity> accounts = lockAccounts(owner, request.sourceAccountId(), request.targetAccountId());
+    accounts.values().forEach(LoanService::requireNotReceivable);
 
     MovementEntity transfer = new MovementEntity();
     transfer.setOwner(owner);
@@ -89,6 +90,10 @@ public class TransferService {
   public void delete(UserEntity owner, UUID transferId) {
     MovementEntity transfer = movementRepository.findOwnedByIdForUpdate(transferId, owner.getId(), TRANSFER_KIND)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transferência não encontrada."));
+    if (movementRepository.existsByLoan_Id(transferId)) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Este empréstimo já tem devoluções ou baixas. Exclua-as antes de excluir o empréstimo.");
+    }
     Map<UUID, AccountEntity> accounts = lockAccounts(
         owner, source(transfer).getAccount().getId(), target(transfer).getAccount().getId()
     );

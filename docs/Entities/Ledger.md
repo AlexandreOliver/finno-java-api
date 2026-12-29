@@ -16,6 +16,8 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 | `amount`      | `Integer`       | `integer`      | Valor nominal, positivo, em centavos. |
 | `occurredAt`  | `LocalDateTime` | `occurred_at`  | Data e hora local em que aconteceu ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)). Na API, `paidAt` ou `executedAt`. |
 | `timeZone`    | `String`        | `time_zone`    | Fuso IANA de quem registrou. |
+| `loan`        | `Movement?`     | `loan_id`      | O empréstimo que esta devolução ou baixa abate ([ADR 0041](../decisions/0041-emprestimos-a-outras-pessoas.md)). |
+| `counterparty` | `String?`      | `varchar(100)` | A outra pessoa, num empréstimo e nas devoluções e baixas dele. |
 | `createdAt`   | `Instant`       | `created_at`   | Momento do registro; desempata a ordem das transferências. |
 
 ## `LedgerEntry` (tabela `ledger_entries`)
@@ -35,6 +37,9 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 | Receita de R$ 50 na Conta | Conta `+5000` |
 | Despesa de R$ 50 na Carteira | Carteira `-5000` |
 | Transferência de R$ 150 da Conta para a Carteira | Conta `-15000`, Carteira `+15000` |
+| Empréstimo de R$ 10 | Conta `-1000`, A receber `+1000` |
+| Devolução de R$ 4 | A receber `-400`, Conta `+400` |
+| Baixa de R$ 6 (despesa) | A receber `-600` |
 
 ## Regras
 
@@ -48,7 +53,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 
 ## Lista unificada
 
-`GET /api/v1/movements` lista receitas, despesas e transferências numa só paginação, das mais recentes para as mais antigas, com empates desempatados pelo `id`. É a única listagem de movimentações da API ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)). Todos os parâmetros são opcionais e se combinam com "e". Cada item traz `type`, `description`, `amountCents`, `occurredAt` e `timeZone`; receitas e despesas preenchem `accountId`, `accountLabel`, `accountType`, `categoryId` e `categoryLabel`, e transferências preenchem `sourceAccount*` e `targetAccount*`, com `null` nos campos do outro tipo.
+`GET /api/v1/movements` lista receitas, despesas e transferências numa só paginação, das mais recentes para as mais antigas, com empates desempatados pelo `id`. É a única listagem de movimentações da API ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)). Todos os parâmetros são opcionais e se combinam com "e". Cada item traz `type`, `description`, `amountCents`, `occurredAt` e `timeZone`; receitas e despesas preenchem `accountId`, `accountLabel`, `accountType`, `categoryId` e `categoryLabel`, e transferências preenchem `sourceAccount*` e `targetAccount*`, com `null` nos campos do outro tipo. `counterparty` traz a pessoa de um empréstimo.
 
 | Parâmetro | Efeito |
 |---|---|
@@ -56,7 +61,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 | `type` | `ENTRADA`, `SAIDA` ou `TRANSFERENCIA`. |
 | `accountId` | Movimentações com linha nessa conta; numa transferência, origem ou destino. Pode ser repetido (`accountId=a&accountId=b`) para encontrar as de qualquer uma das contas ([ADR 0032](../decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)). |
 | `categoryId` | Só receitas e despesas dessa categoria; nunca transferências. |
-| `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas, com `%` e `_` valendo como texto, até 200 caracteres; em transferências, também do nome da conta de origem ou de destino. |
+| `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas, com `%` e `_` valendo como texto, até 200 caracteres; em transferências, também do nome da conta de origem ou de destino; nos empréstimos, também do nome da pessoa. |
 | `page`, `size` | Página a partir de `0`; de `1` a `100` itens (padrão `50`). |
 
 Valores fora desses limites, `type` desconhecido ou id que não é UUID respondem `400`. Conta ou categoria de outro usuário não geram erro: o resultado só vem vazio.

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
-import type { Account } from '../../accounts/model/account';
+import { moneyAccounts, type Account } from '../../accounts/model/account';
 import { accountTypeLabel, distinctInstitution } from '../../finance/model';
 import type { SaveTransferInput } from '../model/transfer';
 
@@ -38,7 +38,7 @@ function accountOptionLabel(account: Account): string {
  * Não cria receita nem despesa e não muda o total; só redistribui os saldos (ADR 0007).
  */
 export default function TransferForm({
-  accounts,
+  accounts: allAccounts,
   isSubmitting,
   feedback,
   feedbackType,
@@ -51,6 +51,7 @@ export default function TransferForm({
   now = nowLocalDateTime(),
   timeZone = browserTimeZone(),
 }: TransferFormProps) {
+  const accounts = moneyAccounts(allAccounts);
   const source = accounts.find(account => account.id === initialSourceId) ?? accounts[0];
   const [sourceAccountId, setSourceAccountId] = useState(source?.id ?? '');
   const [targetAccountId, setTargetAccountId] = useState(

@@ -15,6 +15,7 @@ import java.util.UUID;
  *                    parcelada, o valor desta parcela (ADR 0025)
  * @param occurredAt  data e hora local, como {@code paidAt} e {@code executedAt} nas outras rotas.
  *                    Numa compra parcelada, a data desta parcela
+ * @param counterparty a outra pessoa, num empréstimo e nas devoluções e baixas dele (ADR 0041); {@code null} nas demais
  * @param installment parcela que este item representa; {@code null} quando não é parcelada
  */
 public record MovementResponse(
@@ -36,6 +37,7 @@ public record MovementResponse(
     UUID targetAccountId,
     String targetAccountLabel,
     AccountType targetAccountType,
+    String counterparty,
     Installment installment
 ) {
   /**

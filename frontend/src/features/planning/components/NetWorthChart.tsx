@@ -137,6 +137,7 @@ export default function NetWorthChart({ months, today, selectedMonth, onSelect }
             { label: 'Disponível', value: formatBRL(months[index].availableCents), color: 'bg-finno-blue' },
             { label: 'Reserva', value: formatBRL(months[index].reserveCents) },
             { label: 'Investido', value: formatBRL(months[index].investedCents) },
+            ...(months[index].receivableCents ? [{ label: 'A receber', value: formatBRL(months[index].receivableCents) }] : []),
           ] : []),
           ...(months[index].plannedSavingsCents > 0 ? [{ label: 'A guardar no mês', value: formatBRL(months[index].plannedSavingsCents) }] : []),
           ...(months[index].reserveUsedCents > 0 ? [{ label: 'Usado da reserva', value: formatBRL(months[index].reserveUsedCents) }] : []),

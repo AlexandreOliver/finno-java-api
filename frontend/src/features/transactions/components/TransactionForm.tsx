@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import { MAX_INSTALLMENTS, splitInstallments } from '../../../shared/lib/installments';
+import { moneyAccounts } from '../../accounts/model/account';
 import type { Account, Category, SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
 
 type TransactionFormProps = {
@@ -35,7 +36,7 @@ const installmentOptions = Array.from({ length: MAX_INSTALLMENTS }, (_, index) =
 const centsToInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
 export default function TransactionForm({
-  accounts,
+  accounts: allAccounts,
   categories,
   onSubmit,
   editing,
@@ -48,6 +49,7 @@ export default function TransactionForm({
 }: TransactionFormProps) {
   const firstCategory = (type: TransactionType) => categories.find(category => category.appliesTo === type)?.id ?? '';
   const start = editing ?? initial;
+  const accounts = moneyAccounts(allAccounts);
   const startType = start?.type ?? 'SAIDA';
   const [type, setType] = useState<TransactionType>(startType);
   const [amount, setAmount] = useState(start?.amountCents ? centsToInput(start.amountCents) : '');

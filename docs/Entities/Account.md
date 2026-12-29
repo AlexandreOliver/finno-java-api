@@ -48,8 +48,13 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 
 ### Disponível, reserva e investido
 
-- O patrimônio se divide em três ([ADR 0037](../decisions/0037-saldo-disponivel-reserva-e-investido.md)): a **reserva** são as contas marcadas; o **investido**, os investimentos que não são reserva nem têm `countsAsAvailable`; o **disponível**, todas as outras, com a dívida dos cartões descontada.
+- Fora os [empréstimos](#empréstimos), o patrimônio se divide em três ([ADR 0037](../decisions/0037-saldo-disponivel-reserva-e-investido.md)): a **reserva** são as contas marcadas; o **investido**, os investimentos que não são reserva nem têm `countsAsAvailable`; o **disponível**, todas as outras, com a dívida dos cartões descontada.
 - `countsAsAvailable` só vale num investimento que não é reserva (`400` nos outros casos). Marcar a conta como reserva desliga a opção.
+
+### Empréstimos
+
+- A conta `RECEIVABLE` ("A receber") guarda o que outras pessoas devem ao usuário ([ADR 0041](../decisions/0041-emprestimos-a-outras-pessoas.md)). É criada no primeiro empréstimo, uma por usuário, e é uma parte própria do patrimônio, fora do disponível.
+- Ela só muda por `/api/v1/loans`: não pode ser cadastrada nem editada, nem usada em transações, transferências, planejados ou no simulador (`400`). Sem empréstimos, pode ser excluída.
 
 ### Cartão de crédito
 

@@ -145,6 +145,7 @@ public class MovementSearchImpl implements MovementSearch {
       );
       predicates.add(criteriaBuilder.or(
           criteriaBuilder.like(criteriaBuilder.lower(movement.get("description")), pattern, LIKE_ESCAPE),
+          criteriaBuilder.like(criteriaBuilder.lower(movement.get("counterparty")), pattern, LIKE_ESCAPE),
           criteriaBuilder.and(
               criteriaBuilder.equal(movement.get("kind"), MovementKind.TRANSFERENCIA),
               criteriaBuilder.exists(accountNamed)

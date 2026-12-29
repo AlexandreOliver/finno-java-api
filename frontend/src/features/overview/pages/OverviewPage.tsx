@@ -66,10 +66,12 @@ export default function OverviewPage({
   // No mês corrente, o saldo de agora vem das contas; nos anteriores, o do fim do mês.
   const today = splitBalance(accounts);
   const past = balanceAt(month);
-  const balance: BalanceParts | undefined = isCurrent ? today : past && { ...past, totalCents: past.balanceCents };
+  const balance: BalanceParts | undefined = isCurrent ? today : past && {
+    ...past, receivableCents: past.receivableCents ?? 0, totalCents: past.balanceCents,
+  };
   const previousBalance = balanceAt(previousMonth);
   // Sem reserva nem investimentos à parte, o disponível é o patrimônio inteiro: basta um número.
-  const divided = accounts.some(isOutsideAvailable);
+  const divided = accounts.some(isOutsideAvailable) || Boolean(balance?.receivableCents);
   const monthName = formatMonthLabel(month).split(' ')[0].toLowerCase();
   const tone = (good: boolean) => (good ? 'good' : 'bad');
   const colorById = new Map(categories.map(category => [category.id, category.color]));
@@ -126,6 +128,7 @@ export default function OverviewPage({
           {availableCard}
           <KpiCard label="Reserva de emergência" value={balance ? formatBRL(balance.reserveCents) : '—'} />
           <KpiCard label="Investido" value={balance ? formatBRL(balance.investedCents) : '—'} />
+          {balance && balance.receivableCents !== 0 && <KpiCard label="A receber" value={formatBRL(balance.receivableCents)} />}
           <KpiCard
             label="Patrimônio"
             change={balance && previousBalance ? formatChange(balance.totalCents, previousBalance.balanceCents) : null}
