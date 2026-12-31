@@ -14,9 +14,10 @@ type AccountBalanceBarsProps = {
 /**
  * Quanto o saldo da conta mudou em cada mês: entradas menos saídas, mais as transferências
  * recebidas e menos as enviadas. O saldo inicial não entra, porque não é movimento do mês.
+ * Com um reembolso de compra de outro mês, só o valor da API está certo (ADR 0042).
  */
 export function monthChange(point: AccountMonthPoint): number {
-  return point.revenueCents - point.expenseCents + point.transfersInCents - point.transfersOutCents;
+  return point.changeCents ?? point.revenueCents - point.expenseCents + point.transfersInCents - point.transfersOutCents;
 }
 
 /**

@@ -53,6 +53,18 @@ public class MovementEntity {
   @Column(length = 100)
   private String counterparty;
 
+  /** A compra que este reembolso devolve, no todo ou em parte; nulo nas demais (ADR 0042). */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "refund_of_id")
+  private MovementEntity refundOf;
+
+  /**
+   * Numa compra marcada como aguardando reembolso, o total que deve ter sido reembolsado para a espera acabar;
+   * nulo sem a marca (ADR 0042).
+   */
+  @Column(name = "refund_expected")
+  private Integer refundExpected;
+
   /** Valor nominal, positivo, em centavos. */
   @Column(nullable = false)
   private Integer amount;
@@ -106,6 +118,16 @@ public class MovementEntity {
       throw new IllegalStateException("A movimentação " + id + " não tem linhas.");
     }
     return entries.getFirst();
+  }
+
+  /** Quanto desta compra já foi reembolsado (ADR 0042). */
+  public int refundedAmount() {
+    return entries.stream().mapToInt(LedgerEntryEntity::getRefunded).sum();
+  }
+
+  /** Quanto ainda se espera de reembolso; zero quando a compra não aguarda nenhum. */
+  public int awaitedRefund() {
+    return refundExpected == null ? 0 : Math.max(0, refundExpected - refundedAmount());
   }
 
   /** Número de parcelas de uma receita ou despesa: uma linha por parcela (ADR 0025). */

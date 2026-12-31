@@ -205,6 +205,7 @@ public class SummaryService {
       points.add(new AccountBalanceHistoryResponse.Point(
           month.toString(),
           balance - openingNotYet,
+          total == null ? 0 : total.netCents(),
           total == null ? 0 : total.revenueCents(),
           total == null ? 0 : total.expenseCents(),
           total == null ? 0 : total.transfersInCents(),

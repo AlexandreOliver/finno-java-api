@@ -84,7 +84,8 @@ public class MovementSearchImpl implements MovementSearch {
             criteriaBuilder.count(entry),
             criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.ENTRADA)),
             criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.SAIDA)),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.TRANSFERENCIA))
+            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.TRANSFERENCIA)),
+            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.REEMBOLSO))
         )
         .where(predicates(criteriaBuilder, query, entry, movement, filter));
 
@@ -93,7 +94,8 @@ public class MovementSearchImpl implements MovementSearch {
         orZero(row.get(0, Long.class)),
         orZero(row.get(1, Long.class)),
         orZero(row.get(2, Long.class)),
-        orZero(row.get(3, Long.class))
+        orZero(row.get(3, Long.class)),
+        orZero(row.get(4, Long.class))
     );
   }
 
@@ -135,6 +137,13 @@ public class MovementSearchImpl implements MovementSearch {
     if (filter.categoryId() != null) {
       predicates.add(criteriaBuilder.equal(movement.get("category").get("id"), filter.categoryId()));
     }
+    if (filter.awaitingRefund()) {
+      Subquery<Integer> refunded = query.subquery(Integer.class);
+      var other = refunded.from(LedgerEntryEntity.class);
+      refunded.select(criteriaBuilder.sum(other.<Integer>get("refunded")))
+          .where(criteriaBuilder.equal(other.get("movement"), movement));
+      predicates.add(criteriaBuilder.greaterThan(movement.<Integer>get("refundExpected"), refunded));
+    }
     if (filter.search() != null) {
       String pattern = "%" + escapeLike(filter.search().toLowerCase(Locale.ROOT)) + "%";
       Subquery<UUID> accountNamed = query.subquery(UUID.class);
@@ -155,7 +164,7 @@ public class MovementSearchImpl implements MovementSearch {
     return predicates.toArray(Predicate[]::new);
   }
 
-  /** O valor da linha, sem sinal, quando a movimentação é do tipo informado; zero quando não é. */
+  /** O valor da linha, sem sinal e sem o que foi reembolsado (ADR 0042), quando a movimentação é do tipo informado; zero quando não é. */
   private static Expression<Integer> amountOf(
       CriteriaBuilder criteriaBuilder,
       Root<LedgerEntryEntity> entry,
@@ -163,7 +172,8 @@ public class MovementSearchImpl implements MovementSearch {
       MovementKind kind
   ) {
     return criteriaBuilder.<Integer>selectCase()
-        .when(criteriaBuilder.equal(movement.get("kind"), kind), criteriaBuilder.abs(entry.<Integer>get("amount")))
+        .when(criteriaBuilder.equal(movement.get("kind"), kind), criteriaBuilder.diff(
+            criteriaBuilder.abs(entry.<Integer>get("amount")), entry.<Integer>get("refunded")))
         .otherwise(0);
   }
 

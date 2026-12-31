@@ -67,6 +67,10 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   com o valor de cada parcela abaixo do seletor; cada parcela aparece no seu mês
   com a marca "2/3", e editar ou excluir uma parcela vale para a compra inteira
   ([ADR 0025](../docs/decisions/0025-cartao-de-credito-e-compras-parceladas.md)).
+  O menu "⋮" de uma compra no cartão registra um reembolso ou a marca como
+  "Aguardando reembolso"; a linha mostra o que restou de despesa e o valor da
+  compra, e o filtro de tipo traz os reembolsos e as compras que aguardam
+  ([ADR 0042](../docs/decisions/0042-reembolso-de-compras-no-cartao.md)).
 - **Contas:** faixa com os saldos em bancos, em investimentos (quando houver) e em espécie, o que se deve nos
   cartões (quando houver), o total e a proporção entre bancos e espécie. As contas ficam à esquerda, com o tipo e a instituição embaixo do
   nome; a instituição some quando repete o nome (uma conta "Nubank" no Nubank
@@ -190,6 +194,7 @@ npm run build
 - `src/features/analysis/`: cliente de `/api/v1/analysis` (a projeção também é usada no Planejamento) e `/api/v1/statistics`, indicadores, simulador e as telas de Simulador e de Análise financeira.
 - `src/features/categories/`: cliente de `/api/v1/categories` e `/api/v1/statistics/categories`, cálculo das médias, tela de categorias (ranking e detalhe) e formulário de cadastro.
 - `src/features/loans/`: cliente de `/api/v1/loans`, formulários de empréstimo, devolução e baixa e o painel de quem deve, usados na tela de contas.
+- `src/features/refunds/`: cliente dos reembolsos e o formulário de reembolso recebido ou esperado, usados em Transações.
 - `src/features/transfers/`: cliente de `/api/v1/transfers` (cadastro e exclusão) e formulário de transferência, usado nas telas de contas e de transações.
 - `src/features/workspace/`: shell autenticado com navegação lateral, carregamento inicial e escolha da seção.
 - `src/shared/`: formatação, datas, `useAsync`, painel lateral (`SidePanel`), filtro de várias opções (`MultiSelect`), avisos de carregamento e erro e tratamento de erros da API.

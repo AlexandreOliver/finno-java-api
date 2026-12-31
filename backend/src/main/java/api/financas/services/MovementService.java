@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 
@@ -39,9 +40,10 @@ public class MovementService {
     OccurrenceTime.requireOrderedPeriod(request.from(), request.to());
     int page = SearchParams.pageOf(request.page());
     int size = SearchParams.sizeOf(request.size());
-    // Parcelas de meses futuros ainda não aconteceram e ficam fora da lista (ADR 0025). Sem o fuso de
-    // quem consulta, o mês corrente é o do fuso mais adiantado, para nunca esconder o mês de alguém.
-    LocalDateTime firstFutureMonth = YearMonth.now(ZoneOffset.MAX).plusMonths(1).atDay(1).atStartOfDay();
+    // Parcelas de meses futuros ainda não aconteceram e ficam fora da lista (ADR 0025). Se quem consulta não
+    // informa o fuso, o mês corrente é o do fuso mais adiantado, para nunca esconder o mês de alguém.
+    ZoneId zone = request.timeZone() == null ? ZoneOffset.MAX : OccurrenceTime.zone(request.timeZone());
+    LocalDateTime firstFutureMonth = YearMonth.now(zone).plusMonths(1).atDay(1).atStartOfDay();
     LocalDateTime requestedEnd = OccurrenceTime.endExclusiveOf(request.to());
     MovementFilter filter = new MovementFilter(
         owner.getId(),
@@ -50,7 +52,8 @@ public class MovementService {
         request.type(),
         request.accountIds(),
         request.categoryId(),
-        SearchParams.searchOf(request.q())
+        SearchParams.searchOf(request.q()),
+        request.awaitingRefund()
     );
 
     MovementTotals totals = movementRepository.summarize(filter);
@@ -70,7 +73,8 @@ public class MovementService {
         (int) ((totals.count() + size - 1) / size),
         totals.revenueCents(),
         totals.expenseCents(),
-        totals.transfersCents()
+        totals.transfersCents(),
+        totals.refundsCents()
     );
   }
 
@@ -87,7 +91,8 @@ public class MovementService {
           source.getId(), source.getLabel(), source.getType(),
           target.getId(), target.getLabel(), target.getType(),
           movement.getCounterparty(),
-          null
+          null,
+          0, 0, 0
       );
     }
     AccountEntity account = item.getAccount();
@@ -101,11 +106,12 @@ public class MovementService {
         movement.getId(), movement.getKind(), movement.getDescription(), Math.abs(item.getAmount()),
         item.getOccurredAt(), movement.getTimeZone(),
         account.getId(), account.getLabel(), account.getType(),
-        category.getId(), category.getLabel(),
+        category == null ? null : category.getId(), category == null ? null : category.getLabel(),
         null, null, null,
         null, null, null,
         movement.getCounterparty(),
-        installment
+        installment,
+        item.getRefunded(), movement.refundedAmount(), movement.awaitedRefund()
     );
   }
 

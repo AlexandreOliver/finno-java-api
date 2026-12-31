@@ -12,6 +12,7 @@ import java.util.UUID;
  *
  * @param accountIds movimentações com alguma linha numa dessas contas; numa transferência, origem ou destino
  * @param search     trecho da descrição; em transferências, também do nome da conta de origem ou de destino
+ * @param awaitingRefund só compras que aguardam reembolso (ADR 0042)
  */
 public record MovementFilter(
     UUID ownerId,
@@ -20,5 +21,6 @@ public record MovementFilter(
     MovementKind kind,
     List<UUID> accountIds,
     UUID categoryId,
-    String search
+    String search,
+    boolean awaitingRefund
 ) { }

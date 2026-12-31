@@ -7,6 +7,7 @@ import java.util.List;
  * página. Transferências não entram em {@code revenueCents} nem em {@code expenseCents}.
  *
  * @param transfersCents soma dos valores das transferências do filtro
+ * @param refundsCents   soma dos reembolsos do filtro; {@code expenseCents} já vem sem o reembolsado (ADR 0042)
  */
 public record MovementPageResponse(
     List<MovementResponse> items,
@@ -16,5 +17,6 @@ public record MovementPageResponse(
     int totalPages,
     long revenueCents,
     long expenseCents,
-    long transfersCents
+    long transfersCents,
+    long refundsCents
 ) { }

@@ -75,7 +75,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
 
   /**
    * Somas de cada conta em cada mês a partir de {@code fromAt}, pela data local de cada linha,
-   * separadas em receitas, despesas e transferências. Só pares de conta e mês com linhas aparecem.
+   * separadas em receitas, despesas (sem o reembolsado, ADR 0042) e transferências. Só pares de conta e mês com linhas aparecem.
    */
   @Query("""
       select new api.financas.persistence.summary.AccountMonthTotal(
@@ -84,7 +84,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
           extract(month from entry.occurredAt),
           sum(entry.amount),
           sum(case when movement.kind = api.financas.enums.MovementKind.ENTRADA then entry.amount else 0 end),
-          sum(case when movement.kind = api.financas.enums.MovementKind.SAIDA then -entry.amount else 0 end),
+          sum(case when movement.kind = api.financas.enums.MovementKind.SAIDA then -entry.amount - entry.refunded else 0 end),
           sum(case when movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA and entry.amount > 0
                    then entry.amount else 0 end),
           sum(case when movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA and entry.amount < 0
@@ -111,7 +111,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
           category.label,
           extract(year from entry.occurredAt),
           extract(month from entry.occurredAt),
-          sum(entry.amount))
+          sum(entry.amount + entry.refunded))
       from LedgerEntryEntity entry
       join entry.movement movement
       join movement.category category
@@ -120,6 +120,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
         and entry.occurredAt >= :fromAt
         and entry.occurredAt < :toAt
       group by category.id, category.label, extract(year from entry.occurredAt), extract(month from entry.occurredAt)
+      having sum(entry.amount + entry.refunded) <> 0
       """)
   List<api.financas.persistence.summary.SummaryProjections.CategoryMonthTotal> sumByCategoryAndMonth(
       @Param("ownerId") UUID ownerId,
@@ -133,6 +134,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       select new api.financas.persistence.summary.AnalysisEntry(
           entry.occurredAt,
           entry.amount,
+          entry.refunded,
           entry.account.id,
           movement.kind,
           category.id,
@@ -156,13 +158,14 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
 
   /**
    * Receitas e despesas entre as datas, linha a linha, para o calendário (ADR 0036): cada parcela na
-   * data dela, com o total de parcelas da compra e se o lançamento veio de um planejado.
+   * data dela, com o total de parcelas da compra e se o lançamento veio de um planejado. O reembolsado já vem
+   * descontado, e o que foi reembolsado por inteiro não aparece (ADR 0042).
    */
   @Query("""
       select new api.financas.persistence.summary.CalendarEntry(
           entry.occurredAt,
           movement.occurredAt,
-          entry.amount,
+          entry.amount + entry.refunded,
           movement.kind,
           movement.description,
           category.label,
@@ -175,6 +178,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       join movement.category category
       where movement.owner.id = :ownerId
         and movement.kind in (api.financas.enums.MovementKind.ENTRADA, api.financas.enums.MovementKind.SAIDA)
+        and entry.amount + entry.refunded <> 0
         and entry.occurredAt >= :fromAt
         and entry.occurredAt < :toAt
       order by entry.occurredAt, movement.createdAt

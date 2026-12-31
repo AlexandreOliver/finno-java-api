@@ -1,4 +1,5 @@
 import { ApiError, throwResponseError } from '../../../shared/api/ApiError';
+import { browserTimeZone } from '../../../shared/lib/dateTime';
 import { authorizedFetch } from '../../auth/api/authApi';
 import { isAccountType } from '../../accounts/model/account';
 import type { Movement, MovementPage, MovementQuery } from '../model/movement';
@@ -33,6 +34,14 @@ function isMovement(value: unknown): value is Movement {
       && value.categoryId === null
       && value.categoryLabel === null;
   }
+  if (value.type === 'REEMBOLSO') {
+    return typeof value.description === 'string'
+      && side(value, 'account', true)
+      && value.categoryId === null
+      && value.categoryLabel === null
+      && side(value, 'sourceAccount', false)
+      && side(value, 'targetAccount', false);
+  }
   return (value.type === 'ENTRADA' || value.type === 'SAIDA')
     && typeof value.description === 'string'
     && side(value, 'account', true)
@@ -40,7 +49,13 @@ function isMovement(value: unknown): value is Movement {
     && typeof value.categoryLabel === 'string'
     && side(value, 'sourceAccount', false)
     && side(value, 'targetAccount', false)
-    && isInstallment(value.installment);
+    && isInstallment(value.installment)
+    && [value.refundedCents, value.purchaseRefundedCents, value.awaitingRefundCents].every(isOptionalInteger);
+}
+
+/** Os campos de reembolso (ADR 0042) faltam enquanto a API publicada é a anterior a eles. */
+function isOptionalInteger(value: unknown): boolean {
+  return value === undefined || Number.isInteger(value);
 }
 
 /** Parcela de uma compra no cartão, ou nada quando não é parcelada (ADR 0025). */
@@ -62,21 +77,22 @@ function isMovementPage(value: unknown): value is MovementPage {
     && Number.isInteger(value.totalPages)
     && Number.isInteger(value.revenueCents)
     && Number.isInteger(value.expenseCents)
-    && Number.isInteger(value.transfersCents);
+    && Number.isInteger(value.transfersCents)
+    && isOptionalInteger(value.refundsCents);
 }
 
-/** Receitas, despesas e transferências numa só paginação (ADR 0021). */
-export async function fetchMovements({ accountIds = [], ...query }: MovementQuery = {}): Promise<MovementPage> {
+/** Receitas, despesas, transferências e reembolsos numa só paginação (ADR 0021). */
+export async function fetchMovements({ accountIds = [], timeZone = browserTimeZone(), ...query }: MovementQuery = {}): Promise<MovementPage> {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== '') {
       search.set(key, String(value));
     }
   }
+  search.set('timeZone', timeZone);
   // A API recebe o parâmetro repetido, um por conta (ADR 0032).
   accountIds.forEach(id => search.append('accountId', id));
-  const suffix = search.size > 0 ? `?${search.toString()}` : '';
-  const response = await authorizedFetch(`/api/v1/movements${suffix}`);
+  const response = await authorizedFetch(`/api/v1/movements?${search.toString()}`);
   if (!response.ok) {
     return throwResponseError(response, 'Não foi possível carregar as movimentações.');
   }

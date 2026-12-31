@@ -13,8 +13,10 @@ import { moneyAccounts } from '../../accounts/model/account';
 import type { Category, SaveTransactionInput, SaveTransferInput, Transaction } from '../../finance/model';
 import { monthRange } from '../../finance/summary';
 import { fetchMovements } from '../../movements/api/movementsApi';
-import MovementsTable from '../../movements/components/MovementsTable';
+import MovementsTable, { type RefundAction } from '../../movements/components/MovementsTable';
 import { movementKey, transferKind, type Movement, type MovementType } from '../../movements/model/movement';
+import { deleteRefund, stopExpectingRefund } from '../../refunds/api/refundsApi';
+import RefundForm from '../../refunds/components/RefundForm';
 import TransferForm from '../../transfers/components/TransferForm';
 import { changeTransactionsCategory, deleteTransaction as apiDeleteTransaction } from '../api/transactionsApi';
 import MovementTotals from '../components/MovementTotals';
@@ -32,8 +34,10 @@ type TransactionsPageProps = {
   initialFilters?: { month?: string | null; accountId?: string; categoryId?: string; type?: MovementType };
 };
 
-type TypeFilter = 'all' | MovementType;
-type Panel = { kind: 'transaction'; editing: Transaction | null } | { kind: 'transfer' } | { kind: 'category' };
+/** `AWAITING` não é um tipo: são as compras que aguardam reembolso (ADR 0042). */
+type TypeFilter = 'all' | 'AWAITING' | MovementType;
+type Panel = { kind: 'transaction'; editing: Transaction | null } | { kind: 'transfer' } | { kind: 'category' }
+  | { kind: 'refund'; purchase: Movement; action: 'receive' | 'expect' };
 
 export const PAGE_SIZE = 20;
 const SEARCH_DELAY_MS = 300;
@@ -43,6 +47,8 @@ const typeOptions: { value: TypeFilter; label: string }[] = [
   { value: 'ENTRADA', label: 'Receitas' },
   { value: 'SAIDA', label: 'Despesas' },
   { value: 'TRANSFERENCIA', label: 'Transferências' },
+  { value: 'REEMBOLSO', label: 'Reembolsos' },
+  { value: 'AWAITING', label: 'Aguardando reembolso' },
 ];
 
 /**
@@ -112,21 +118,23 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
   const result = useAsync(
     () => fetchMovements({
       ...(month ? monthRange(month) : {}),
-      type: typeFilter === 'all' ? undefined : typeFilter,
+      type: typeFilter === 'all' || typeFilter === 'AWAITING' ? undefined : typeFilter,
+      awaitingRefund: typeFilter === 'AWAITING' || undefined,
       accountIds,
       categoryId: categoryId || undefined,
       q: search || undefined,
       page,
       size: PAGE_SIZE,
+      timeZone,
     }),
-    [month, typeFilter, accountsKey, categoryId, search, page, version],
+    [month, typeFilter, accountsKey, categoryId, search, page, timeZone, version],
     'Não foi possível carregar as transações.',
   );
   const data = result.data;
   const hasFilters = Boolean(search || typeFilter !== 'all' || accountIds.length > 0 || categoryId);
   const total = data?.totalElements ?? 0;
-  // Transferências não têm categoria: com uma categoria escolhida, o filtro de tipo não as oferece.
-  const visibleTypeOptions = categoryId ? typeOptions.filter(option => option.value !== 'TRANSFERENCIA') : typeOptions;
+  // Transferências e reembolsos não têm categoria: com uma categoria escolhida, o filtro de tipo não os oferece.
+  const visibleTypeOptions = categoryId ? typeOptions.filter(option => option.value !== 'TRANSFERENCIA' && option.value !== 'REEMBOLSO') : typeOptions;
 
   // Uma exclusão pode esvaziar a última página: volta para a anterior.
   useEffect(() => {
@@ -212,18 +220,19 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
 
   async function handleDelete(movement: Movement) {
     const isTransfer = movement.type === 'TRANSFERENCIA';
+    const isRefund = movement.type === 'REEMBOLSO';
     setDeletingId(movement.id);
     setActionError('');
     try {
-      await (isTransfer ? deleteTransfer(movement.id) : deleteTransaction(movement.id));
+      await (isTransfer ? deleteTransfer(movement.id) : isRefund ? runWrite(() => deleteRefund(movement.id)) : deleteTransaction(movement.id));
       deselect(new Set([movement.id]));
       if (editing?.id === movement.id) {
         setPanel(null);
       }
-      setNotice(isTransfer ? (movement.counterparty ? `${transferKind(movement)} excluíd${transferKind(movement) === 'Devolução' ? 'a' : 'o'}.` : 'Transferência excluída.') : `"${movement.description}" foi excluída.`);
+      setNotice(isTransfer ? (movement.counterparty ? `${transferKind(movement)} excluíd${transferKind(movement) === 'Devolução' ? 'a' : 'o'}.` : 'Transferência excluída.') : isRefund ? `Reembolso de "${movement.description}" excluído.` : `"${movement.description}" foi excluída.`);
     } catch (reason) {
       setNotice('');
-      setActionError(errorMessage(reason, isTransfer ? 'Não foi possível excluir a transferência.' : 'Não foi possível excluir a transação.'));
+      setActionError(errorMessage(reason, isTransfer ? 'Não foi possível excluir a transferência.' : isRefund ? 'Não foi possível excluir o reembolso.' : 'Não foi possível excluir a transação.'));
     } finally {
       setDeletingId(null);
     }
@@ -235,7 +244,9 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
    */
   async function handleBulkDelete() {
     // Parcelas da mesma compra têm o mesmo id e são excluídas juntas (ADR 0025).
-    const targets = [...new Map(selected.map(movement => [movement.id, movement])).values()];
+    // Reembolsos vão antes: a API só exclui uma compra depois deles (ADR 0042).
+    const targets = [...new Map(selected.map(movement => [movement.id, movement])).values()]
+      .sort((a, b) => Number(b.type === 'REEMBOLSO') - Number(a.type === 'REEMBOLSO'));
     const deleted = new Set<string>();
     let firstError = '';
     let reloadFailed = false;
@@ -246,7 +257,8 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
       await runWrite(async () => {
         for (const [index, movement] of targets.entries()) {
           try {
-            await (movement.type === 'TRANSFERENCIA' ? apiDeleteTransfer(movement.id) : apiDeleteTransaction(movement.id));
+            await (movement.type === 'TRANSFERENCIA' ? apiDeleteTransfer(movement.id)
+              : movement.type === 'REEMBOLSO' ? deleteRefund(movement.id) : apiDeleteTransaction(movement.id));
             deleted.add(movement.id);
           } catch (reason) {
             firstError ||= errorMessage(reason, 'Tente de novo.');
@@ -269,6 +281,29 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     } else if (reloadFailed) {
       setActionError('Não foi possível atualizar o saldo das contas. Recarregue a página.');
     }
+  }
+
+  /** Grava um reembolso ou a espera por um e fecha o painel (ADR 0042). */
+  async function writeRefund(purchase: Movement, write: () => Promise<void>, success: string): Promise<string> {
+    try {
+      await runWrite(write);
+    } catch (reason) {
+      return errorMessage(reason, 'Não foi possível salvar o reembolso.');
+    }
+    deselect(new Set([purchase.id]));
+    setPanel(null);
+    setActionError('');
+    setNotice(success);
+    return '';
+  }
+
+  async function handleRefundAction(movement: Movement, action: RefundAction) {
+    if (action !== 'stopExpecting') {
+      openPanel({ kind: 'refund', purchase: movement, action });
+      return;
+    }
+    setNotice('');
+    setActionError(await writeRefund(movement, () => stopExpectingRefund(movement.id), `"${movement.description}" não aguarda mais reembolso.`));
   }
 
   /** Troca a categoria de todos os marcados numa chamada só (ADR 0035). */
@@ -401,7 +436,13 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               className="field h-10 w-auto text-[13px]"
               onChange={event => {
                 const next = visibleTypeOptions.find(option => option.value === event.target.value)?.value ?? 'all';
-                changeFilter(() => setTypeFilter(next));
+                changeFilter(() => {
+                  setTypeFilter(next);
+                  // O que ainda se espera pode ser de uma compra de qualquer mês.
+                  if (next === 'AWAITING') {
+                    setMonth(null);
+                  }
+                });
               }}
               value={typeFilter}
             >
@@ -424,7 +465,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               className="field h-10 w-auto text-[13px]"
               onChange={event => changeFilter(() => {
                 setCategoryId(event.target.value);
-                if (event.target.value && typeFilter === 'TRANSFERENCIA') {
+                if (event.target.value && (typeFilter === 'TRANSFERENCIA' || typeFilter === 'REEMBOLSO')) {
                   setTypeFilter('all');
                 }
               })}
@@ -460,6 +501,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               movements={data.items}
               onDelete={movement => void handleDelete(movement)}
               selection={{ keys: selectedKeys, onChange: toggleSelection, disabled: result.loading || bulkProgress !== null }}
+              onRefund={(movement, action) => void handleRefundAction(movement, action)}
               onEdit={movement => openPanel({ kind: 'transaction', editing: toTransaction(movement) })}
             />
             {/* Rodapé da tabela: quantos lançamentos o filtro inteiro tem e, se houver mais de uma, as páginas. */}
@@ -516,6 +558,28 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
             onCancel={() => setPanel(null)}
             onSubmit={handleBulkCategory}
             selected={selected}
+          />
+        </SidePanel>
+      )}
+      {panel?.kind === 'refund' && (
+        <SidePanel
+          description={panel.action === 'receive'
+            ? 'O valor sai da despesa, no mês da compra, e não conta como receita.'
+            : 'A compra continua como despesa até o dinheiro entrar.'}
+          onClose={() => setPanel(null)}
+          title={panel.action === 'receive' ? 'Reembolso' : 'Aguardar reembolso'}
+        >
+          <RefundForm
+            accounts={accounts}
+            key={`${panel.purchase.id}-${panel.action}`}
+            kind={panel.action}
+            now={now}
+            onCancel={() => setPanel(null)}
+            onSubmit={write => writeRefund(panel.purchase, write, panel.action === 'receive'
+              ? `Reembolso de "${panel.purchase.description}" registrado.`
+              : `"${panel.purchase.description}" aguarda reembolso.`)}
+            purchase={panel.purchase}
+            timeZone={timeZone}
           />
         </SidePanel>
       )}

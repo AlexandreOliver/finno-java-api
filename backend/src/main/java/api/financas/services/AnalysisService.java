@@ -407,9 +407,14 @@ public class AnalysisService {
         }
         continue;
       }
+      long amount = Math.abs((long) entry.amount()) - entry.refunded();
+      // O reembolso já está descontado da compra (ADR 0042).
+      if (entry.kind() == MovementKind.REEMBOLSO || amount == 0) {
+        continue;
+      }
       TransactionType type = entry.kind() == MovementKind.ENTRADA ? TransactionType.ENTRADA : TransactionType.SAIDA;
       flows.add(new Flow(entry.occurredAt().toLocalDate(), type, entry.accountId(), entry.categoryId(),
-          Math.abs((long) entry.amount()), entry.installments() > 1, false, entry.recurring() > 0));
+          amount, entry.installments() > 1, false, entry.recurring() > 0));
     }
     for (PendingAmount pending : plannedItemService.pendingAmounts(owner, loadFrom, loadTo, timeZone)) {
       flows.add(new Flow(pending.date(), pending.type(), pending.accountId(), pending.categoryId(),

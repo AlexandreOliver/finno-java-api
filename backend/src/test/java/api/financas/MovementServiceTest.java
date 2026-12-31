@@ -20,6 +20,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.YearMonth;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -31,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -63,11 +66,11 @@ class MovementServiceTest {
     LocalDate to = LocalDate.of(2026, 12, 31);
     MovementFilter filter = new MovementFilter(
         owner.getId(), from.atStartOfDay(), to.plusDays(1).atStartOfDay(), null, List.of(wallet.getId()), null, "a b"
-    );
-    when(movementRepository.summarize(filter)).thenReturn(new MovementTotals(2, 0, 4_200, 15_000));
+    , false);
+    when(movementRepository.summarize(filter)).thenReturn(new MovementTotals(2, 0, 4_200, 15_000, 0));
     when(movementRepository.findPage(filter, 0, 50)).thenReturn(List.of(expense.firstEntry(), transfer.firstEntry()));
 
-    var result = movementService.findPage(owner, new MovementSearchRequest(from, to, null, List.of(wallet.getId()), null, "  a   b ", null, null));
+    var result = movementService.findPage(owner, new MovementSearchRequest(from, to, null, List.of(wallet.getId()), null, "  a   b ", null, null, false, TIME_ZONE));
 
     assertEquals(2, result.totalElements());
     assertEquals(1, result.totalPages());
@@ -92,9 +95,9 @@ class MovementServiceTest {
 
   @Test
   void keepsTotalsButSkipsTheQueryForPagesPastTheEnd() {
-    when(movementRepository.summarize(any())).thenReturn(new MovementTotals(3, 1, 2, 3));
+    when(movementRepository.summarize(any())).thenReturn(new MovementTotals(3, 1, 2, 3, 0));
 
-    var result = movementService.findPage(owner(), new MovementSearchRequest(null, null, null, null, null, null, 1, 3));
+    var result = movementService.findPage(owner(), new MovementSearchRequest(null, null, null, null, null, null, 1, 3, false, TIME_ZONE));
 
     assertTrue(result.items().isEmpty());
     assertEquals(3, result.totalElements());
@@ -105,22 +108,34 @@ class MovementServiceTest {
   void passesTheKindFilter() {
     when(movementRepository.summarize(any())).thenReturn(MovementTotals.EMPTY);
 
-    movementService.findPage(owner(), new MovementSearchRequest(null, null, MovementKind.TRANSFERENCIA, null, null, null, null, null));
+    movementService.findPage(owner(), new MovementSearchRequest(null, null, MovementKind.TRANSFERENCIA, null, null, null, null, null, false, TIME_ZONE));
 
     verify(movementRepository).summarize(argThat(filter -> filter.kind() == MovementKind.TRANSFERENCIA));
+  }
+
+  @Test
+  void theListEndsWithTheCurrentMonthOfWhoAsks() {
+    when(movementRepository.summarize(any())).thenReturn(MovementTotals.EMPTY);
+    for (String timeZone : List.of("Pacific/Kiritimati", "Etc/GMT+12")) {
+      movementService.findPage(owner(), new MovementSearchRequest(null, null, null, null, null, null, null, null, false, timeZone));
+      LocalDateTime nextMonth = YearMonth.now(ZoneId.of(timeZone)).plusMonths(1).atDay(1).atStartOfDay();
+      verify(movementRepository, atLeastOnce()).summarize(argThat(filter -> filter.toExclusive().equals(nextMonth)));
+    }
   }
 
   @Test
   void rejectsInvalidParameters() {
     UserEntity owner = owner();
     assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
-        new MovementSearchRequest(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1), null, null, null, null, null, null)));
+        new MovementSearchRequest(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1), null, null, null, null, null, null, false, TIME_ZONE)));
     assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
-        new MovementSearchRequest(null, null, null, null, null, null, -1, null)));
+        new MovementSearchRequest(null, null, null, null, null, null, -1, null, false, TIME_ZONE)));
     assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
-        new MovementSearchRequest(null, null, null, null, null, null, null, 101)));
+        new MovementSearchRequest(null, null, null, null, null, null, null, null, false, "-03:00")));
     assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
-        new MovementSearchRequest(null, null, null, null, null, "x".repeat(201), null, null)));
+        new MovementSearchRequest(null, null, null, null, null, null, null, 101, false, TIME_ZONE)));
+    assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
+        new MovementSearchRequest(null, null, null, null, null, "x".repeat(201), null, null, false, TIME_ZONE)));
     verifyNoInteractions(movementRepository);
   }
 

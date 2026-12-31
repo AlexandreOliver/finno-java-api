@@ -45,6 +45,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0039: Meses sem renda na previsão e no simulador](0039-meses-sem-renda.md)
 - [ADR 0040: Custo fixo, custo mínimo e categorias essenciais](0040-custo-fixo-e-custo-minimo.md)
 - [ADR 0041: Empréstimos a outras pessoas](0041-emprestimos-a-outras-pessoas.md)
+- [ADR 0042: Reembolso de compras no cartão](0042-reembolso-de-compras-no-cartao.md)
 
 ## Modelo para novas decisões
 

@@ -1,9 +1,9 @@
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Clock, Undo2, X } from 'lucide-react';
 import { formatLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatDayMonth } from '../../../shared/lib/format';
 import type { Category } from '../../finance/model';
-import { movementKey, transferKind, type Movement } from '../model/movement';
-import MovementMenu from './MovementMenu';
+import { movementKey, netAmountCents, refundableCents, transferKind, type Movement } from '../model/movement';
+import MovementMenu, { type MovementAction } from './MovementMenu';
 
 export type MovementSelection = {
   /** Chaves de `movementKey`. */
@@ -13,6 +13,9 @@ export type MovementSelection = {
   /** Trava as caixas, como enquanto a lista recarrega. */
   disabled?: boolean;
 };
+
+/** Registrar um reembolso, marcar que se espera um ou tirar a marca. */
+export type RefundAction = 'receive' | 'expect' | 'stopExpecting';
 
 type MovementsTableProps = {
   movements: Movement[];
@@ -26,6 +29,8 @@ type MovementsTableProps = {
    */
   onEdit?: (movement: Movement) => void;
   onDelete?: (movement: Movement) => void;
+  /** Com ele, o menu das compras no cartão ganha o reembolso e a espera por um (ADR 0042). */
+  onRefund?: (movement: Movement, action: RefundAction) => void;
   /** Com `selection`, cada linha ganha uma caixa de seleção e o cabeçalho, a da página inteira (ADR 0032). */
   selection?: MovementSelection;
   editingId?: string | null;
@@ -41,14 +46,30 @@ export function transferRoute(movement: Movement): string {
 
 /** Nome do item para os botões e avisos. */
 export function movementName(movement: Movement): string {
+  if (movement.type === 'REEMBOLSO') {
+    return `reembolso de ${movement.description}`;
+  }
   return movement.type === 'TRANSFERENCIA' ? `${transferKind(movement).toLowerCase()} ${movement.counterparty ?? transferRoute(movement)}` : movement.description ?? '';
+}
+
+function refundActions(movement: Movement, onRefund: MovementsTableProps['onRefund']): MovementAction[] {
+  if (!onRefund || refundableCents(movement) <= 0) {
+    return [];
+  }
+  return [
+    { label: 'Reembolso', icon: Undo2, onClick: () => onRefund(movement, 'receive') },
+    movement.awaitingRefundCents
+      ? { label: 'Parar de aguardar', icon: X, onClick: () => onRefund(movement, 'stopExpecting') }
+      : { label: 'Aguardar reembolso', icon: Clock, onClick: () => onRefund(movement, 'expect') },
+  ];
 }
 
 /**
  * Receitas, despesas e transferências na mesma lista (ADR 0022). Transferências levam a marca
  * "⇄ Transferência", o caminho entre as contas e o valor sem sinal, porque não mudam o total.
+ * Reembolsos (ADR 0042) também vêm sem sinal: o valor deles já está descontado da compra.
  */
-export default function MovementsTable({ movements, categories, caption, emptyMessage, onEdit, onDelete, selection, editingId, busyId, actionsDisabled }: MovementsTableProps) {
+export default function MovementsTable({ movements, categories, caption, emptyMessage, onEdit, onDelete, onRefund, selection, editingId, busyId, actionsDisabled }: MovementsTableProps) {
   const actions = onEdit && onDelete ? { onEdit, onDelete } : null;
   const columns = 5 + (actions ? 1 : 0) + (selection ? 1 : 0);
   const selectedOnPage = selection ? movements.filter(movement => selection.keys.has(movementKey(movement))).length : 0;
@@ -104,14 +125,16 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
           )}
           {movements.map((movement, index) => {
             const isTransfer = movement.type === 'TRANSFERENCIA';
+            const isRefund = movement.type === 'REEMBOLSO';
+            const neutral = isTransfer || isRefund;
             const name = movementName(movement);
             const key = movementKey(movement);
             const selected = selection?.keys.has(key) ?? false;
             const rowTone = selected || movement.id === editingId
               ? 'bg-finno-green/10'
-              : isTransfer ? 'bg-[#101714]' : index % 2 === 0 ? 'bg-white/[0.015]' : '';
+              : neutral ? 'bg-[#101714]' : index % 2 === 0 ? 'bg-white/[0.015]' : '';
             const category = movement.categoryId ? categoryById.get(movement.categoryId) : undefined;
-            const signed = movement.type === 'ENTRADA' ? movement.amountCents : -movement.amountCents;
+            const signed = movement.type === 'ENTRADA' ? movement.amountCents : -netAmountCents(movement);
             return (
               // Cada parcela é um item com o id da compra; o número a distingue (ADR 0025).
               <tr className={rowTone} key={key}>
@@ -142,20 +165,28 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                       {movement.installment.number}/{movement.installment.count}
                     </span>
                   )}
+                  {Boolean(movement.awaitingRefundCents) && (
+                    <span
+                      className="inline-block rounded-full border border-finno-yellow/40 px-1.5 py-0.5 text-[11px] font-normal text-finno-yellow max-sm:my-0.5 max-sm:block max-sm:w-fit max-sm:rounded-md max-sm:leading-tight sm:ml-2 sm:whitespace-nowrap"
+                      title={`Faltam ${formatBRL(movement.awaitingRefundCents ?? 0)}`}
+                    >
+                      Aguardando reembolso
+                    </span>
+                  )}
                   {isTransfer && (movement.counterparty || movement.description) && (
                     <span className="block text-xs font-normal text-finno-muted">{[movement.counterparty, movement.description].filter(Boolean).join(' · ')}</span>
                   )}
                   {/* Em telas estreitas, categoria e conta descem para baixo da descrição. */}
                   <span className="block text-xs font-normal text-finno-muted sm:hidden">
                     {selection && `${formatDayMonth(movement.occurredAt.slice(0, 10))} · `}
-                    {isTransfer ? `⇄ ${transferKind(movement)}` : `${movement.categoryLabel} · ${movement.accountLabel}`}
+                    {isTransfer ? `⇄ ${transferKind(movement)}` : `${isRefund ? '↩ Reembolso' : movement.categoryLabel} · ${movement.accountLabel}`}
                   </span>
                 </td>
                 <td className={`${cell} hidden sm:table-cell`}>
-                  {isTransfer ? (
+                  {neutral ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-finno-line px-2 py-0.5 text-[11px] text-finno-muted">
-                      <ArrowLeftRight aria-hidden="true" size={11} />
-                      {transferKind(movement)}
+                      {isRefund ? <Undo2 aria-hidden="true" size={11} /> : <ArrowLeftRight aria-hidden="true" size={11} />}
+                      {isRefund ? 'Reembolso' : transferKind(movement)}
                     </span>
                   ) : (
                     <>
@@ -166,18 +197,22 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                 </td>
                 <td className={`${cell} hidden text-finno-muted md:table-cell`}>{isTransfer ? '—' : movement.accountLabel}</td>
                 <td className={`${cell} num text-right font-medium ${
-                  isTransfer ? 'text-finno-muted' : movement.type === 'ENTRADA' ? 'text-finno-green' : 'text-finno-ink'
+                  neutral ? 'text-finno-muted' : movement.type === 'ENTRADA' ? 'text-finno-green' : 'text-finno-ink'
                 }`}>
-                  {isTransfer ? formatBRL(movement.amountCents) : formatBRL(signed, { signed: true })}
+                  {neutral ? formatBRL(movement.amountCents) : signed === 0 ? formatBRL(0) : formatBRL(signed, { signed: true })}
+                  {Boolean(movement.refundedCents) && (
+                    <span className="block text-[11px] font-normal text-finno-muted">de {formatBRL(movement.amountCents)}</span>
+                  )}
                 </td>
                 {actions && (
                   <td className={`${cell} w-px py-1 text-right`}>
                     <MovementMenu
+                      extra={refundActions(movement, onRefund)}
                       disabled={actionsDisabled || busyId === movement.id}
                       installment={Boolean(movement.installment)}
                       name={name}
                       onDelete={() => actions.onDelete(movement)}
-                      onEdit={isTransfer || movement.accountType === 'RECEIVABLE' ? undefined : () => actions.onEdit(movement)}
+                      onEdit={neutral || movement.accountType === 'RECEIVABLE' ? undefined : () => actions.onEdit(movement)}
                     />
                   </td>
                 )}

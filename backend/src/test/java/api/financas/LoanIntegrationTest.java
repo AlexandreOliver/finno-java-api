@@ -134,7 +134,7 @@ class LoanIntegrationTest {
     assertEquals(1, accountService.findAll(owner).stream().filter(account -> account.type() == AccountType.RECEIVABLE).count());
     assertEquals(3_000, balanceOf(AccountType.RECEIVABLE));
     assertEquals(List.of("João", "Maria Clara"), loanService.findAll(owner).stream().map(LoanResponse::person).sorted().toList());
-    var found = movementService.findPage(owner, new MovementSearchRequest(null, null, null, null, null, "maria", null, null));
+    var found = movementService.findPage(owner, new MovementSearchRequest(null, null, null, null, null, "maria", null, null, false, TIME_ZONE));
     assertEquals(1, found.totalElements());
     assertEquals("Maria Clara", found.items().getFirst().counterparty());
     assertTrue(loanService.findAll(user()).isEmpty(), "outro usuário não vê");

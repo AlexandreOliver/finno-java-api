@@ -35,6 +35,10 @@ public class LedgerEntryEntity {
   @Column(nullable = false)
   private Integer amount;
 
+  /** Quanto desta despesa já foi reembolsado, positivo; as somas de despesas o descontam (ADR 0042). */
+  @Column(nullable = false)
+  private Integer refunded = 0;
+
   /** Cópia da data local do cabeçalho, para somar por conta e período. */
   @Column(name = "occurred_at", nullable = false)
   private LocalDateTime occurredAt;

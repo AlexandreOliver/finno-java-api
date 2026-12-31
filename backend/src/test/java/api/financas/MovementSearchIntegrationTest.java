@@ -90,7 +90,7 @@ class MovementSearchIntegrationTest {
     // A transferência aparece pela linha de origem, com as duas linhas carregadas.
     assertEquals(-20_000, page.getFirst().getAmount());
     assertEquals(2, page.getFirst().getMovement().getEntries().size());
-    assertEquals(new MovementTotals(3, 500_000, 30_000, 20_000), movementRepository.summarize(filter(null, null, null, null)));
+    assertEquals(new MovementTotals(3, 500_000, 30_000, 20_000, 0), movementRepository.summarize(filter(null, null, null, null)));
   }
 
   @Test
@@ -110,7 +110,7 @@ class MovementSearchIntegrationTest {
 
     MovementFilter both = filter(null, List.of(bank.getId(), wallet.getId()), null, null);
     assertEquals(List.of(withdrawal.getId(), expense.getId(), income.getId()), ids(movementRepository.findPage(both, 0, 10)));
-    assertEquals(new MovementTotals(3, 500_000, 30_000, 20_000), movementRepository.summarize(both));
+    assertEquals(new MovementTotals(3, 500_000, 30_000, 20_000, 0), movementRepository.summarize(both));
 
     // Sem nenhuma conta, o filtro não se aplica.
     assertEquals(4, movementRepository.summarize(filter(null, List.of(), null, null)).count());
@@ -154,7 +154,7 @@ class MovementSearchIntegrationTest {
   }
 
   private MovementFilter filter(MovementKind kind, List<UUID> accountIds, UUID categoryId, String search) {
-    return new MovementFilter(owner.getId(), FROM, TO, kind, accountIds, categoryId, search);
+    return new MovementFilter(owner.getId(), FROM, TO, kind, accountIds, categoryId, search, false);
   }
 
   private static List<UUID> ids(List<LedgerEntryEntity> movements) {

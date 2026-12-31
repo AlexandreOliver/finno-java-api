@@ -7,6 +7,7 @@ import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
+import api.financas.enums.AccountType;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
 import api.financas.persistence.AccountRepository;
@@ -73,15 +74,29 @@ public class TransactionService {
     }
     AccountEntity account = accounts.get(request.accountId());
     LoanService.requireNotReceivable(account);
+    List<MovementEntity> refunds = movementRepository.findAllByRefundOf_IdOrderByOccurredAt(transactionId);
+    int refunded = movement.refundedAmount();
+    boolean refundable = request.type() == TransactionType.SAIDA && account.getType() == AccountType.CREDIT_CARD;
+    if (!refunds.isEmpty()) {
+      requireFitsRefunds(request, refundable, refunded, refunds.getFirst());
+    }
     CategoryEntity category = findCategory(owner, request);
     int installments = Installments.countOf(request.installments(), request.type(), account, request.amountCents());
 
     // As linhas são refeitas: o número de parcelas, a conta, o valor ou a data podem ter mudado.
     LedgerPosting.reverse(movement, accounts);
     movement.getEntries().clear();
+    // Uma espera por reembolso não passa do valor novo, e some se a compra deixa de ser do cartão (ADR 0042).
+    if (movement.getRefundExpected() != null) {
+      movement.setRefundExpected(refundable ? Math.min(movement.getRefundExpected(), request.amountCents()) : null);
+    }
     movementRepository.flush();
     applyRequest(movement, request, zone, category);
     Installments.addEntries(movement, account, signedAmount(request.type(), request.amountCents()), installments);
+    if (refunded > 0) {
+      RefundService.distribute(movement, refunded);
+    }
+    refunds.forEach(refund -> refund.setDescription(movement.getDescription()));
     LedgerPosting.post(movement, accounts);
     accountRepository.saveAll(accounts.values());
 
@@ -107,10 +122,29 @@ public class TransactionService {
   @Transactional
   public void delete(UserEntity owner, UUID transactionId) {
     MovementEntity movement = findTransactionForUpdate(owner, transactionId);
+    if (!movementRepository.findAllByRefundOf_IdOrderByOccurredAt(transactionId).isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Esta compra já tem reembolsos. Exclua-os antes de excluir a compra.");
+    }
     Map<UUID, AccountEntity> accounts = findAccountsForUpdate(owner, movement.firstEntry().getAccount().getId());
     LedgerPosting.reverse(movement, accounts);
     accountRepository.saveAll(accounts.values());
     movementRepository.delete(movement);
+  }
+
+  /** Uma compra com reembolsos continua no cartão, vale pelo menos o reembolsado e é anterior a eles (ADR 0042). */
+  private static void requireFitsRefunds(
+      SaveTransactionRequest request, boolean refundable, int refunded, MovementEntity firstRefund) {
+    if (!refundable) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Uma compra com reembolsos precisa continuar como despesa no cartão de crédito.");
+    }
+    if (request.amountCents() < refunded) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O valor não pode ser menor do que o já reembolsado.");
+    }
+    if (OccurrenceTime.toMinutes(request.paidAt()).isAfter(firstRefund.getOccurredAt())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A data não pode ser posterior à do reembolso.");
+    }
   }
 
   private static TransactionResponse toResponse(MovementEntity movement) {

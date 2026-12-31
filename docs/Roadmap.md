@@ -51,6 +51,7 @@ Este roadmap e uma proposta inicial, não um compromisso de prazo. Prioridades e
 
 - [x] Custo fixo sobre a renda e custo mínimo mensal na Análise financeira, com as categorias essenciais escolhidas em Categorias, e a fatura em que as parcelas terminam em Contas ([ADR 0040](decisions/0040-custo-fixo-e-custo-minimo.md)).
 - [x] Empréstimos a outras pessoas, com quem deve e quanto, sem contar a devolução como receita ([ADR 0041](decisions/0041-emprestimos-a-outras-pessoas.md)).
+- [x] Reembolso total ou parcial de compras no cartão, descontado da despesa, com a etiqueta "Aguardando reembolso" ([ADR 0042](decisions/0042-reembolso-de-compras-no-cartao.md)).
 - [x] Meses sem renda planejada: o simulador julga só até o último mês com renda, e o Planejamento mostra até quando a reserva cobre as despesas ([ADR 0039](decisions/0039-meses-sem-renda.md)).
 - [x] Calendário com a receita e o gasto médios por dia e o limite de gasto de cada dia, que se ajusta ao longo do mês ([ADR 0036](decisions/0036-calendario-de-limite-diario.md)).
 - [x] Saldo disponível separado da reserva de emergência e dos investimentos sem liquidez, na Visão geral, em Contas, no Planejamento, no Simulador e no Calendário ([ADR 0037](decisions/0037-saldo-disponivel-reserva-e-investido.md)).
