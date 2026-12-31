@@ -13,6 +13,7 @@ import java.util.UUID;
  *
  * @param accountIds movimentações com alguma linha numa dessas contas; numa transferência, origem ou destino
  * @param q          trecho da descrição; em transferências, também do nome das contas
+ * @param awaitingRefund só compras que aguardam reembolso (ADR 0042)
  */
 public record MovementSearchRequest(
     LocalDate from,
@@ -22,7 +23,8 @@ public record MovementSearchRequest(
     UUID categoryId,
     String q,
     Integer page,
-    Integer size
+    Integer size,
+    boolean awaitingRefund
 ) {
   public static final int DEFAULT_SIZE = 50;
   public static final int MAX_SIZE = 100;

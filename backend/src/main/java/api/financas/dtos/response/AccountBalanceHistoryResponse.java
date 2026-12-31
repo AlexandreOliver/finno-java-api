@@ -28,14 +28,17 @@ public record AccountBalanceHistoryResponse(int year, List<AccountHistory> accou
   /**
    * @param month             mês como {@code "2026-01"}
    * @param balanceCents      saldo no fim do mês; no mês corrente, o saldo de agora
+   * @param changeCents       quanto o saldo mudou no mês; com um reembolso de compra de outro mês, difere da
+   *                          soma dos campos abaixo (ADR 0042)
    * @param revenueCents      receitas lançadas na conta no mês
-   * @param expenseCents      despesas lançadas na conta no mês, como valor positivo
+   * @param expenseCents      despesas lançadas na conta no mês, como valor positivo e sem o que foi reembolsado
    * @param transfersInCents  transferências recebidas no mês
    * @param transfersOutCents transferências enviadas no mês, como valor positivo
    */
   public record Point(
       String month,
       long balanceCents,
+      long changeCents,
       long revenueCents,
       long expenseCents,
       long transfersInCents,

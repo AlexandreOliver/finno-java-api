@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * Um item da lista unificada (ADR 0021). Receitas e despesas preenchem a conta e a categoria;
- * transferências preenchem a origem e o destino. Os campos do outro tipo vêm {@code null}.
+ * transferências preenchem a origem e o destino; reembolsos, só a conta. Os campos do outro tipo vêm {@code null}.
  *
  * @param amountCents valor nominal, positivo; o sentido vem de {@code type} e das contas. Numa compra
  *                    parcelada, o valor desta parcela (ADR 0025)
@@ -17,6 +17,9 @@ import java.util.UUID;
  *                    Numa compra parcelada, a data desta parcela
  * @param counterparty a outra pessoa, num empréstimo e nas devoluções e baixas dele (ADR 0041); {@code null} nas demais
  * @param installment parcela que este item representa; {@code null} quando não é parcelada
+ * @param refundedCents quanto deste item já foi reembolsado (ADR 0042); {@code amountCents} não o desconta
+ * @param purchaseRefundedCents quanto da compra inteira já foi reembolsado
+ * @param awaitingRefundCents quanto a compra inteira ainda aguarda de reembolso; zero sem a marca
  */
 public record MovementResponse(
     UUID id,
@@ -38,7 +41,10 @@ public record MovementResponse(
     String targetAccountLabel,
     AccountType targetAccountType,
     String counterparty,
-    Installment installment
+    Installment installment,
+    int refundedCents,
+    int purchaseRefundedCents,
+    int awaitingRefundCents
 ) {
   /**
    * Uma parcela de uma compra no cartão (ADR 0025). Editar ou excluir um item parcelado vale para a

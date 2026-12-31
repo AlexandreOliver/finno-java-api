@@ -17,7 +17,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** Lista unificada de receitas, despesas e transferências (ADR 0021). */
+/** Lista unificada de receitas, despesas, transferências e reembolsos (ADRs 0021 e 0042). */
 @RestController
 @RequestMapping("/api/v1/movements")
 @RequiredArgsConstructor
@@ -34,11 +34,12 @@ public class MovementController {
       @RequestParam(required = false) UUID categoryId,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) Integer page,
-      @RequestParam(required = false) Integer size
+      @RequestParam(required = false) Integer size,
+      @RequestParam(defaultValue = "false") boolean awaitingRefund
   ) {
     return movementService.findPage(
         owner,
-        new MovementSearchRequest(from, to, type, accountIds, categoryId, q, page, size)
+        new MovementSearchRequest(from, to, type, accountIds, categoryId, q, page, size, awaitingRefund)
     );
   }
 }

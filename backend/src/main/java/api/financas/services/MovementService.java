@@ -50,7 +50,8 @@ public class MovementService {
         request.type(),
         request.accountIds(),
         request.categoryId(),
-        SearchParams.searchOf(request.q())
+        SearchParams.searchOf(request.q()),
+        request.awaitingRefund()
     );
 
     MovementTotals totals = movementRepository.summarize(filter);
@@ -70,7 +71,8 @@ public class MovementService {
         (int) ((totals.count() + size - 1) / size),
         totals.revenueCents(),
         totals.expenseCents(),
-        totals.transfersCents()
+        totals.transfersCents(),
+        totals.refundsCents()
     );
   }
 
@@ -87,7 +89,8 @@ public class MovementService {
           source.getId(), source.getLabel(), source.getType(),
           target.getId(), target.getLabel(), target.getType(),
           movement.getCounterparty(),
-          null
+          null,
+          0, 0, 0
       );
     }
     AccountEntity account = item.getAccount();
@@ -101,11 +104,12 @@ public class MovementService {
         movement.getId(), movement.getKind(), movement.getDescription(), Math.abs(item.getAmount()),
         item.getOccurredAt(), movement.getTimeZone(),
         account.getId(), account.getLabel(), account.getType(),
-        category.getId(), category.getLabel(),
+        category == null ? null : category.getId(), category == null ? null : category.getLabel(),
         null, null, null,
         null, null, null,
         movement.getCounterparty(),
-        installment
+        installment,
+        item.getRefunded(), movement.refundedAmount(), movement.awaitedRefund()
     );
   }
 

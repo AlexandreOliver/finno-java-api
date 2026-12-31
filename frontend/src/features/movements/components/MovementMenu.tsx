@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { EllipsisVertical, Pencil, Trash2 } from 'lucide-react';
+import { EllipsisVertical, Pencil, Trash2, type LucideIcon } from 'lucide-react';
+
+export type MovementAction = { label: string; icon: LucideIcon; onClick: () => void };
 
 type MovementMenuProps = {
   /** Nome do lançamento, para os rótulos acessíveis. */
@@ -9,18 +11,20 @@ type MovementMenuProps = {
   disabled?: boolean;
   /** Ausente em transferências, que não são editadas. */
   onEdit?: () => void;
+  /** Outras ações, entre editar e excluir, como o reembolso (ADR 0042). */
+  extra?: MovementAction[];
   onDelete: () => void;
 };
 
 /** Altura máxima do menu, para decidir se ele abre para baixo ou para cima. */
-const MENU_HEIGHT = 150;
+const MENU_HEIGHT = 180;
 
 /**
  * Botão "⋮" de uma linha e o menu com editar e excluir, que pede confirmação ali mesmo (ADR 0032).
  * O menu usa posição fixa porque a tabela rola na horizontal e o cortaria; por isso fecha ao rolar.
  * Fecha também com Esc, clicando fora ou quando o foco sai dele.
  */
-export default function MovementMenu({ name, installment, disabled, onEdit, onDelete }: MovementMenuProps) {
+export default function MovementMenu({ name, installment, disabled, onEdit, extra = [], onDelete }: MovementMenuProps) {
   const [position, setPosition] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -143,6 +147,12 @@ export default function MovementMenu({ name, installment, disabled, onEdit, onDe
                   Editar
                 </button>
               )}
+              {extra.map(({ label, icon: Icon, onClick }) => (
+                <button aria-label={`${label}: ${name}`} className={item} key={label} onClick={() => run(onClick)} type="button">
+                  <Icon aria-hidden="true" size={15} />
+                  {label}
+                </button>
+              ))}
               <button aria-label={`Excluir ${name}`} className={`${item} text-finno-red`} onClick={() => setConfirming(true)} type="button">
                 <Trash2 aria-hidden="true" size={15} />
                 Excluir

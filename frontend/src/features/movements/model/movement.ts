@@ -1,11 +1,12 @@
 import type { AccountType } from '../../accounts/model/account';
 
 /** Espelha o enum `MovementKind` do backend (ADR 0020). */
-export type MovementType = 'ENTRADA' | 'SAIDA' | 'TRANSFERENCIA';
+export type MovementType = 'ENTRADA' | 'SAIDA' | 'TRANSFERENCIA' | 'REEMBOLSO';
 
 /**
  * Item de `GET /api/v1/movements` (ADR 0021). Receitas e despesas preenchem `account*` e
- * `category*`; transferências preenchem `sourceAccount*` e `targetAccount*`. Os campos do outro
+ * `category*`; transferências preenchem `sourceAccount*` e `targetAccount*`;
+ * reembolsos (ADR 0042), só `account*`, a conta em que o dinheiro entrou. Os campos do outro
  * tipo vêm `null`.
  */
 export interface Movement {
@@ -33,6 +34,24 @@ export interface Movement {
   counterparty?: string | null;
   /** Parcela que o item representa; `null` (ou ausente) quando não é parcelada (ADR 0025). */
   installment?: MovementInstallment | null;
+  /** Quanto deste item já foi reembolsado (ADR 0042); `amountCents` não o desconta. */
+  refundedCents?: number;
+  /** Quanto da compra inteira já foi reembolsado. */
+  purchaseRefundedCents?: number;
+  /** Quanto a compra inteira ainda aguarda de reembolso; zero sem a marca. */
+  awaitingRefundCents?: number;
+}
+
+/** O valor que conta nos totais: numa despesa, sem o que foi reembolsado (ADR 0042). */
+export function netAmountCents(movement: Movement): number {
+  return movement.amountCents - (movement.refundedCents ?? 0);
+}
+
+/** Quanto ainda pode ser reembolsado da compra inteira; zero no que não é compra no cartão (ADR 0042). */
+export function refundableCents(movement: Movement): number {
+  return movement.type === 'SAIDA' && movement.accountType === 'CREDIT_CARD'
+    ? (movement.installment?.totalAmountCents ?? movement.amountCents) - (movement.purchaseRefundedCents ?? 0)
+    : 0;
 }
 
 /** "Empréstimo" ou "Devolução" numa transferência com a conta de empréstimos; "Transferência" nas outras (ADR 0041). */
@@ -68,7 +87,9 @@ export interface MovementQuery {
   type?: MovementType;
   /** Uma ou mais contas; numa transferência, vale a de origem ou a de destino. Vazio não filtra. */
   accountIds?: string[];
-  /** Nunca encontra transferências. */
+  /** Só compras que aguardam reembolso (ADR 0042). */
+  awaitingRefund?: boolean;
+  /** Nunca encontra transferências nem reembolsos. */
   categoryId?: string;
   /** Trecho da descrição; em transferências, também do nome das contas. */
   q?: string;
@@ -86,4 +107,6 @@ export interface MovementPage {
   revenueCents: number;
   expenseCents: number;
   transfersCents: number;
+  /** Reembolsos do filtro; `expenseCents` já vem sem o reembolsado (ADR 0042). */
+  refundsCents?: number;
 }

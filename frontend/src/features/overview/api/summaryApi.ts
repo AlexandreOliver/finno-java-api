@@ -59,6 +59,7 @@ function isAccountBalanceHistory(value: unknown): value is AccountBalanceHistory
         && Number.isInteger(point.balanceCents)
         && Number.isInteger(point.revenueCents)
         && Number.isInteger(point.expenseCents)
+        && (point.changeCents === undefined || Number.isInteger(point.changeCents))
         && Number.isInteger(point.transfersInCents)
         && Number.isInteger(point.transfersOutCents)));
 }

@@ -58,6 +58,8 @@ export interface AccountMonthPoint {
   month: string;
   /** Antes da abertura, não conta o saldo inicial (ADR 0021). */
   balanceCents: number;
+  /** Quanto o saldo mudou no mês; falta enquanto a API publicada é a anterior aos reembolsos (ADR 0042). */
+  changeCents?: number;
   revenueCents: number;
   expenseCents: number;
   transfersInCents: number;

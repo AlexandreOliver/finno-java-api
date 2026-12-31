@@ -31,7 +31,7 @@ import java.util.UUID;
  * Faturas do cartão (ADR 0025). Cada linha do cartão cai na fatura que fecha depois dela: uma
  * linha antes do dia de fechamento do seu mês fica na fatura desse mês; no dia do fechamento ou
  * depois, na do mês seguinte. Transferências para o cartão são pagamentos e quitam as faturas da
- * mais antiga para a mais nova.
+ * mais antiga para a mais nova, e o crédito de uma fatura com mais estornos que compras quita as seguintes.
  */
 @Service
 @RequiredArgsConstructor
@@ -73,7 +73,7 @@ public class CardInvoiceService {
       itemsByMonth.computeIfAbsent(invoiceMonth(entry.getOccurredAt().toLocalDate(), closingDay), month -> new ArrayList<>())
           .add(new Item(
               movement.getId(),
-              transfer ? describeTransfer(movement) : movement.getDescription(),
+              describe(movement),
               movement.getCategory() == null ? null : movement.getCategory().getLabel(),
               entry.getOccurredAt(),
               -entry.getAmount(),
@@ -91,7 +91,8 @@ public class CardInvoiceService {
       YearMonth month = group.getKey();
       long total = group.getValue().stream().mapToLong(Item::amountCents).sum();
       long paid = total <= 0 ? total : Math.min(total, remainingPayments);
-      remainingPayments -= Math.max(paid, 0);
+      // O que os estornos passam das compras vira crédito para as faturas seguintes (ADR 0042).
+      remainingPayments -= paid;
       LocalDate closingOn = dayOf(month, closingDay);
       LocalDate dueOn = dueDay > closingDay ? dayOf(month, dueDay) : dayOf(month.plusMonths(1), dueDay);
       Status status = month.equals(openMonth) ? Status.OPEN
@@ -118,7 +119,13 @@ public class CardInvoiceService {
     return month.atDay(Math.min(day, month.lengthOfMonth()));
   }
 
-  private static String describeTransfer(MovementEntity movement) {
+  private static String describe(MovementEntity movement) {
+    if (movement.getKind() == MovementKind.REEMBOLSO) {
+      return "Reembolso de " + movement.getDescription();
+    }
+    if (movement.getKind() != MovementKind.TRANSFERENCIA) {
+      return movement.getDescription();
+    }
     if (movement.getCounterparty() != null) {
       return "Empréstimo a " + movement.getCounterparty();
     }

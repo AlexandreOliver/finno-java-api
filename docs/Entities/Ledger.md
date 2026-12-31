@@ -10,14 +10,16 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 |---------------|-----------------|----------------|-------------|
 | `id`          | `UUID`          | `uuid`         | O mesmo id que a API devolve em `/transactions` ou `/transfers`. |
 | `owner`       | `User`          | `owner_id`     | Dono da movimentação. |
-| `kind`        | `MovementKind`  | `varchar(20)`  | `ENTRADA`, `SAIDA` ou `TRANSFERENCIA`. |
+| `kind`        | `MovementKind`  | `varchar(20)`  | `ENTRADA`, `SAIDA`, `TRANSFERENCIA` ou `REEMBOLSO`. |
 | `description` | `String?`       | `varchar(200)` | Obrigatória em receitas e despesas; opcional em transferências. |
-| `category`    | `Category?`     | `category_id`  | Obrigatória em receitas e despesas; nula em transferências. |
+| `category`    | `Category?`     | `category_id`  | Obrigatória em receitas e despesas; nula em transferências e reembolsos. |
 | `amount`      | `Integer`       | `integer`      | Valor nominal, positivo, em centavos. |
 | `occurredAt`  | `LocalDateTime` | `occurred_at`  | Data e hora local em que aconteceu ([ADR 0011](../decisions/0011-data-hora-local-com-fuso.md)). Na API, `paidAt` ou `executedAt`. |
 | `timeZone`    | `String`        | `time_zone`    | Fuso IANA de quem registrou. |
 | `loan`        | `Movement?`     | `loan_id`      | O empréstimo que esta devolução ou baixa abate ([ADR 0041](../decisions/0041-emprestimos-a-outras-pessoas.md)). |
 | `counterparty` | `String?`      | `varchar(100)` | A outra pessoa, num empréstimo e nas devoluções e baixas dele. |
+| `refundOf`    | `Movement?`     | `refund_of_id` | A compra que este reembolso devolve ([ADR 0042](../decisions/0042-reembolso-de-compras-no-cartao.md)). |
+| `refundExpected` | `Integer?`   | `refund_expected` | Numa compra que aguarda reembolso, o total que deve ter voltado para a espera acabar. |
 | `createdAt`   | `Instant`       | `created_at`   | Momento do registro; desempata a ordem das transferências. |
 
 ## `LedgerEntry` (tabela `ledger_entries`)
@@ -28,6 +30,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 | `movement`   | `Movement`      | `movement_id` | Cabeçalho da linha; excluir o cabeçalho exclui as linhas. |
 | `account`    | `Account`       | `account_id`  | Conta cujo saldo a linha muda. |
 | `amount`     | `Integer`       | `integer`     | Positivo entra na conta, negativo sai; nunca zero. |
+| `refunded`   | `Integer`       | `integer`     | Quanto desta despesa já foi reembolsado; as somas de despesas o descontam. |
 | `occurredAt` | `LocalDateTime` | `occurred_at` | Cópia da data local do cabeçalho, para somar por conta e período. |
 
 ## Linhas de cada tipo
@@ -40,6 +43,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 | Empréstimo de R$ 10 | Conta `-1000`, A receber `+1000` |
 | Devolução de R$ 4 | A receber `-400`, Conta `+400` |
 | Baixa de R$ 6 (despesa) | A receber `-600` |
+| Reembolso de R$ 50 de uma compra no cartão | Conta ou cartão `+5000`; na linha da compra, `refunded` 5000 |
 
 ## Regras
 
@@ -53,12 +57,13 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 
 ## Lista unificada
 
-`GET /api/v1/movements` lista receitas, despesas e transferências numa só paginação, das mais recentes para as mais antigas, com empates desempatados pelo `id`. É a única listagem de movimentações da API ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)). Todos os parâmetros são opcionais e se combinam com "e". Cada item traz `type`, `description`, `amountCents`, `occurredAt` e `timeZone`; receitas e despesas preenchem `accountId`, `accountLabel`, `accountType`, `categoryId` e `categoryLabel`, e transferências preenchem `sourceAccount*` e `targetAccount*`, com `null` nos campos do outro tipo. `counterparty` traz a pessoa de um empréstimo.
+`GET /api/v1/movements` lista receitas, despesas e transferências numa só paginação, das mais recentes para as mais antigas, com empates desempatados pelo `id`. É a única listagem de movimentações da API ([ADR 0023](../decisions/0023-remocao-da-listagem-de-transacoes.md)). Todos os parâmetros são opcionais e se combinam com "e". Cada item traz `type`, `description`, `amountCents`, `occurredAt` e `timeZone`; receitas e despesas preenchem `accountId`, `accountLabel`, `accountType`, `categoryId` e `categoryLabel`, e transferências preenchem `sourceAccount*` e `targetAccount*`, com `null` nos campos do outro tipo. `counterparty` traz a pessoa de um empréstimo. Reembolsos preenchem só a conta. Numa despesa, `amountCents` é o valor cheio, `refundedCents` é a parte do item já reembolsada, e `purchaseRefundedCents` e `awaitingRefundCents` valem para a compra inteira.
 
 | Parâmetro | Efeito |
 |---|---|
 | `from`, `to` | Datas `YYYY-MM-DD`, inclusivas, comparadas com a data local. Data inicial posterior à final responde `400`. |
-| `type` | `ENTRADA`, `SAIDA` ou `TRANSFERENCIA`. |
+| `type` | `ENTRADA`, `SAIDA`, `TRANSFERENCIA` ou `REEMBOLSO`. |
+| `awaitingRefund` | `true` traz só as compras que aguardam reembolso. |
 | `accountId` | Movimentações com linha nessa conta; numa transferência, origem ou destino. Pode ser repetido (`accountId=a&accountId=b`) para encontrar as de qualquer uma das contas ([ADR 0032](../decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)). |
 | `categoryId` | Só receitas e despesas dessa categoria; nunca transferências. |
 | `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas, com `%` e `_` valendo como texto, até 200 caracteres; em transferências, também do nome da conta de origem ou de destino; nos empréstimos, também do nome da pessoa. |
@@ -66,7 +71,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 
 Valores fora desses limites, `type` desconhecido ou id que não é UUID respondem `400`. Conta ou categoria de outro usuário não geram erro: o resultado só vem vazio.
 
-A resposta traz `items`, `page`, `size`, `totalElements`, `totalPages`, `revenueCents`, `expenseCents` e `transfersCents`, todos do filtro inteiro. Transferências não entram em receitas nem em despesas. O motivo e as alternativas estão na [ADR 0021](../decisions/0021-saldo-por-conta-e-lista-unificada.md).
+A resposta traz `items`, `page`, `size`, `totalElements`, `totalPages`, `revenueCents`, `expenseCents` (sem o reembolsado), `transfersCents` e `refundsCents`, todos do filtro inteiro. Transferências não entram em receitas nem em despesas. O motivo e as alternativas estão na [ADR 0021](../decisions/0021-saldo-por-conta-e-lista-unificada.md).
 
 ## Migração dos dados
 

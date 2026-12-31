@@ -63,11 +63,11 @@ class MovementServiceTest {
     LocalDate to = LocalDate.of(2026, 12, 31);
     MovementFilter filter = new MovementFilter(
         owner.getId(), from.atStartOfDay(), to.plusDays(1).atStartOfDay(), null, List.of(wallet.getId()), null, "a b"
-    );
-    when(movementRepository.summarize(filter)).thenReturn(new MovementTotals(2, 0, 4_200, 15_000));
+    , false);
+    when(movementRepository.summarize(filter)).thenReturn(new MovementTotals(2, 0, 4_200, 15_000, 0));
     when(movementRepository.findPage(filter, 0, 50)).thenReturn(List.of(expense.firstEntry(), transfer.firstEntry()));
 
-    var result = movementService.findPage(owner, new MovementSearchRequest(from, to, null, List.of(wallet.getId()), null, "  a   b ", null, null));
+    var result = movementService.findPage(owner, new MovementSearchRequest(from, to, null, List.of(wallet.getId()), null, "  a   b ", null, null, false));
 
     assertEquals(2, result.totalElements());
     assertEquals(1, result.totalPages());
@@ -92,9 +92,9 @@ class MovementServiceTest {
 
   @Test
   void keepsTotalsButSkipsTheQueryForPagesPastTheEnd() {
-    when(movementRepository.summarize(any())).thenReturn(new MovementTotals(3, 1, 2, 3));
+    when(movementRepository.summarize(any())).thenReturn(new MovementTotals(3, 1, 2, 3, 0));
 
-    var result = movementService.findPage(owner(), new MovementSearchRequest(null, null, null, null, null, null, 1, 3));
+    var result = movementService.findPage(owner(), new MovementSearchRequest(null, null, null, null, null, null, 1, 3, false));
 
     assertTrue(result.items().isEmpty());
     assertEquals(3, result.totalElements());
@@ -105,7 +105,7 @@ class MovementServiceTest {
   void passesTheKindFilter() {
     when(movementRepository.summarize(any())).thenReturn(MovementTotals.EMPTY);
 
-    movementService.findPage(owner(), new MovementSearchRequest(null, null, MovementKind.TRANSFERENCIA, null, null, null, null, null));
+    movementService.findPage(owner(), new MovementSearchRequest(null, null, MovementKind.TRANSFERENCIA, null, null, null, null, null, false));
 
     verify(movementRepository).summarize(argThat(filter -> filter.kind() == MovementKind.TRANSFERENCIA));
   }
@@ -114,13 +114,13 @@ class MovementServiceTest {
   void rejectsInvalidParameters() {
     UserEntity owner = owner();
     assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
-        new MovementSearchRequest(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1), null, null, null, null, null, null)));
+        new MovementSearchRequest(LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1), null, null, null, null, null, null, false)));
     assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
-        new MovementSearchRequest(null, null, null, null, null, null, -1, null)));
+        new MovementSearchRequest(null, null, null, null, null, null, -1, null, false)));
     assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
-        new MovementSearchRequest(null, null, null, null, null, null, null, 101)));
+        new MovementSearchRequest(null, null, null, null, null, null, null, 101, false)));
     assertThrows(ResponseStatusException.class, () -> movementService.findPage(owner,
-        new MovementSearchRequest(null, null, null, null, null, "x".repeat(201), null, null)));
+        new MovementSearchRequest(null, null, null, null, null, "x".repeat(201), null, null, false)));
     verifyNoInteractions(movementRepository);
   }
 

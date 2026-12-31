@@ -5,7 +5,7 @@ import { formatBRL, formatShortMonth } from '../../../shared/lib/format';
 import type { Category, TransactionType } from '../../finance/model';
 import GoalRingList from '../../goals/components/GoalRingList';
 import type { GoalProgress } from '../../goals/model/goal';
-import type { Movement } from '../../movements/model/movement';
+import { netAmountCents, type Movement } from '../../movements/model/movement';
 import {
   averageBefore,
   changeText,
@@ -72,7 +72,7 @@ export default function CategoryDetail({
     { label: `Em ${stats.year - 1}`, value: formatBRL(previous) },
     { label: `Contra ${stats.year - 1}`, value: yearChange ?? '—', tone: changeTone(type, total, previous) },
   ];
-  const top = (transactions.data ?? []).slice().sort((a, b) => b.amountCents - a.amountCents).slice(0, 5);
+  const top = (transactions.data ?? []).filter(movement => netAmountCents(movement) > 0).sort((a, b) => netAmountCents(b) - netAmountCents(a)).slice(0, 5);
 
   async function confirmDelete() {
     setBusy(true);
@@ -223,7 +223,7 @@ export default function CategoryDetail({
                   </span>
                   <span className="block truncate text-[11px] text-finno-muted">{movement.accountLabel}</span>
                 </span>
-                <span className="num shrink-0 text-[13px]">{formatBRL(movement.amountCents)}</span>
+                <span className="num shrink-0 text-[13px]">{formatBRL(netAmountCents(movement))}</span>
               </li>
             ))}
           </ul>

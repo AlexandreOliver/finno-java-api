@@ -1,8 +1,8 @@
 import { ArrowLeftRight, Tag, Trash2 } from 'lucide-react';
 import { formatBRL } from '../../../shared/lib/format';
-import type { Movement, MovementPage } from '../../movements/model/movement';
+import { netAmountCents, type Movement, type MovementPage } from '../../movements/model/movement';
 
-export type Totals = Pick<MovementPage, 'revenueCents' | 'expenseCents' | 'transfersCents'>;
+export type Totals = Pick<MovementPage, 'revenueCents' | 'expenseCents' | 'transfersCents' | 'refundsCents'>;
 
 type MovementTotalsProps = {
   /** Totais do filtro inteiro, vindos da API. */
@@ -25,10 +25,10 @@ function signedTotal(cents: number): string {
   return cents === 0 ? formatBRL(0) : formatBRL(cents, { signed: true });
 }
 
-/** Soma por tipo; uma parcela entra com o valor dela, não com o da compra. */
+/** Soma por tipo, sem o reembolsado das despesas (ADR 0042); uma parcela entra com o valor dela, não com o da compra. */
 export function sumMovements(movements: Movement[]): Totals {
-  const sum = (type: Movement['type']) => movements.reduce((total, item) => (item.type === type ? total + item.amountCents : total), 0);
-  return { revenueCents: sum('ENTRADA'), expenseCents: sum('SAIDA'), transfersCents: sum('TRANSFERENCIA') };
+  const sum = (type: Movement['type']) => movements.reduce((total, item) => (item.type === type ? total + netAmountCents(item) : total), 0);
+  return { revenueCents: sum('ENTRADA'), expenseCents: sum('SAIDA'), transfersCents: sum('TRANSFERENCIA'), refundsCents: sum('REEMBOLSO') };
 }
 
 /**
@@ -44,8 +44,10 @@ export default function MovementTotals({
   // Parcelas da mesma compra são um lançamento só na exclusão.
   const deleteCount = new Set(selected.map(item => item.id)).size;
   const hasInstallments = selected.some(item => item.installment);
-  // Uma categoria serve a um tipo só, e transferências não têm: seleção misturada não oferece a troca.
-  const canChangeCategory = hasSelection && selected[0].type !== 'TRANSFERENCIA' && selected.every(item => item.type === selected[0].type);
+  // Uma categoria serve a um tipo só, e transferências e reembolsos não têm: seleção misturada não oferece a troca.
+  const canChangeCategory = hasSelection && (selected[0].type === 'ENTRADA' || selected[0].type === 'SAIDA') && selected.every(item => item.type === selected[0].type);
+  // Reembolsos só ganham lugar quando há algum: já estão descontados das saídas.
+  const refunds = shown.refundsCents ?? 0;
   const quietButton = 'h-8 rounded-md px-2.5 text-xs text-finno-muted hover:text-finno-ink disabled:opacity-50';
   const neutralButton = 'inline-flex h-8 items-center gap-1.5 rounded-md bg-finno-raised px-2.5 text-xs font-semibold text-finno-ink hover:brightness-125';
   const redButton = 'inline-flex h-8 items-center gap-1.5 rounded-md bg-finno-red/15 px-2.5 text-xs font-semibold text-finno-red hover:bg-finno-red/25';
@@ -96,12 +98,13 @@ export default function MovementTotals({
           </div>
         )}
       </div>
-      {/* No celular, uma linha por total (nome à esquerda, valor à direita); a partir de sm, três colunas. */}
-      <dl className="grid gap-1 sm:grid-cols-3 sm:gap-2">
+      {/* No celular, uma linha por total (nome à esquerda, valor à direita); a partir de sm, em colunas. */}
+      <dl className={`grid gap-1 sm:gap-2 ${refunds > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
         {[
           { label: 'Entradas', value: signedTotal(shown.revenueCents), tone: 'text-finno-green' },
           { label: 'Saídas', value: signedTotal(-shown.expenseCents), tone: 'text-finno-red' },
           { label: 'Transferências', value: formatBRL(shown.transfersCents), tone: 'text-finno-ink' },
+          ...(refunds > 0 ? [{ label: 'Reembolsos', value: formatBRL(refunds), tone: 'text-finno-ink' }] : []),
         ].map(item => (
           <div className="flex items-baseline justify-between gap-3 sm:block" key={item.label}>
             <dt className="text-xs text-finno-muted">{item.label}</dt>

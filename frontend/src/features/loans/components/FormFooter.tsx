@@ -1,6 +1,6 @@
 type FormFooterProps = { error: string; label: string; submitting: boolean; onCancel: () => void };
 
-/** Erro e botões no pé dos formulários de empréstimo. */
+/** Erro e botões no pé dos formulários de empréstimo e de reembolso. */
 export default function FormFooter({ error, label, submitting, onCancel }: FormFooterProps) {
   return (
     <>

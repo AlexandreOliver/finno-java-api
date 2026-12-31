@@ -18,7 +18,7 @@ import java.util.UUID;
 
 /**
  * Cabeçalhos do livro-razão (ADR 0020). Somas de receitas e despesas saem daqui, pelas linhas:
- * uma compra parcelada conta cada parcela no mês dela (ADR 0025).
+ * uma compra parcelada conta cada parcela no mês dela (ADR 0025), e a parte reembolsada não conta (ADR 0042).
  */
 public interface MovementRepository extends JpaRepository<MovementEntity, UUID>, MovementSearch {
 
@@ -27,7 +27,7 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
    * presente. Transferências ficam de fora.
    */
   @Query("""
-      select new api.financas.persistence.summary.SummaryProjections$KindTotal(movement.kind, sum(abs(entry.amount)))
+      select new api.financas.persistence.summary.SummaryProjections$KindTotal(movement.kind, sum(abs(entry.amount) - entry.refunded))
       from LedgerEntryEntity entry
       join entry.movement movement
       where movement.owner.id = :ownerId
@@ -45,7 +45,7 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
   /** Soma por categoria das receitas ou despesas do período, pela data de cada linha, da maior para a menor. */
   @Query("""
       select new api.financas.persistence.summary.SummaryProjections$CategoryTotal(
-          category.id, category.label, sum(abs(entry.amount)))
+          category.id, category.label, sum(abs(entry.amount) - entry.refunded))
       from LedgerEntryEntity entry
       join entry.movement movement
       join movement.category category
@@ -54,7 +54,8 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
         and entry.occurredAt >= :fromAt
         and entry.occurredAt < :toExclusive
       group by category.id, category.label
-      order by sum(abs(entry.amount)) desc, category.label
+      having sum(abs(entry.amount) - entry.refunded) > 0
+      order by sum(abs(entry.amount) - entry.refunded) desc, category.label
       """)
   List<CategoryTotal> sumByCategory(
       @Param("ownerId") UUID ownerId,
@@ -83,6 +84,16 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
   boolean existsByCategory_Id(UUID categoryId);
 
   boolean existsByLoan_Id(UUID loanId);
+
+  /** Os reembolsos de uma compra, do mais antigo para o mais recente (ADR 0042). */
+  List<MovementEntity> findAllByRefundOf_IdOrderByOccurredAt(UUID purchaseId);
+
+  /** A compra de um reembolso do usuário. */
+  @Query("""
+      select movement.refundOf.id from MovementEntity movement
+      where movement.id = :refundId and movement.owner.id = :ownerId and movement.refundOf is not null
+      """)
+  Optional<UUID> findRefundedPurchaseId(@Param("refundId") UUID refundId, @Param("ownerId") UUID ownerId);
 
   /** Os empréstimos do usuário (ADR 0041): as transferências para a conta "A receber", dos mais recentes para os mais antigos. */
   @Query("""
