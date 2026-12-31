@@ -60,7 +60,7 @@ describe('cartão de crédito', () => {
       openedOn: '2026-12-20',
       closingDay: 6,
       dueDay: 13,
-      emergencyReserve: false, countsAsAvailable: false,
+      emergencyReserve: false, countsAsAvailable: false, wealthTreatment: 'AVAILABLE',
     }));
     expect(screen.queryByLabelText(/reserva de emergência/i)).toBeNull();
   });
@@ -84,7 +84,7 @@ describe('cartão de crédito', () => {
       openedOn: '2026-12-20',
       closingDay: null,
       dueDay: null,
-      emergencyReserve: true, countsAsAvailable: false,
+      emergencyReserve: true, countsAsAvailable: false, wealthTreatment: 'NET_WORTH_ONLY',
     }));
   });
 

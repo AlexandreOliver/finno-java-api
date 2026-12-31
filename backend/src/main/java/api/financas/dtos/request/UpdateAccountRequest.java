@@ -1,5 +1,6 @@
 package api.financas.dtos.request;
 
+import api.financas.enums.WealthTreatment;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -16,6 +17,8 @@ import java.time.LocalDate;
  * @param emergencyReserve    faz parte da reserva de emergência (ADR 0030); nulo mantém como está
  * @param countsAsAvailable   conta como saldo disponível (ADR 0037); nulo mantém como está, e marcar a
  *                            conta como reserva o desliga
+ * @param wealthTreatment     disponível, só patrimônio ou fora dele (ADR 0043); nulo mantém como está e o que
+ *                            {@code countsAsAvailable} pedir
  */
 public record UpdateAccountRequest(
     @NotBlank @Size(max = 100) String label,
@@ -25,5 +28,6 @@ public record UpdateAccountRequest(
     Integer closingDay,
     Integer dueDay,
     Boolean emergencyReserve,
-    Boolean countsAsAvailable
+    Boolean countsAsAvailable,
+    WealthTreatment wealthTreatment
 ) { }

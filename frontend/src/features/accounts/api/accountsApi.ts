@@ -19,7 +19,8 @@ function isAccount(value: unknown): value is Account {
     && (value.closingDay === null || Number.isInteger(value.closingDay))
     && (value.dueDay === null || Number.isInteger(value.dueDay))
     && typeof value.emergencyReserve === 'boolean'
-    && typeof value.countsAsAvailable === 'boolean';
+    && typeof value.countsAsAvailable === 'boolean'
+    && [undefined, 'AVAILABLE', 'NET_WORTH_ONLY', 'OUTSIDE'].includes(value.wealthTreatment as string | undefined);
 }
 
 function isCardInvoices(value: unknown): value is CardInvoices {

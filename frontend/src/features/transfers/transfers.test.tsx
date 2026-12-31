@@ -53,6 +53,7 @@ describe('TransferForm', () => {
     render(
       <TransferForm
         accounts={accounts}
+        categories={[]}
         feedback=""
         feedbackType="success"
         initialSourceId={extra.initialSourceId}

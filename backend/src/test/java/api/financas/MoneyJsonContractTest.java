@@ -6,6 +6,7 @@ import api.financas.dtos.request.SaveTransferRequest;
 import api.financas.dtos.response.AccountResponse;
 import api.financas.dtos.response.TransferResponse;
 import api.financas.enums.AccountType;
+import api.financas.enums.WealthTreatment;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
@@ -63,7 +64,7 @@ class MoneyJsonContractTest {
   void writesCentsAsIntegers() {
     String json = jsonMapper.writeValueAsString(
         new AccountResponse(UUID.fromString(ACCOUNT_ID), "Nubank", AccountType.BANK, null, -1550, 0, 2000,
-            LocalDate.of(2026, 1, 15), null, null, false, false)
+            LocalDate.of(2026, 1, 15), null, null, false, false, WealthTreatment.AVAILABLE)
     );
 
     assertTrue(json.contains("\"balanceCents\":-1550"), json);
@@ -81,7 +82,7 @@ class MoneyJsonContractTest {
     String json = jsonMapper.writeValueAsString(new TransferResponse(
         UUID.fromString(ACCOUNT_ID), UUID.fromString(ACCOUNT_ID), "Nubank", AccountType.BANK,
         UUID.fromString(OTHER_ACCOUNT_ID), "Espécie", AccountType.CASH, 100, null,
-        LocalDateTime.of(2026, 12, 20, 14, 35), "America/Sao_Paulo"
+        LocalDateTime.of(2026, 12, 20, 14, 35), "America/Sao_Paulo", null, null
     ));
     assertTrue(json.contains("\"executedAt\":\"2026-12-20T14:35\""), json);
     assertTrue(json.contains("\"timeZone\":\"America/Sao_Paulo\""), json);

@@ -106,7 +106,10 @@ public class DailyBudgetService {
   }
 
   private static Entry toEntry(CalendarEntry row, boolean outside) {
-    int installments = row.installments().intValue();
+    // Uma recarga tem duas linhas, mas não é parcelada (ADR 0043).
+    boolean topUp = row.kind() == MovementKind.TRANSFERENCIA;
+    int installments = topUp ? 1 : row.installments().intValue();
+    String description = row.description() == null ? "Recarga" : row.description();
     CalendarEntryKind kind;
     if (outside) {
       kind = row.kind() == MovementKind.ENTRADA ? CalendarEntryKind.OUTSIDE_INCOME : CalendarEntryKind.OUTSIDE_EXPENSE;
@@ -118,7 +121,7 @@ public class DailyBudgetService {
     // A parcela k fica k meses depois da compra (ADR 0025).
     int installment = installments == 1 ? 1
         : (int) ChronoUnit.MONTHS.between(YearMonth.from(row.purchasedAt()), YearMonth.from(row.occurredAt())) + 1;
-    return new Entry(kind, row.description(), row.categoryLabel(), Math.abs(row.amount()), false, installment, installments);
+    return new Entry(kind, description, row.categoryLabel(), Math.abs(row.amount()), false, installment, installments);
   }
 
   private static long sum(List<Entry> entries, CalendarEntryKind kind) {

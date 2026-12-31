@@ -5,6 +5,7 @@ import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.enums.MovementKind;
+import api.financas.enums.WealthTreatment;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.LedgerEntryRepository;
 import api.financas.persistence.MovementRepository;
@@ -179,8 +180,9 @@ class SummaryServiceTest {
     AccountEntity reserve = account(owner, "CDB", AccountType.INVESTMENT, 40_000);
     reserve.setEmergencyReserve(true);
     AccountEntity liquid = account(owner, "Caixinha", AccountType.INVESTMENT, 5_000);
-    liquid.setCountsAsAvailable(true);
+    liquid.setWealthTreatment(WealthTreatment.AVAILABLE);
     AccountEntity invested = account(owner, "Tesouro", AccountType.INVESTMENT, 30_000);
+    invested.setWealthTreatment(WealthTreatment.NET_WORTH_ONLY);
     AccountEntity card = account(owner, "Cartão", AccountType.CREDIT_CARD, -10_000);
     when(accountRepository.findAllByOwner_IdOrderByCreatedAtAsc(owner.getId()))
         .thenReturn(List.of(bank, reserve, liquid, invested, card));

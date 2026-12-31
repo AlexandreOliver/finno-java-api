@@ -59,6 +59,8 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   painel que troca a categoria dos marcados de uma vez, quando são todos do mesmo tipo ([ADR 0035](../docs/decisions/0035-troca-de-categoria-em-lote.md)). Transferências aparecem
   com a marca "⇄ Transferência", o caminho entre as contas e o valor sem sinal,
   porque não mudam o total ([ADR 0007](../docs/decisions/0007-transferencias-entre-locais.md)).
+  A recarga de uma conta fora do patrimônio aparece como a despesa que é, com a categoria, e o que se lança nessa
+  conta fica em cinza, porque não soma ([ADR 0043](../docs/decisions/0043-tratamento-das-contas.md)).
   "Nova transação" e "Transferir" abrem o painel lateral; a edição de uma
   transação também (data e hora, valor positivo, momento não futuro; a edição
   mantém o fuso original). Editar e excluir ficam no menu "⋮" de cada linha;
@@ -87,8 +89,9 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   as compras de cada uma, as futuras recolhidas, e o total das parcelas dos
   próximos meses, com a fatura em que elas terminam. "Nova conta" (`Banco`, `Investimento`, `Espécie` ou `Cartão`, saldo
   inicial e data de abertura; no cartão, valor devido e dias de fechamento e
-  vencimento; fora do cartão, a caixa "É reserva de emergência", e a conta marcada
-  mostra "Reserva de emergência" embaixo do nome), "Editar" e "Transferir" abrem o painel lateral; a
+  vencimento; fora do cartão, a escolha entre "Disponível", "Só patrimônio" e
+  "Fora do patrimônio" ([ADR 0043](../docs/decisions/0043-tratamento-das-contas.md)) e, em "Só patrimônio", a caixa "É reserva de emergência"; o que não é
+  comum no tipo aparece embaixo do nome), "Editar" e "Transferir" abrem o painel lateral; a
   exclusão pede confirmação, e a API só a aceita com saldo zero e sem lançamentos
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
   "Emprestar" registra dinheiro emprestado a uma pessoa, com sugestão dos nomes já usados. A conta

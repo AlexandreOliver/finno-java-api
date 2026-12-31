@@ -14,6 +14,7 @@ import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
+import api.financas.enums.WealthTreatment;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.MovementRepository;
@@ -74,6 +75,7 @@ public class LoanService {
     Map<UUID, AccountEntity> accounts = lockAccounts(owner, request.accountId(), receivableId);
     AccountEntity source = accounts.get(request.accountId());
     requireNotReceivable(source);
+    AccountService.requireInNetWorth(source);
 
     MovementEntity loan = movement(
         owner, MovementKind.TRANSFERENCIA, request.amountCents(), request.description(), request.lentAt(), zone);
@@ -92,6 +94,7 @@ public class LoanService {
     Map<UUID, AccountEntity> accounts = lockAccounts(owner, request.accountId(), receivableId);
     AccountEntity target = accounts.get(request.accountId());
     requireNotReceivable(target);
+    AccountService.requireInNetWorth(target);
 
     MovementEntity repayment = movement(owner, MovementKind.TRANSFERENCIA, request.amountCents(),
         loan.getDescription(), request.receivedAt(), zone);
@@ -138,6 +141,7 @@ public class LoanService {
     account.setOwner(owner);
     account.setLabel(availableLabel(owner));
     account.setType(AccountType.RECEIVABLE);
+    account.setWealthTreatment(WealthTreatment.NET_WORTH_ONLY);
     account.setBalance(0);
     account.setOpeningBalance(0);
     // A mesma abertura da conta de origem, para não mudar o primeiro mês do gasto médio (ADR 0030).

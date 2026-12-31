@@ -3,11 +3,15 @@ package api.financas.services;
 import api.financas.dtos.request.SaveTransferRequest;
 import api.financas.dtos.response.TransferResponse;
 import api.financas.entity.AccountEntity;
+import api.financas.entity.CategoryEntity;
 import api.financas.entity.LedgerEntryEntity;
 import api.financas.entity.MovementEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.MovementKind;
+import api.financas.enums.TransactionType;
+import api.financas.enums.WealthTreatment;
 import api.financas.persistence.AccountRepository;
+import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.MovementRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -30,7 +34,8 @@ import java.util.stream.Stream;
  *
  * <p>Uma transferência debita a origem e credita o destino pelo mesmo valor, na mesma
  * transação de banco. A soma dos saldos do usuário não muda, e nada é registrado como
- * receita ou despesa.</p>
+ * receita ou despesa. A exceção é a recarga, para uma conta fora do patrimônio: tem categoria e conta como
+ * despesa (ADR 0043).</p>
  *
  * <p>No livro-razão (ADR 0020), é um cabeçalho do tipo {@code TRANSFERENCIA} com duas linhas:
  * negativa na origem e positiva no destino, que somam zero.</p>
@@ -43,6 +48,7 @@ public class TransferService {
 
   private final MovementRepository movementRepository;
   private final AccountRepository accountRepository;
+  private final CategoryRepository categoryRepository;
 
   /** {@code from} e {@code to} são datas locais inclusivas, comparadas com a data local de cada transferência. */
   @Transactional(readOnly = true)
@@ -69,11 +75,17 @@ public class TransferService {
 
     Map<UUID, AccountEntity> accounts = lockAccounts(owner, request.sourceAccountId(), request.targetAccountId());
     accounts.values().forEach(LoanService::requireNotReceivable);
+    if (accounts.get(request.sourceAccountId()).getWealthTreatment() == WealthTreatment.OUTSIDE) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "O dinheiro de uma conta fora do patrimônio não volta. Se a recarga foi um engano, exclua-a.");
+    }
+    CategoryEntity category = topUpCategory(owner, accounts.get(request.targetAccountId()), request.categoryId());
 
     MovementEntity transfer = new MovementEntity();
     transfer.setOwner(owner);
     transfer.setKind(MovementKind.TRANSFERENCIA);
     transfer.setAmount(amountInCents);
+    transfer.setCategory(category);
     transfer.setDescription(normalizeDescription(request.description()));
     transfer.setOccurredAt(OccurrenceTime.toMinutes(request.executedAt()));
     transfer.setTimeZone(zone.getId());
@@ -100,6 +112,30 @@ public class TransferService {
     LedgerPosting.reverse(transfer, accounts);
     accountRepository.saveAll(accounts.values());
     movementRepository.delete(transfer);
+  }
+
+  /**
+   * A categoria da despesa, numa recarga: a transferência para uma conta fora do patrimônio (ADR 0043). Nas
+   * outras, nula, porque o dinheiro continua sendo do usuário.
+   */
+  private CategoryEntity topUpCategory(UserEntity owner, AccountEntity target, UUID categoryId) {
+    if (target.getWealthTreatment() != WealthTreatment.OUTSIDE) {
+      if (categoryId != null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Só uma transferência para uma conta fora do patrimônio tem categoria.");
+      }
+      return null;
+    }
+    if (categoryId == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Transferir para esta conta é uma despesa. Escolha uma categoria.");
+    }
+    CategoryEntity category = categoryRepository.findVisibleById(categoryId, owner.getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
+    if (category.getAppliesTo() != TransactionType.SAIDA) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escolha uma categoria de despesa.");
+    }
+    return category;
   }
 
   /**
@@ -153,7 +189,9 @@ public class TransferService {
         transfer.getAmount(),
         transfer.getDescription(),
         transfer.getOccurredAt(),
-        transfer.getTimeZone()
+        transfer.getTimeZone(),
+        transfer.getCategory() == null ? null : transfer.getCategory().getId(),
+        transfer.getCategory() == null ? null : transfer.getCategory().getLabel()
     );
   }
 }

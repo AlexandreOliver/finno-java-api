@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import { useAsync } from '../../../shared/lib/useAsync';
-import { moneyAccounts, type Account } from '../../accounts/model/account';
+import { netWorthAccounts, type Account } from '../../accounts/model/account';
 import { fetchLoans } from '../api/loansApi';
 import { peopleOf, type SaveLoanInput } from '../model/loan';
 import FormFooter from './FormFooter';
@@ -22,7 +22,7 @@ type LoanFormProps = {
 export default function LoanForm({
   accounts: allAccounts, initialAccountId, onSubmit, onCancel, now = nowLocalDateTime(), timeZone = browserTimeZone(),
 }: LoanFormProps) {
-  const accounts = moneyAccounts(allAccounts);
+  const accounts = netWorthAccounts(allAccounts);
   // Sem a lista, o formulário continua servindo: só não sugere nomes.
   const people = peopleOf(useAsync(fetchLoans, []).data ?? []);
   const [person, setPerson] = useState('');

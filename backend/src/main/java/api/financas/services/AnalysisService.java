@@ -109,6 +109,7 @@ public class AnalysisService {
         .filter(found -> found.getOwner().getId().equals(owner.getId()))
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Local não encontrado."));
     LoanService.requireNotReceivable(account);
+    AccountService.requireInNetWorth(account);
     CategoryEntity category = categoryRepository.findVisibleById(request.categoryId(), owner.getId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
     if (category.getAppliesTo() != TransactionType.SAIDA) {
@@ -378,17 +379,20 @@ public class AnalysisService {
     Set<UUID> reserveAccounts = new HashSet<>();
     Set<UUID> investedAccounts = new HashSet<>();
     Set<UUID> receivableAccounts = new HashSet<>();
+    Set<UUID> netWorthAccounts = new HashSet<>();
     for (AccountEntity account : accounts) {
+      if (account.bucket() != MoneyBucket.OUTSIDE) {
+        netWorthAccounts.add(account.getId());
+      }
       switch (account.bucket()) {
         case RESERVE -> reserveAccounts.add(account.getId());
         case INVESTED -> investedAccounts.add(account.getId());
         case RECEIVABLE -> receivableAccounts.add(account.getId());
-        case AVAILABLE -> { }
+        case AVAILABLE, OUTSIDE -> { }
       }
     }
     List<AnalysisEntry> entries = ledgerEntryRepository.findForAnalysis(owner.getId(), loadFrom.atStartOfDay(), toExclusive);
-    Map<YearMonth, Long> realizedEnd = endBalances(accounts, entries, earliest, last,
-        ledgerEntryRepository.sumFrom(owner.getId(), toExclusive), account -> true);
+    Map<YearMonth, Long> realizedEnd = endBalancesIn(owner, netWorthAccounts, accounts, entries, earliest, last, toExclusive);
     Map<YearMonth, Long> realizedReserveEnd = endBalancesIn(owner, reserveAccounts, accounts, entries, earliest, last, toExclusive);
     Map<YearMonth, Long> realizedInvestedEnd = endBalancesIn(owner, investedAccounts, accounts, entries, earliest, last, toExclusive);
     Map<YearMonth, Long> realizedReceivableEnd =
@@ -405,6 +409,13 @@ public class AnalysisService {
         } else if (investedAccounts.contains(entry.accountId())) {
           investedTransfers.merge(month, (long) entry.amount(), Long::sum);
         }
+        // Só uma recarga tem categoria: é despesa da conta de origem (ADR 0043).
+        if (entry.categoryId() == null) {
+          continue;
+        }
+      }
+      // O que cai ou é gasto fora do patrimônio não é receita nem despesa (ADR 0043).
+      if (!netWorthAccounts.contains(entry.accountId())) {
         continue;
       }
       long amount = Math.abs((long) entry.amount()) - entry.refunded();
@@ -414,7 +425,7 @@ public class AnalysisService {
       }
       TransactionType type = entry.kind() == MovementKind.ENTRADA ? TransactionType.ENTRADA : TransactionType.SAIDA;
       flows.add(new Flow(entry.occurredAt().toLocalDate(), type, entry.accountId(), entry.categoryId(),
-          amount, entry.installments() > 1, false, entry.recurring() > 0));
+          amount, entry.kind() != MovementKind.TRANSFERENCIA && entry.installments() > 1, false, entry.recurring() > 0));
     }
     for (PendingAmount pending : plannedItemService.pendingAmounts(owner, loadFrom, loadTo, timeZone)) {
       flows.add(new Flow(pending.date(), pending.type(), pending.accountId(), pending.categoryId(),

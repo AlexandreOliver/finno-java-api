@@ -1063,7 +1063,7 @@ describe('accounts', () => {
       institutionName: 'Banco Teste',
       openingBalanceCents: -8000,
       openedOn: '2026-06-15',
-      emergencyReserve: false, countsAsAvailable: false, closingDay: null,
+      emergencyReserve: false, countsAsAvailable: false, wealthTreatment: 'AVAILABLE', closingDay: null,
       dueDay: null,
     });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
@@ -1089,7 +1089,7 @@ describe('accounts', () => {
       institutionName: null,
       openingBalanceCents: 25000,
       openedOn: '2026-01-01',
-      emergencyReserve: false, countsAsAvailable: false, closingDay: null,
+      emergencyReserve: false, countsAsAvailable: false, wealthTreatment: 'AVAILABLE', closingDay: null,
       dueDay: null,
     });
     // 250 iniciais − 100 da feira.

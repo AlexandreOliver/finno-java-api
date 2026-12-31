@@ -1,5 +1,5 @@
 import { formatBRL } from '../../../shared/lib/format';
-import { isOutsideAvailable, splitBalance, type Account } from '../model/account';
+import { isOutsideAvailable, isOutsideNetWorth, splitBalance, type Account } from '../model/account';
 
 interface BalanceSummaryProps {
   accounts: Account[];
@@ -63,9 +63,11 @@ function DividedSummary({ accounts, types }: BalanceSummaryProps & { types: { la
 /**
  * Faixa com o total e como ele está dividido entre bancos, investimentos e espécie, com uma barra de
  * proporção. Transferências mudam a divisão, nunca o total (ADR 0007). Havendo cartões, a fatura
- * devida até o mês corrente entra como dívida e desconta do total (ADR 0025).
+ * devida até o mês corrente entra como dívida e desconta do total (ADR 0025). As contas fora do patrimônio
+ * não entram (ADR 0043).
  */
-export default function BalanceSummary({ accounts }: BalanceSummaryProps) {
+export default function BalanceSummary({ accounts: allAccounts }: BalanceSummaryProps) {
+  const accounts = allAccounts.filter(account => !isOutsideNetWorth(account));
   const cash = sumCents(accounts.filter(account => account.type === 'CASH'));
   const bank = sumCents(accounts.filter(account => account.type === 'BANK'));
   const investments = accounts.filter(account => account.type === 'INVESTMENT');

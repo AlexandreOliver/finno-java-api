@@ -10,6 +10,6 @@ public enum CalendarEntryKind {
   COMMITTED,
   /** Receita numa conta fora do disponível, como um rendimento da reserva: não muda o limite (ADR 0037). */
   OUTSIDE_INCOME,
-  /** Despesa paga por uma conta fora do disponível, como uma emergência: não muda o limite (ADR 0037). */
+  /** Despesa paga por uma conta fora do disponível, como uma emergência ou uma passagem: não muda o limite (ADR 0037). */
   OUTSIDE_EXPENSE
 }

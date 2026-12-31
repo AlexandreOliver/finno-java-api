@@ -3,6 +3,7 @@ package api.financas.persistence;
 import api.financas.entity.LedgerEntryEntity;
 import api.financas.entity.MovementEntity;
 import api.financas.enums.MovementKind;
+import api.financas.enums.WealthTreatment;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -82,10 +83,16 @@ public class MovementSearchImpl implements MovementSearch {
 
     query.multiselect(
             criteriaBuilder.count(entry),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.ENTRADA)),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.SAIDA)),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.TRANSFERENCIA)),
-            criteriaBuilder.sumAsLong(amountOf(criteriaBuilder, entry, movement, MovementKind.REEMBOLSO))
+            criteriaBuilder.sumAsLong(amountWhen(criteriaBuilder, entry,
+                criteriaBuilder.and(criteriaBuilder.equal(movement.get("kind"), MovementKind.ENTRADA), inNetWorth(criteriaBuilder, entry)))),
+            criteriaBuilder.sumAsLong(amountWhen(criteriaBuilder, entry, criteriaBuilder.or(
+                criteriaBuilder.and(criteriaBuilder.equal(movement.get("kind"), MovementKind.SAIDA), inNetWorth(criteriaBuilder, entry)),
+                isTopUp(criteriaBuilder, movement)))),
+            criteriaBuilder.sumAsLong(amountWhen(criteriaBuilder, entry, criteriaBuilder.and(
+                criteriaBuilder.equal(movement.get("kind"), MovementKind.TRANSFERENCIA),
+                criteriaBuilder.isNull(movement.get("category"))))),
+            criteriaBuilder.sumAsLong(amountWhen(criteriaBuilder, entry,
+                criteriaBuilder.equal(movement.get("kind"), MovementKind.REEMBOLSO)))
         )
         .where(predicates(criteriaBuilder, query, entry, movement, filter));
 
@@ -116,7 +123,11 @@ public class MovementSearchImpl implements MovementSearch {
     predicates.add(criteriaBuilder.greaterThanOrEqualTo(entry.<LocalDateTime>get("occurredAt"), filter.fromAt()));
     predicates.add(criteriaBuilder.lessThan(entry.<LocalDateTime>get("occurredAt"), filter.toExclusive()));
     if (filter.kind() != null) {
-      predicates.add(criteriaBuilder.equal(movement.get("kind"), filter.kind()));
+      Predicate sameKind = criteriaBuilder.equal(movement.get("kind"), filter.kind());
+      // Uma recarga é transferência e também despesa: aparece nos dois filtros (ADR 0043).
+      predicates.add(filter.kind() == MovementKind.SAIDA
+          ? criteriaBuilder.or(sameKind, isTopUp(criteriaBuilder, movement))
+          : sameKind);
     }
     if (filter.accountIds() != null && !filter.accountIds().isEmpty()) {
       // Numa transferência, vale a origem ou o destino; nos outros tipos, a conta da própria linha.
@@ -164,17 +175,28 @@ public class MovementSearchImpl implements MovementSearch {
     return predicates.toArray(Predicate[]::new);
   }
 
-  /** O valor da linha, sem sinal e sem o que foi reembolsado (ADR 0042), quando a movimentação é do tipo informado; zero quando não é. */
-  private static Expression<Integer> amountOf(
+  /** O valor da linha, sem sinal e sem o que foi reembolsado (ADR 0042), quando a condição vale; zero quando não vale. */
+  private static Expression<Integer> amountWhen(
       CriteriaBuilder criteriaBuilder,
       Root<LedgerEntryEntity> entry,
-      Join<LedgerEntryEntity, MovementEntity> movement,
-      MovementKind kind
+      Predicate condition
   ) {
     return criteriaBuilder.<Integer>selectCase()
-        .when(criteriaBuilder.equal(movement.get("kind"), kind), criteriaBuilder.diff(
+        .when(condition, criteriaBuilder.diff(
             criteriaBuilder.abs(entry.<Integer>get("amount")), entry.<Integer>get("refunded")))
         .otherwise(0);
+  }
+
+  /** O que se lança numa conta fora do patrimônio só muda o saldo dela (ADR 0043). */
+  private static Predicate inNetWorth(CriteriaBuilder criteriaBuilder, Root<LedgerEntryEntity> entry) {
+    return criteriaBuilder.notEqual(entry.get("account").get("wealthTreatment"), WealthTreatment.OUTSIDE);
+  }
+
+  /** Uma transferência com categoria, que é despesa (ADR 0043). */
+  private static Predicate isTopUp(CriteriaBuilder criteriaBuilder, Join<LedgerEntryEntity, MovementEntity> movement) {
+    return criteriaBuilder.and(
+        criteriaBuilder.equal(movement.get("kind"), MovementKind.TRANSFERENCIA),
+        criteriaBuilder.isNotNull(movement.get("category")));
   }
 
   /** Faz {@code %} e {@code _} digitados pelo usuário valerem como texto, não como curinga. */

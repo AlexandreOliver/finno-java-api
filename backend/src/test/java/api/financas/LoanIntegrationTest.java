@@ -75,7 +75,7 @@ class LoanIntegrationTest {
   void seed() {
     owner = user();
     bank = accountService.create(owner, new CreateAccountRequest(
-        "Conta", AccountType.BANK, "Banco", 100_000, thisMonth.minusMonths(2).atDay(1), null, null, null, null));
+        "Conta", AccountType.BANK, "Banco", 100_000, thisMonth.minusMonths(2).atDay(1), null, null, null, null, null));
     others = categoryRepository.findSystemByLabel("Outros").orElseThrow();
   }
 
@@ -182,19 +182,19 @@ class LoanIntegrationTest {
     assertStatus(HttpStatus.BAD_REQUEST, () -> transactionService.create(owner, expense));
     assertStatus(HttpStatus.BAD_REQUEST, () -> transactionService.update(owner, settled.settlements().getFirst().id(), expense));
     assertStatus(HttpStatus.BAD_REQUEST, () -> transferService.create(
-        owner, new SaveTransferRequest(receivable, bank.id(), 100, now, TIME_ZONE, null)));
+        owner, new SaveTransferRequest(receivable, bank.id(), 100, now, TIME_ZONE, null, null)));
     assertStatus(HttpStatus.BAD_REQUEST, () -> loanService.create(
         owner, new SaveLoanRequest(receivable, 100, now, TIME_ZONE, "Ana", null)));
     assertStatus(HttpStatus.BAD_REQUEST, () -> accountService.create(owner, new CreateAccountRequest(
-        "Outra", AccountType.RECEIVABLE, null, 0, thisMonth.atDay(1), null, null, null, null)));
+        "Outra", AccountType.RECEIVABLE, null, 0, thisMonth.atDay(1), null, null, null, null, null)));
     assertStatus(HttpStatus.BAD_REQUEST, () -> accountService.update(owner, receivable, new UpdateAccountRequest(
-        "Outra", null, 500, thisMonth.atDay(1), null, null, null, null)));
+        "Outra", null, 500, thisMonth.atDay(1), null, null, null, null, null)));
   }
 
   @Test
   void usesAnotherNameWhenTheUserAlreadyHasAnAccountCalledLikeThat() {
     accountService.create(owner, new CreateAccountRequest(
-        "a receber", AccountType.BANK, null, 0, thisMonth.atDay(1), null, null, null, null));
+        "a receber", AccountType.BANK, null, 0, thisMonth.atDay(1), null, null, null, null, null));
     lend("João", 1_000);
     assertEquals("A receber 2", accountOf(AccountType.RECEIVABLE).label());
   }

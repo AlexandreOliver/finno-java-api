@@ -50,6 +50,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 - O saldo guardado de cada conta (`accounts.balance`) é sempre o saldo inicial mais a soma das suas linhas. Toda gravação aplica as linhas nos saldos, ou as desfaz antes de editar ou excluir, na mesma transação de banco e com as contas travadas na ordem do id (`LedgerPosting`).
 - Tudo que é por conta sai das linhas: saldo, variação no mês, transferências recebidas e enviadas, saldo total ao longo do ano. No total, as duas linhas de uma transferência se anulam.
 - Receitas, despesas e despesas por categoria saem dos cabeçalhos, sempre filtrando o tipo, nas consultas do `MovementRepository`.
+- Uma transferência com categoria é uma recarga ([ADR 0043](../decisions/0043-tratamento-das-contas.md)): soma nas despesas, e não nas transferências, e aparece nos filtros `SAIDA` e `TRANSFERENCIA`. As linhas de contas fora do patrimônio não somam em receitas nem despesas.
 - As rotas de transações só encontram cabeçalhos `ENTRADA` e `SAIDA`; as de transferências, só `TRANSFERENCIA`. O id de uma não funciona na outra (`404`).
 - Uma conta com qualquer linha não pode ser excluída ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)); uma categoria usada por algum cabeçalho também não ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 - Não há restrição de uma linha por conta em cada movimentação: uma compra parcelada no cartão tem uma linha por parcela, cada uma no seu mês, e as linhas de meses futuros já entram no saldo guardado ([ADR 0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)). O saldo mostrado pela API as desconta (`upcomingCents`).
@@ -65,7 +66,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 | `type` | `ENTRADA`, `SAIDA`, `TRANSFERENCIA` ou `REEMBOLSO`. |
 | `awaitingRefund` | `true` traz só as compras que aguardam reembolso. |
 | `accountId` | Movimentações com linha nessa conta; numa transferência, origem ou destino. Pode ser repetido (`accountId=a&accountId=b`) para encontrar as de qualquer uma das contas ([ADR 0032](../decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)). |
-| `categoryId` | Só receitas e despesas dessa categoria; nunca transferências. |
+| `categoryId` | Só receitas, despesas e recargas dessa categoria; nunca as outras transferências. |
 | `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas, com `%` e `_` valendo como texto, até 200 caracteres; em transferências, também do nome da conta de origem ou de destino; nos empréstimos, também do nome da pessoa. |
 | `timeZone` | Fuso IANA de quem consulta, para saber qual é o mês corrente. Ausente, vale o fuso mais adiantado, e no último dia do mês a lista já traz as parcelas do seguinte. |
 | `page`, `size` | Página a partir de `0`; de `1` a `100` itens (padrão `50`). |

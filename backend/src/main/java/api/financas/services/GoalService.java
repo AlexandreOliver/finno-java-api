@@ -332,8 +332,10 @@ public class GoalService {
     return accounts.stream().filter(account -> account.bucket() == bucket).map(AccountEntity::getId).collect(Collectors.toSet());
   }
 
+  /** As contas do patrimônio fora do disponível; as receitas das que estão fora dele já não entram nos totais (ADR 0043). */
   private static Set<UUID> outsideAvailable(List<AccountEntity> accounts) {
-    return accounts.stream().filter(account -> account.bucket() != MoneyBucket.AVAILABLE)
+    return accounts.stream()
+        .filter(account -> account.bucket() != MoneyBucket.AVAILABLE && account.bucket() != MoneyBucket.OUTSIDE)
         .map(AccountEntity::getId).collect(Collectors.toSet());
   }
 
@@ -449,7 +451,8 @@ public class GoalService {
     LocalDateTime toExclusive = to.plusDays(1).atStartOfDay();
     Map<TransactionType, Long> byKind = new HashMap<>();
     for (KindTotal row : movementRepository.sumRevenueAndExpense(owner.getId(), fromAt, toExclusive)) {
-      byKind.put(typeOf(row.kind()), row.totalCents());
+      // As recargas somam com as despesas (ADR 0043).
+      byKind.merge(typeOf(row.kind()), row.totalCents(), Long::sum);
     }
     Map<TransactionType, Map<UUID, Long>> byCategory = new HashMap<>();
     for (TransactionType type : TransactionType.values()) {

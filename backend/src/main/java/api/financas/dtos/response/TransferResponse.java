@@ -20,5 +20,8 @@ public record TransferResponse(
     /** Data e hora local com minutos, como "2026-12-20T14:35" (ADR 0011). */
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm")
     LocalDateTime executedAt,
-    String timeZone
+    String timeZone,
+    /** A categoria da despesa, numa recarga; nula nas demais (ADR 0043). */
+    UUID categoryId,
+    String categoryLabel
 ) { }

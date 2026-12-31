@@ -2,11 +2,14 @@ package api.financas.entity;
 
 import api.financas.enums.AccountType;
 import api.financas.enums.MoneyBucket;
+import api.financas.enums.WealthTreatment;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.ToString;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -64,7 +67,16 @@ public class AccountEntity {
   @Column(name = "emergency_reserve", nullable = false)
   private boolean emergencyReserve;
 
-  /** Conta como saldo disponível; só num investimento que não é reserva (ADR 0037). */
+  /** Se conta no disponível, só no patrimônio ou em nenhum dos dois (ADR 0043). */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "wealth_treatment", nullable = false, length = 20)
+  private WealthTreatment wealthTreatment = WealthTreatment.AVAILABLE;
+
+  /**
+   * Cópia do tratamento para a versão anterior da API: verdadeiro só num investimento disponível. Quem decide é
+   * {@link #wealthTreatment} (ADR 0043).
+   */
+  @Setter(AccessLevel.NONE)
   @Column(name = "counts_as_available", nullable = false)
   private boolean countsAsAvailable;
 
@@ -74,6 +86,12 @@ public class AccountEntity {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  /** Muda o tratamento e a cópia dele que a versão anterior da API lê. */
+  public void setWealthTreatment(WealthTreatment wealthTreatment) {
+    this.wealthTreatment = wealthTreatment;
+    this.countsAsAvailable = type == AccountType.INVESTMENT && wealthTreatment == WealthTreatment.AVAILABLE;
+  }
+
   /** Em qual parte do patrimônio o saldo entra (ADR 0037). */
   public MoneyBucket bucket() {
     if (type == AccountType.RECEIVABLE) {
@@ -82,7 +100,11 @@ public class AccountEntity {
     if (emergencyReserve) {
       return MoneyBucket.RESERVE;
     }
-    return type == AccountType.INVESTMENT && !countsAsAvailable ? MoneyBucket.INVESTED : MoneyBucket.AVAILABLE;
+    return switch (wealthTreatment) {
+      case AVAILABLE -> MoneyBucket.AVAILABLE;
+      case NET_WORTH_ONLY -> MoneyBucket.INVESTED;
+      case OUTSIDE -> MoneyBucket.OUTSIDE;
+    };
   }
 
 }

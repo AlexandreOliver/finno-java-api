@@ -6,6 +6,7 @@ import api.financas.dtos.response.AccountResponse;
 import api.financas.entity.AccountEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
+import api.financas.enums.WealthTreatment;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.LedgerEntryRepository;
 import api.financas.persistence.PlannedItemRepository;
@@ -72,6 +73,9 @@ public class AccountService {
     requireReserveAllowed(request.type(), reserve);
     boolean available = Boolean.TRUE.equals(request.countsAsAvailable());
     requireAvailableAllowed(request.type(), reserve, available);
+    WealthTreatment treatment = request.wealthTreatment() == null
+        ? defaultTreatment(request.type(), reserve, available) : request.wealthTreatment();
+    requireTreatmentAllowed(request.type(), reserve, treatment);
     if (accountRepository.existsWithLabelAndInstitution(
         owner.getId(), label, institutionName == null ? "" : institutionName)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
@@ -81,6 +85,7 @@ public class AccountService {
     AccountEntity account = new AccountEntity();
     account.setLabel(label);
     account.setType(request.type());
+    account.setWealthTreatment(treatment);
     account.setInstitutionName(institutionName);
     account.setBalance(request.openingBalanceCents());
     account.setOpeningBalance(request.openingBalanceCents());
@@ -88,7 +93,6 @@ public class AccountService {
     account.setClosingDay(request.closingDay());
     account.setDueDay(request.dueDay());
     account.setEmergencyReserve(reserve);
-    account.setCountsAsAvailable(available);
     account.setCreatedAt(now);
     account.setUpdatedAt(now);
     account.setOwner(owner);
@@ -121,10 +125,10 @@ public class AccountService {
     requireCardDays(account.getType(), request.closingDay(), request.dueDay());
     boolean reserve = request.emergencyReserve() == null ? account.isEmergencyReserve() : request.emergencyReserve();
     requireReserveAllowed(account.getType(), reserve);
-    boolean available = request.countsAsAvailable() == null
-        ? account.isCountsAsAvailable() && !reserve
-        : request.countsAsAvailable();
-    requireAvailableAllowed(account.getType(), reserve, available);
+    requireAvailableAllowed(account.getType(), reserve, Boolean.TRUE.equals(request.countsAsAvailable()));
+    WealthTreatment treatment = treatmentAfter(account, request, reserve);
+    requireTreatmentAllowed(account.getType(), reserve, treatment);
+    requireTreatmentChangeAllowed(account, treatment);
     if (accountRepository.existsWithLabelAndInstitutionExcept(
         owner.getId(), accountId, label, institutionName == null ? "" : institutionName)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, DUPLICATED_ACCOUNT);
@@ -145,7 +149,7 @@ public class AccountService {
     account.setClosingDay(request.closingDay());
     account.setDueDay(request.dueDay());
     account.setEmergencyReserve(reserve);
-    account.setCountsAsAvailable(available);
+    account.setWealthTreatment(treatment);
     account.setBalance(balance);
     account.setUpdatedAt(Instant.now());
 
@@ -221,6 +225,59 @@ public class AccountService {
     }
   }
 
+  /** Sem uma escolha, só os investimentos e a reserva ficam fora do disponível (ADR 0043). */
+  private static WealthTreatment defaultTreatment(AccountType type, boolean reserve, boolean available) {
+    return reserve || (type == AccountType.INVESTMENT && !available)
+        ? WealthTreatment.NET_WORTH_ONLY : WealthTreatment.AVAILABLE;
+  }
+
+  /**
+   * O tratamento depois da edição. Sem um explícito, mantém o atual, mas a reserva vai para só patrimônio, a
+   * conta que deixa de ser reserva volta ao padrão do tipo, e {@code countsAsAvailable} ainda decide num investimento.
+   */
+  private static WealthTreatment treatmentAfter(AccountEntity account, UpdateAccountRequest request, boolean reserve) {
+    if (request.wealthTreatment() != null) {
+      return request.wealthTreatment();
+    }
+    boolean reserveChanged = reserve != account.isEmergencyReserve();
+    boolean chosen = account.getType() == AccountType.INVESTMENT && request.countsAsAvailable() != null
+        && account.getWealthTreatment() != WealthTreatment.OUTSIDE;
+    return reserve || reserveChanged || chosen
+        ? defaultTreatment(account.getType(), reserve, Boolean.TRUE.equals(request.countsAsAvailable()))
+        : account.getWealthTreatment();
+  }
+
+  /** A dívida do cartão sempre desconta do disponível, e a reserva conta só no patrimônio (ADR 0043). */
+  private static void requireTreatmentAllowed(AccountType type, boolean reserve, WealthTreatment treatment) {
+    if (type == AccountType.CREDIT_CARD && treatment != WealthTreatment.AVAILABLE) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O cartão de crédito sempre conta no saldo disponível.");
+    }
+    if (reserve && treatment != WealthTreatment.NET_WORTH_ONLY) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reserva de emergência conta só no patrimônio.");
+    }
+  }
+
+  /**
+   * Entrar ou sair de fora do patrimônio muda o que é despesa: com lançamentos ou planejados na conta, os meses
+   * passados deixariam de bater (ADR 0043). A conta está travada, então nenhum lançamento entra no meio.
+   */
+  private void requireTreatmentChangeAllowed(AccountEntity account, WealthTreatment treatment) {
+    boolean crosses = (account.getWealthTreatment() == WealthTreatment.OUTSIDE) != (treatment == WealthTreatment.OUTSIDE);
+    if (crosses && (ledgerEntryRepository.existsByAccount_Id(account.getId())
+        || plannedItemRepository.existsByAccount_Id(account.getId()))) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Esta conta já tem lançamentos ou planejados e não pode entrar no patrimônio nem sair dele.");
+    }
+  }
+
+  /** Empréstimos, reembolsos, planejados e o simulador só usam dinheiro que está no patrimônio (ADR 0043). */
+  static void requireInNetWorth(AccountEntity account) {
+    if (account.getWealthTreatment() == WealthTreatment.OUTSIDE) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Uma conta fora do patrimônio só recebe recargas e os lançamentos dela.");
+    }
+  }
+
   /** O cartão precisa dos dias de fechamento e de vencimento, de 1 a 31; os outros tipos, não os têm (ADR 0025). */
   private static void requireCardDays(AccountType type, Integer closingDay, Integer dueDay) {
     if (type != AccountType.CREDIT_CARD) {
@@ -263,7 +320,8 @@ public class AccountService {
         account.getClosingDay(),
         account.getDueDay(),
         account.isEmergencyReserve(),
-        account.isCountsAsAvailable()
+        account.isCountsAsAvailable(),
+        account.getWealthTreatment()
     );
   }
 }

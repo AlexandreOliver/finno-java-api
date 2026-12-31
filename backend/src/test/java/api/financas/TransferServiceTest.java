@@ -7,6 +7,7 @@ import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.enums.MovementKind;
 import api.financas.persistence.AccountRepository;
+import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.MovementRepository;
 import api.financas.services.TransferService;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,9 @@ class TransferServiceTest {
 
   @Mock
   private AccountRepository accountRepository;
+
+  @Mock
+  private CategoryRepository categoryRepository;
 
   @InjectMocks
   private TransferService transferService;
@@ -131,7 +135,7 @@ class TransferServiceTest {
         1000,
         LocalDateTime.now(ZONE).plusDays(1),
         TIME_ZONE,
-        null
+        null, null
     );
 
     ResponseStatusException exception = assertThrows(
@@ -236,7 +240,7 @@ class TransferServiceTest {
 
   private static SaveTransferRequest request(UUID sourceId, UUID targetId, int amountCents, String description) {
     return new SaveTransferRequest(
-        sourceId, targetId, amountCents, LocalDateTime.now(ZONE).minusHours(1), TIME_ZONE, description
+        sourceId, targetId, amountCents, LocalDateTime.now(ZONE).minusHours(1), TIME_ZONE, description, null
     );
   }
 

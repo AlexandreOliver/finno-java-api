@@ -1,11 +1,13 @@
 package api.financas.dtos.response;
 
 import api.financas.enums.AccountType;
+import api.financas.enums.WealthTreatment;
 
 import java.time.LocalDate;
 import java.util.UUID;
 
 /**
+ * @param wealthTreatment     se conta no disponível, só no patrimônio ou em nenhum dos dois (ADR 0043)
  * @param balanceCents        saldo atual em centavos (ADR 0010); pode ser negativo. Não conta as
  *                            parcelas de meses futuros (ADR 0025).
  * @param upcomingCents       soma das parcelas de meses futuros, já lançadas mas ainda não no
@@ -29,5 +31,6 @@ public record AccountResponse(
     Integer closingDay,
     Integer dueDay,
     boolean emergencyReserve,
-    boolean countsAsAvailable
+    boolean countsAsAvailable,
+    WealthTreatment wealthTreatment
 ) { }

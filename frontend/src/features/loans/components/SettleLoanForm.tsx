@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
-import { moneyAccounts, type Account } from '../../accounts/model/account';
+import { netWorthAccounts, type Account } from '../../accounts/model/account';
 import type { Category } from '../../finance/model';
 import { repayLoan, writeOffLoan } from '../api/loansApi';
 import type { Loan } from '../model/loan';
@@ -24,7 +24,7 @@ type SettleLoanFormProps = {
 export default function SettleLoanForm({
   loan, kind, accounts: allAccounts, categories, onSubmit, onCancel, now = nowLocalDateTime(), timeZone = browserTimeZone(),
 }: SettleLoanFormProps) {
-  const accounts = moneyAccounts(allAccounts);
+  const accounts = netWorthAccounts(allAccounts);
   const expenses = categories.filter(category => category.appliesTo === 'SAIDA');
   const repaying = kind === 'repay';
   const [amount, setAmount] = useState((loan.outstandingCents / 100).toFixed(2).replace('.', ','));

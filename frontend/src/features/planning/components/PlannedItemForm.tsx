@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { formatBRL, formatDayMonth, parseAmountToCents } from '../../../shared/lib/format';
 import { MAX_INSTALLMENTS, splitInstallments } from '../../../shared/lib/installments';
-import { moneyAccounts } from '../../accounts/model/account';
+import { netWorthAccounts } from '../../accounts/model/account';
 import type { Account, Category, TransactionType } from '../../finance/model';
 import type { PlannedFrequency, PlannedItem, SavePlannedItemInput } from '../model/planned';
 
@@ -36,7 +36,7 @@ const centsToInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',
  * de uma vez no cartão pode ser parcelada, como uma compra.
  */
 export default function PlannedItemForm({ accounts: allAccounts, categories, editing, onSubmit, onCancel, today }: PlannedItemFormProps) {
-  const accounts = moneyAccounts(allAccounts);
+  const accounts = netWorthAccounts(allAccounts);
   const firstCategory = (type: TransactionType) => categories.find(category => category.appliesTo === type)?.id ?? '';
   const [type, setType] = useState<TransactionType>(editing?.type ?? 'SAIDA');
   const [amount, setAmount] = useState(editing ? centsToInput(editing.amountCents) : '');

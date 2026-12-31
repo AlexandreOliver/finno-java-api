@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
-import { moneyAccounts, type Account } from '../../accounts/model/account';
-import { accountTypeLabel, distinctInstitution } from '../../finance/model';
+import { isOutsideNetWorth, moneyAccounts, netWorthAccounts, type Account } from '../../accounts/model/account';
+import { accountTypeLabel, distinctInstitution, type Category } from '../../finance/model';
 import type { SaveTransferInput } from '../model/transfer';
 
 interface TransferFormProps {
   accounts: Account[];
+  /** Para a despesa de uma recarga (ADR 0043). */
+  categories: Category[];
   isSubmitting: boolean;
   feedback: string;
   feedbackType: 'error' | 'success';
@@ -35,10 +37,12 @@ function accountOptionLabel(account: Account): string {
 
 /**
  * Formulário para mover dinheiro entre locais do usuário, dentro do painel lateral (ADR 0022).
- * Não cria receita nem despesa e não muda o total; só redistribui os saldos (ADR 0007).
+ * Não cria receita nem despesa e não muda o total; só redistribui os saldos (ADR 0007). Para uma conta fora
+ * do patrimônio, a transferência é uma recarga: pede a categoria e conta como despesa (ADR 0043).
  */
 export default function TransferForm({
   accounts: allAccounts,
+  categories,
   isSubmitting,
   feedback,
   feedbackType,
@@ -52,13 +56,17 @@ export default function TransferForm({
   timeZone = browserTimeZone(),
 }: TransferFormProps) {
   const accounts = moneyAccounts(allAccounts);
-  const source = accounts.find(account => account.id === initialSourceId) ?? accounts[0];
+  /** De uma conta fora do patrimônio o dinheiro não volta. */
+  const sources = netWorthAccounts(allAccounts);
+  const source = sources.find(account => account.id === initialSourceId) ?? sources[0];
   const [sourceAccountId, setSourceAccountId] = useState(source?.id ?? '');
   const [targetAccountId, setTargetAccountId] = useState(
     accounts.find(account => account.id === initialTargetId && account !== source)?.id
       ?? accounts.find(account => account !== source)?.id
       ?? '',
   );
+  const [categoryId, setCategoryId] = useState('');
+  const isTopUp = accounts.some(account => account.id === targetAccountId && isOutsideNetWorth(account));
   const [amount, setAmount] = useState(
     initialAmountCents ? (initialAmountCents / 100).toFixed(2).replace('.', ',') : '',
   );
@@ -72,6 +80,9 @@ export default function TransferForm({
     }
     if (amountCents === null || amountCents <= 0 || amountCents > MAX_AMOUNT_CENTS) {
       return 'Informe um valor positivo, como 150,00.';
+    }
+    if (isTopUp && !categoryId) {
+      return 'Escolha a categoria da despesa.';
     }
     // Mesmo formato dos dois lados, então a comparação de texto respeita a ordem.
     if (!executedAt || executedAt > now) {
@@ -96,6 +107,7 @@ export default function TransferForm({
       executedAt,
       timeZone,
       description: description.trim() || null,
+      ...(isTopUp ? { categoryId } : {}),
     });
     if (saved) {
       setAmount('');
@@ -111,7 +123,7 @@ export default function TransferForm({
         <label className="block text-xs text-finno-muted">
           Origem
           <select className="field mt-1" onChange={event => setSourceAccountId(event.target.value)} value={sourceAccountId}>
-            {accounts.map(account => (
+            {sources.map(account => (
               <option key={account.id} value={account.id}>{accountOptionLabel(account)}</option>
             ))}
           </select>
@@ -125,6 +137,19 @@ export default function TransferForm({
             ))}
           </select>
         </label>
+
+        {isTopUp && (
+          <label className="block text-xs text-finno-muted">
+            Categoria da despesa
+            <select className="field mt-1" name="category" onChange={event => setCategoryId(event.target.value)} value={categoryId}>
+              <option value="">Escolha uma categoria</option>
+              {categories.filter(category => category.appliesTo === 'SAIDA').map(category => (
+                <option key={category.id} value={category.id}>{category.label}</option>
+              ))}
+            </select>
+            <span className="mt-1 block text-[11px]">Conta como despesa agora. O que você gastar nessa conta não conta de novo.</span>
+          </label>
+        )}
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
           <label className="block text-xs text-finno-muted">

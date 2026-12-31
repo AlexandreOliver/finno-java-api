@@ -103,7 +103,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
   /**
    * Somas de cada categoria em cada mês entre as datas, pela data local de cada linha, só das
    * movimentações do tipo indicado (receita ou despesa). Cada parcela conta no mês dela; as
-   * despesas vêm negativas. Só pares de categoria e mês com linhas aparecem (ADR 0031).
+   * despesas vêm negativas e incluem as recargas (ADR 0043). Só pares de categoria e mês com linhas aparecem (ADR 0031).
    */
   @Query("""
       select new api.financas.persistence.summary.SummaryProjections$CategoryMonthTotal(
@@ -116,7 +116,9 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       join entry.movement movement
       join movement.category category
       where movement.owner.id = :ownerId
-        and movement.kind = :kind
+        and entry.account.wealthTreatment <> api.financas.enums.WealthTreatment.OUTSIDE
+        and (movement.kind = :kind
+          or (:kind = api.financas.enums.MovementKind.SAIDA and movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA))
         and entry.occurredAt >= :fromAt
         and entry.occurredAt < :toAt
       group by category.id, category.label, extract(year from entry.occurredAt), extract(month from entry.occurredAt)
@@ -159,7 +161,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
   /**
    * Receitas e despesas entre as datas, linha a linha, para o calendário (ADR 0036): cada parcela na
    * data dela, com o total de parcelas da compra e se o lançamento veio de um planejado. O reembolsado já vem
-   * descontado, e o que foi reembolsado por inteiro não aparece (ADR 0042).
+   * descontado, e o que foi reembolsado por inteiro não aparece (ADR 0042). As recargas aparecem uma vez, pela
+   * linha de origem (ADR 0043).
    */
   @Query("""
       select new api.financas.persistence.summary.CalendarEntry(
@@ -177,7 +180,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       join entry.movement movement
       join movement.category category
       where movement.owner.id = :ownerId
-        and movement.kind in (api.financas.enums.MovementKind.ENTRADA, api.financas.enums.MovementKind.SAIDA)
+        and (movement.kind in (api.financas.enums.MovementKind.ENTRADA, api.financas.enums.MovementKind.SAIDA)
+          or (movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA and entry.amount < 0))
         and entry.amount + entry.refunded <> 0
         and entry.occurredAt >= :fromAt
         and entry.occurredAt < :toAt
@@ -188,13 +192,6 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
       @Param("fromAt") LocalDateTime fromAt,
       @Param("toAt") LocalDateTime toAt
   );
-
-  /** Soma das linhas do usuário a partir de uma data. */
-  @Query("""
-      select coalesce(sum(entry.amount), 0) from LedgerEntryEntity entry
-      where entry.account.owner.id = :ownerId and entry.occurredAt >= :fromAt
-      """)
-  long sumFrom(@Param("ownerId") UUID ownerId, @Param("fromAt") LocalDateTime fromAt);
 
   /**
    * Saldo das transferências que entraram nas contas indicadas (menos as que saíram) entre as datas:
