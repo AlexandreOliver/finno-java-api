@@ -47,6 +47,7 @@ Decisões arquiteturais significativas devem ser registradas como ADR (*Architec
 - [ADR 0041: Empréstimos a outras pessoas](0041-emprestimos-a-outras-pessoas.md)
 - [ADR 0042: Reembolso de compras no cartão](0042-reembolso-de-compras-no-cartao.md)
 - [ADR 0043: Disponível, só patrimônio ou fora do patrimônio](0043-tratamento-das-contas.md)
+- [ADR 0044: Caixinha, um tipo de conta para dinheiro com destino](0044-caixinha.md)
 
 ## Modelo para novas decisões
 

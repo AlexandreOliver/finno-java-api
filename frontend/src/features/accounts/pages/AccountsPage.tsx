@@ -11,6 +11,7 @@ import type { MovementType } from '../../movements/model/movement';
 import { fetchAccountBalanceHistory } from '../../overview/api/summaryApi';
 import TransferForm from '../../transfers/components/TransferForm';
 import AccountBalanceBars from '../components/AccountBalanceBars';
+import AccountTypeIcon from '../components/AccountTypeIcon';
 import AccountForm from '../components/AccountForm';
 import BalanceSummary from '../components/BalanceSummary';
 import CardInvoices from '../components/CardInvoices';
@@ -234,7 +235,7 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
                         {formatBRL(account.balanceCents)}
                       </span>
                     </span>
-                    <span className="text-xs text-finno-muted">{accountDetail(account)}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-finno-muted"><AccountTypeIcon type={account.type} />{accountDetail(account)}</span>
                   </button>
                 </li>
               );

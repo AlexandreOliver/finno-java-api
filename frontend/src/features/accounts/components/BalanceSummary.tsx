@@ -70,6 +70,7 @@ export default function BalanceSummary({ accounts: allAccounts }: BalanceSummary
   const accounts = allAccounts.filter(account => !isOutsideNetWorth(account));
   const cash = sumCents(accounts.filter(account => account.type === 'CASH'));
   const bank = sumCents(accounts.filter(account => account.type === 'BANK'));
+  const pots = accounts.filter(account => account.type === 'POT');
   const investments = accounts.filter(account => account.type === 'INVESTMENT');
   const invested = sumCents(investments);
   const cards = accounts.filter(account => account.type === 'CREDIT_CARD');
@@ -83,6 +84,7 @@ export default function BalanceSummary({ accounts: allAccounts }: BalanceSummary
       { label: 'Em bancos', cents: bank },
       ...(investments.length > 0 ? [{ label: 'Em investimentos', cents: invested }] : []),
       { label: 'Em espécie', cents: cash },
+      ...(pots.length > 0 ? [{ label: 'Em caixinhas', cents: sumCents(pots) }] : []),
       ...(cards.length > 0 ? [{ label: 'No cartão', cents: card }] : []),
     ]} />;
   }

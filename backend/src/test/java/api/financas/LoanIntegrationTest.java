@@ -188,7 +188,7 @@ class LoanIntegrationTest {
     assertStatus(HttpStatus.BAD_REQUEST, () -> accountService.create(owner, new CreateAccountRequest(
         "Outra", AccountType.RECEIVABLE, null, 0, thisMonth.atDay(1), null, null, null, null, null)));
     assertStatus(HttpStatus.BAD_REQUEST, () -> accountService.update(owner, receivable, new UpdateAccountRequest(
-        "Outra", null, 500, thisMonth.atDay(1), null, null, null, null, null)));
+        "Outra", null, 500, thisMonth.atDay(1), null, null, null, null, null, null)));
   }
 
   @Test

@@ -56,6 +56,7 @@ describe('accountsApi', () => {
     authorizedFetchMock.mockResolvedValue(jsonResponse({ ...account, label: 'Reserva de emergência', openingBalanceCents: 80000 }));
 
     const result = await updateAccount('a1', {
+      type: 'BANK',
       label: 'Reserva de emergência',
       institutionName: 'Banco Exemplo',
       openingBalanceCents: 80000,
@@ -68,6 +69,7 @@ describe('accountsApi', () => {
     expect(path).toBe('/api/v1/accounts/a1');
     expect(init?.method).toBe('PUT');
     expect(JSON.parse(String(init?.body))).toEqual({
+      type: 'BANK',
       label: 'Reserva de emergência',
       institutionName: 'Banco Exemplo',
       openingBalanceCents: 80000,

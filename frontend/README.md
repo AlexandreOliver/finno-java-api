@@ -87,11 +87,12 @@ dados de exemplo. Como os dados são carregados e atualizados está na
   faturas: a que falta pagar em destaque, com vencimento, situação e o botão
   "Pagar fatura" (abre a transferência já preenchida), a lista das faturas com
   as compras de cada uma, as futuras recolhidas, e o total das parcelas dos
-  próximos meses, com a fatura em que elas terminam. "Nova conta" (`Banco`, `Investimento`, `Espécie` ou `Cartão`, saldo
+  próximos meses, com a fatura em que elas terminam. "Nova conta" (`Banco`, `Espécie`, `Caixinha`, `Investimento` ou `Cartão`, saldo
   inicial e data de abertura; no cartão, valor devido e dias de fechamento e
   vencimento; fora do cartão, a escolha entre "Disponível", "Só patrimônio" e
   "Fora do patrimônio" ([ADR 0043](../docs/decisions/0043-tratamento-das-contas.md)) e, em "Só patrimônio", a caixa "É reserva de emergência"; o que não é
-  comum no tipo aparece embaixo do nome), "Editar" e "Transferir" abrem o painel lateral; a
+  comum no tipo aparece embaixo do nome; a caixinha não tem "Disponível", e banco e espécie podem virar caixinha em
+  "Editar" ([ADR 0044](../docs/decisions/0044-caixinha.md))), "Editar" e "Transferir" abrem o painel lateral; a
   exclusão pede confirmação, e a API só a aceita com saldo zero e sem lançamentos
   ([ADR 0022](../docs/decisions/0022-tela-de-contas-e-painel-lateral.md)).
   "Emprestar" registra dinheiro emprestado a uma pessoa, com sugestão dos nomes já usados. A conta

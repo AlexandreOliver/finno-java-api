@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { parseAmountToCents, todayISO } from '../../../shared/lib/format';
 import { accountTypeLabel, type Account, type AccountType, type CreateAccountInput, type UpdateAccountInput } from '../../finance/model';
+import AccountTypeIcon from './AccountTypeIcon';
 import { treatmentOf, type WealthTreatment } from '../model/account';
 
 type AccountFormProps = {
@@ -15,7 +16,7 @@ type AccountFormProps = {
   today?: string;
 };
 
-type Errors = Partial<Record<'label' | 'openingBalance' | 'openedOn' | 'cardDays', string>>;
+type Errors = Partial<Record<'label' | 'openingBalance' | 'openedOn' | 'cardDays' | 'treatment', string>>;
 
 const treatments: { value: WealthTreatment; label: string; hint: string }[] = [
   { value: 'AVAILABLE', label: 'Disponível', hint: 'Dinheiro que você pode gastar. Conta no saldo disponível e no patrimônio.' },
@@ -27,7 +28,7 @@ const treatments: { value: WealthTreatment; label: string; hint: string }[] = [
   },
 ];
 
-const types: AccountType[] = ['BANK', 'INVESTMENT', 'CASH', 'CREDIT_CARD'];
+const types: AccountType[] = ['BANK', 'CASH', 'POT', 'INVESTMENT', 'CREDIT_CARD'];
 /** Limites da API: saldos são inteiros de 32 bits, em centavos. */
 const MAX_CENTS = 2_147_483_647;
 
@@ -58,7 +59,7 @@ function centsToInput(cents: number): string {
 
 /**
  * Cria ou edita uma conta (ADRs 0014 e 0015), dentro do painel lateral (ADR 0022). Na edição o
- * tipo não muda, e o saldo atual acompanha a diferença do saldo inicial. Quem abre o painel
+ * tipo só muda de banco ou espécie para caixinha (ADR 0044), e o saldo atual acompanha a diferença do saldo inicial. Quem abre o painel
  * fecha-o quando a gravação dá certo. No cartão (ADR 0025), o saldo inicial é o valor devido na
  * abertura, digitado como positivo e gravado como negativo.
  */
@@ -76,7 +77,13 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
   const [emergencyReserve, setEmergencyReserve] = useState(editing?.emergencyReserve ?? false);
   /** Sem uma escolha, vale o comum do tipo: só o investimento fica fora do disponível (ADR 0043). */
   const [chosenTreatment, setChosenTreatment] = useState<WealthTreatment | null>(editing ? treatmentOf(editing) : null);
-  const treatment: WealthTreatment = isCard ? 'AVAILABLE' : chosenTreatment ?? (type === 'INVESTMENT' ? 'NET_WORTH_ONLY' : 'AVAILABLE');
+  /** A caixinha nunca é disponível, e a opção dela é sempre escolhida: fora do patrimônio não tem volta depois do uso (ADR 0044). */
+  const isPot = type === 'POT';
+  const treatment: WealthTreatment | null = isCard ? 'AVAILABLE'
+    : isPot ? (chosenTreatment === 'AVAILABLE' ? null : chosenTreatment)
+    : chosenTreatment ?? (type === 'INVESTMENT' ? 'NET_WORTH_ONLY' : 'AVAILABLE');
+  const treatmentOptions = isPot ? treatments.filter(option => option.value !== 'AVAILABLE') : treatments;
+  const typeOptions = !editing ? types : editing.type === 'BANK' || editing.type === 'CASH' ? [editing.type, 'POT' as const] : null;
   const isReserve = treatment === 'NET_WORTH_ONLY' && emergencyReserve;
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState('');
@@ -105,14 +112,18 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
     } else if (openedOn < '1970-01-01') {
       nextErrors.openedOn = 'A data de abertura deve ser a partir de 1970.';
     }
+    if (treatment === null) {
+      nextErrors.treatment = 'Escolha como este dinheiro conta.';
+    }
     setErrors(nextErrors);
     setSubmitError('');
-    if (Object.keys(nextErrors).length > 0 || openingBalanceCents === null) {
+    if (Object.keys(nextErrors).length > 0 || openingBalanceCents === null || treatment === null) {
       return;
     }
 
     const fields = {
       label: label.trim(),
+      type,
       institutionName: type === 'CASH' ? null : institutionName.trim() || null,
       openingBalanceCents,
       openedOn,
@@ -123,7 +134,7 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
       wealthTreatment: treatment,
     };
     setSubmitting(true);
-    const error = editing ? await onUpdate(editing.id, fields) : await onCreate({ ...fields, type });
+    const error = editing ? await onUpdate(editing.id, fields) : await onCreate(fields);
     setSubmitting(false);
     if (error) {
       setSubmitError(error);
@@ -150,24 +161,28 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
         </label>
         {errorText('label')}
 
-        {editing ? (
+        {!typeOptions ? (
           <p className="text-xs text-finno-muted">
             Tipo: <span className="text-finno-ink">{accountTypeLabel[type]}</span> (não muda depois do cadastro)
           </p>
         ) : (
-          <div aria-label="Tipo da conta" className="grid grid-cols-2 gap-1 rounded-lg min-[460px]:grid-cols-4 border border-finno-line bg-finno-field p-1" role="group">
-            {types.map(option => (
+          <div aria-label="Tipo da conta" className={`grid gap-1 rounded-lg border border-finno-line bg-finno-field p-1 ${editing ? 'grid-cols-2' : 'grid-cols-3'}`} role="group">
+            {typeOptions.map(option => (
               <button
                 aria-pressed={type === option}
-                className={`h-10 min-w-0 truncate rounded-md px-1 text-[12px] min-[400px]:text-[13px] ${type === option ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'}`}
+                className={`flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-md px-1 text-[12px] min-[400px]:text-[13px] ${type === option ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'}`}
                 key={option}
                 onClick={() => setType(option)}
                 type="button"
               >
+                <AccountTypeIcon type={option} />
                 {accountTypeLabel[option]}
               </button>
             ))}
           </div>
+        )}
+        {editing && isPot && editing.type !== 'POT' && (
+          <p className="-mt-1 text-[11px] text-finno-muted">Os lançamentos continuam na conta. Depois de salvar, ela não volta a ser {accountTypeLabel[editing.type]}.</p>
         )}
 
         {type !== 'CASH' && (
@@ -267,8 +282,8 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
         {!isCard && (
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-xs text-finno-muted">Como este dinheiro conta</legend>
-            <div className="grid grid-cols-3 gap-1 rounded-lg border border-finno-line bg-finno-field p-1">
-              {treatments.map(option => (
+            <div className={`grid gap-1 rounded-lg border border-finno-line bg-finno-field p-1 ${isPot ? 'grid-cols-2' : 'grid-cols-3'}`}>
+              {treatmentOptions.map(option => (
                 <label
                   className={`grid min-h-10 cursor-pointer place-items-center rounded-md px-1 text-center text-[12px] leading-tight has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-finno-green min-[400px]:text-[13px] ${treatment === option.value ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'}`}
                   key={option.value}
@@ -285,7 +300,8 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
                 </label>
               ))}
             </div>
-            <p className="text-[11px] text-finno-muted">{treatments.find(option => option.value === treatment)?.hint}</p>
+            {treatment !== null && <p className="text-[11px] text-finno-muted">{treatments.find(option => option.value === treatment)?.hint}</p>}
+            {treatment === null && errors.treatment && <p className="text-xs text-finno-red" role="alert">{errors.treatment}</p>}
           </fieldset>
         )}
 

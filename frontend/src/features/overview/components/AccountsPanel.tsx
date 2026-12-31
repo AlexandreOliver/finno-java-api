@@ -1,4 +1,5 @@
 import { formatBRL } from '../../../shared/lib/format';
+import AccountTypeIcon from '../../accounts/components/AccountTypeIcon';
 import { accountDetail } from '../../finance/model';
 import type { AccountChange } from '../model/summary';
 
@@ -29,7 +30,8 @@ export default function AccountsPanel({ accounts, onManage, monthName }: Account
             <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 border-t border-finno-line py-2.5" key={account.accountId}>
               <span className="font-medium">{account.label}</span>
               <span className="num text-right font-semibold">{formatBRL(account.balanceCents)}</span>
-              <span className="text-xs text-finno-muted">
+              <span className="flex items-center gap-1.5 text-xs text-finno-muted">
+                <AccountTypeIcon type={account.type} />
                 {accountDetail(account)}
               </span>
               <span
