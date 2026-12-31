@@ -104,7 +104,7 @@ describe('reembolso de compras no cartão', () => {
   test('a lista aceita reembolsos e envia o filtro dos que aguardam', async () => {
     const page = { items: [purchase, refund], page: 0, size: 20, totalElements: 2, totalPages: 1, revenueCents: 0, expenseCents: 15000, transfersCents: 0, refundsCents: 5000 };
     authorizedFetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => page } as Response);
-    await expect(fetchMovements({ awaitingRefund: true })).resolves.toEqual(page);
-    expect(authorizedFetchMock).toHaveBeenCalledWith('/api/v1/movements?awaitingRefund=true');
+    await expect(fetchMovements({ awaitingRefund: true, timeZone })).resolves.toEqual(page);
+    expect(authorizedFetchMock).toHaveBeenCalledWith('/api/v1/movements?awaitingRefund=true&timeZone=America%2FSao_Paulo');
   });
 });

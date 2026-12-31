@@ -244,7 +244,7 @@ class RefundIntegrationTest {
   }
 
   private MovementPageResponse list(boolean awaitingRefund) {
-    return movementService.findPage(owner, new MovementSearchRequest(null, null, null, null, null, null, null, null, awaitingRefund));
+    return movementService.findPage(owner, new MovementSearchRequest(null, null, null, null, null, null, null, null, awaitingRefund, TIME_ZONE));
   }
 
   private int balanceOf(AccountResponse account) {

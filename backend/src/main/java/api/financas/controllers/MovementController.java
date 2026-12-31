@@ -35,11 +35,12 @@ public class MovementController {
       @RequestParam(required = false) String q,
       @RequestParam(required = false) Integer page,
       @RequestParam(required = false) Integer size,
-      @RequestParam(defaultValue = "false") boolean awaitingRefund
+      @RequestParam(defaultValue = "false") boolean awaitingRefund,
+      @RequestParam(required = false) String timeZone
   ) {
     return movementService.findPage(
         owner,
-        new MovementSearchRequest(from, to, type, accountIds, categoryId, q, page, size, awaitingRefund)
+        new MovementSearchRequest(from, to, type, accountIds, categoryId, q, page, size, awaitingRefund, timeZone)
     );
   }
 }

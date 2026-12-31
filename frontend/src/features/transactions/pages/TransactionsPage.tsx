@@ -125,8 +125,9 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
       q: search || undefined,
       page,
       size: PAGE_SIZE,
+      timeZone,
     }),
-    [month, typeFilter, accountsKey, categoryId, search, page, version],
+    [month, typeFilter, accountsKey, categoryId, search, page, timeZone, version],
     'Não foi possível carregar as transações.',
   );
   const data = result.data;

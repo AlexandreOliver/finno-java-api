@@ -53,7 +53,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 - As rotas de transações só encontram cabeçalhos `ENTRADA` e `SAIDA`; as de transferências, só `TRANSFERENCIA`. O id de uma não funciona na outra (`404`).
 - Uma conta com qualquer linha não pode ser excluída ([ADR 0015](../decisions/0015-edicao-e-exclusao-de-contas.md)); uma categoria usada por algum cabeçalho também não ([ADR 0008](../decisions/0008-categorias-do-sistema-e-do-usuario.md)).
 - Não há restrição de uma linha por conta em cada movimentação: uma compra parcelada no cartão tem uma linha por parcela, cada uma no seu mês, e as linhas de meses futuros já entram no saldo guardado ([ADR 0025](../decisions/0025-cartao-de-credito-e-compras-parceladas.md)). O saldo mostrado pela API as desconta (`upcomingCents`).
-- Os totais mensais (receitas, despesas e despesas por categoria) somam as linhas pela data de cada linha, e a lista unificada mostra um item por linha (a transferência, uma vez, pela linha de origem), nunca depois do fim do mês corrente.
+- Os totais mensais (receitas, despesas e despesas por categoria) somam as linhas pela data de cada linha, e a lista unificada mostra um item por linha (a transferência, uma vez, pela linha de origem), nunca depois do fim do mês corrente de quem consulta (`timeZone`).
 
 ## Lista unificada
 
@@ -67,6 +67,7 @@ Para quem usa a API, receitas e despesas continuam sendo [Transaction](./Transac
 | `accountId` | Movimentações com linha nessa conta; numa transferência, origem ou destino. Pode ser repetido (`accountId=a&accountId=b`) para encontrar as de qualquer uma das contas ([ADR 0032](../decisions/0032-selecao-em-lote-e-filtro-de-varias-contas.md)). |
 | `categoryId` | Só receitas e despesas dessa categoria; nunca transferências. |
 | `q` | Trecho da descrição, sem diferenciar maiúsculas de minúsculas, com `%` e `_` valendo como texto, até 200 caracteres; em transferências, também do nome da conta de origem ou de destino; nos empréstimos, também do nome da pessoa. |
+| `timeZone` | Fuso IANA de quem consulta, para saber qual é o mês corrente. Ausente, vale o fuso mais adiantado, e no último dia do mês a lista já traz as parcelas do seguinte. |
 | `page`, `size` | Página a partir de `0`; de `1` a `100` itens (padrão `50`). |
 
 Valores fora desses limites, `type` desconhecido ou id que não é UUID respondem `400`. Conta ou categoria de outro usuário não geram erro: o resultado só vem vazio.

@@ -95,6 +95,8 @@ export interface MovementQuery {
   q?: string;
   page?: number;
   size?: number;
+  /** Fuso de quem consulta: a lista não passa do fim do mês corrente nele. Ausente, o do navegador. */
+  timeZone?: string;
 }
 
 /** Uma página da lista unificada; os totais valem para o filtro inteiro. */
