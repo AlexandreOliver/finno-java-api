@@ -1,6 +1,6 @@
 # ADR 0037: Saldo disponível, reserva e investido
 
-- Status: Adotada; o critério de reserva mínima saiu e a recomendação do simulador mudou na [ADR 0038](0038-metas-no-lugar-dos-criterios.md); nos meses sem renda, a previsão não guarda nada e usa a reserva ([ADR 0039](0039-meses-sem-renda.md))
+- Status: Adotada; a marca `countsAsAvailable` virou o tratamento da conta na [ADR 0043](0043-tratamento-das-contas.md); o critério de reserva mínima saiu e a recomendação do simulador mudou na [ADR 0038](0038-metas-no-lugar-dos-criterios.md); nos meses sem renda, a previsão não guarda nada e usa a reserva ([ADR 0039](0039-meses-sem-renda.md))
 
 ## Contexto
 

@@ -1,6 +1,7 @@
 package api.financas.dtos.request;
 
 import api.financas.enums.AccountType;
+import api.financas.enums.WealthTreatment;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -18,6 +19,8 @@ import java.time.LocalDate;
  *                            padrão, e proibido no cartão
  * @param countsAsAvailable   conta como saldo disponível (ADR 0037); opcional, falso por padrão, e só
  *                            aceito num investimento que não é reserva
+ * @param wealthTreatment     disponível, só patrimônio ou fora dele (ADR 0043); nulo usa o padrão do tipo e o que
+ *                            {@code countsAsAvailable} pedir
  */
 public record CreateAccountRequest(
     @NotBlank @Size(max = 100) String label,
@@ -28,5 +31,6 @@ public record CreateAccountRequest(
     Integer closingDay,
     Integer dueDay,
     Boolean emergencyReserve,
-    Boolean countsAsAvailable
+    Boolean countsAsAvailable,
+    WealthTreatment wealthTreatment
 ) { }

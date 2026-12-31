@@ -39,7 +39,7 @@ public class MovementEntity {
   @Column(length = 200)
   private String description;
 
-  /** Categoria de receitas e despesas; nula em transferências. */
+  /** Categoria de receitas, despesas e recargas; nula nas outras transferências (ADR 0043). */
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "category_id")
   private CategoryEntity category;

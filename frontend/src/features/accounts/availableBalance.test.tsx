@@ -43,21 +43,23 @@ describe('saldo disponível', () => {
     expect(screen.queryByText('Patrimônio')).toBeNull();
   });
 
-  test('só um investimento que não é reserva pode contar como disponível', async () => {
+  test('o tratamento segue o tipo até ser escolhido, e a reserva só aparece em Só patrimônio', async () => {
     const onCreate = vi.fn().mockResolvedValue('');
     render(<AccountForm onCancel={vi.fn()} onCreate={onCreate} onUpdate={vi.fn()} today="2026-12-20" />);
-    expect(screen.queryByLabelText('Conta como saldo disponível')).toBeNull();
+    const checked = () => (screen.getAllByRole('radio') as HTMLInputElement[]).find(radio => radio.checked)?.value;
+    expect(checked()).toBe('AVAILABLE');
+    expect(screen.queryByLabelText('É reserva de emergência')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Investimento' }));
-    const available = screen.getByLabelText('Conta como saldo disponível') as HTMLInputElement;
-    expect(available.checked).toBe(false);
-    fireEvent.click(available);
-    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Caixinha' } });
-    fireEvent.change(screen.getByLabelText('Saldo inicial'), { target: { value: '100,00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
-    await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ countsAsAvailable: true, emergencyReserve: false })));
+    expect(checked()).toBe('NET_WORTH_ONLY');
     fireEvent.click(screen.getByLabelText('É reserva de emergência'));
-    expect(screen.queryByLabelText('Conta como saldo disponível')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Caixinha' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
-    await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ countsAsAvailable: false, emergencyReserve: true })));
+    await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({
+      wealthTreatment: 'NET_WORTH_ONLY', countsAsAvailable: false, emergencyReserve: true })));
+    fireEvent.click(screen.getByLabelText('Disponível'));
+    expect(screen.queryByLabelText('É reserva de emergência')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
+    await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({
+      wealthTreatment: 'AVAILABLE', countsAsAvailable: true, emergencyReserve: false })));
   });
 });

@@ -9,7 +9,7 @@ import { formatMonthLabel } from '../../../shared/lib/format';
 import { errorMessage, useAsync } from '../../../shared/lib/useAsync';
 import { deleteTransfer as apiDeleteTransfer } from '../../transfers/api/transfersApi';
 import { useFinanceData } from '../../finance/FinanceDataContext';
-import { moneyAccounts } from '../../accounts/model/account';
+import { moneyAccounts, netWorthAccounts, outsideAccountIds } from '../../accounts/model/account';
 import type { Category, SaveTransactionInput, SaveTransferInput, Transaction } from '../../finance/model';
 import { monthRange } from '../../finance/summary';
 import { fetchMovements } from '../../movements/api/movementsApi';
@@ -148,6 +148,8 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
     updateSelection(() => new Map());
   }, [month, typeFilter, accountsKey, categoryId, search]);
 
+  const outsideIds = useMemo(() => outsideAccountIds(accounts), [accounts]);
+  const canTransfer = netWorthAccounts(accounts).length > 0 && moneyAccounts(accounts).length >= 2;
   const selected = useMemo(() => [...selection.values()], [selection]);
   const selectedKeys = useMemo(() => new Set(selection.keys()), [selection]);
 
@@ -349,9 +351,9 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
         <div className="ml-auto flex gap-2">
           <button
             className={outlineButton}
-            disabled={moneyAccounts(accounts).length < 2}
+            disabled={!canTransfer}
             onClick={() => openPanel({ kind: 'transfer' })}
-            title={moneyAccounts(accounts).length < 2 ? 'Cadastre pelo menos duas contas para transferir entre elas' : undefined}
+            title={!canTransfer ? 'Cadastre pelo menos duas contas para transferir entre elas' : undefined}
             type="button"
           >
             <ArrowLeftRight aria-hidden="true" size={16} />
@@ -386,6 +388,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
           onChangeCategory={() => openPanel({ kind: 'category' })}
           onClear={() => updateSelection(() => new Map())}
           onConfirmDelete={() => void handleBulkDelete()}
+          outsideAccountIds={outsideIds}
           selected={selected}
           totals={data}
         />
@@ -499,6 +502,7 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
               editingId={editing?.id}
               emptyMessage={hasFilters ? 'Nenhum lançamento com esses filtros.' : month ? `Nenhum lançamento em ${formatMonthLabel(month).toLowerCase()}.` : 'Nenhum lançamento registrado.'}
               movements={data.items}
+              outsideAccountIds={outsideIds}
               onDelete={movement => void handleDelete(movement)}
               selection={{ keys: selectedKeys, onChange: toggleSelection, disabled: result.loading || bulkProgress !== null }}
               onRefund={(movement, action) => void handleRefundAction(movement, action)}
@@ -585,15 +589,17 @@ export default function TransactionsPage({ now, onManageCategories, timeZone = b
       )}
       {panel?.kind === 'transfer' && (
         <SidePanel
-          description="Move dinheiro entre suas contas. Não conta como receita nem despesa e não muda o seu total."
+          description="Move dinheiro entre suas contas. Só conta como despesa quando vai para uma conta fora do patrimônio."
           onClose={() => setPanel(null)}
           title="Nova transferência"
         >
           <TransferForm
             accounts={accounts}
+            categories={categories}
             feedback={transferError}
             feedbackType="error"
             initialSourceId={accountIds.length === 1 ? accountIds[0] : undefined}
+            initialTargetId={accountIds.length === 1 && outsideIds.has(accountIds[0]) ? accountIds[0] : undefined}
             isSubmitting={transferSubmitting}
             now={now}
             onCancel={() => setPanel(null)}

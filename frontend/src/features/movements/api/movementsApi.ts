@@ -31,8 +31,9 @@ function isMovement(value: unknown): value is Movement {
       && side(value, 'sourceAccount', true)
       && side(value, 'targetAccount', true)
       && side(value, 'account', false)
-      && value.categoryId === null
-      && value.categoryLabel === null;
+      // Só uma recarga tem categoria (ADR 0043).
+      && ((value.categoryId === null && value.categoryLabel === null)
+        || (typeof value.categoryId === 'string' && typeof value.categoryLabel === 'string'));
   }
   if (value.type === 'REEMBOLSO') {
     return typeof value.description === 'string'

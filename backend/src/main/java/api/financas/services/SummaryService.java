@@ -102,7 +102,8 @@ public class SummaryService {
 
   /**
    * Saldo total no fim de cada mês do ano, com a divisão em disponível, reserva, investido e a receber
-   * (ADRs 0037 e 0041): a soma, por mês, dos saldos de {@link #accountBalanceHistory}. As duas linhas de uma
+   * (ADRs 0037 e 0041): a soma, por mês, dos saldos de {@link #accountBalanceHistory}, sem as contas fora do
+   * patrimônio (ADR 0043). As duas linhas de uma
    * transferência se anulam no total (ADR 0007), mas mudam a divisão quando as contas são de partes
    * diferentes.
    *
@@ -232,7 +233,8 @@ public class SummaryService {
         if (row.kind() == MovementKind.ENTRADA) {
           revenue = row.totalCents();
         } else {
-          expense = row.totalCents();
+          // Despesas comuns e recargas (ADR 0043).
+          expense += row.totalCents();
         }
       }
     }

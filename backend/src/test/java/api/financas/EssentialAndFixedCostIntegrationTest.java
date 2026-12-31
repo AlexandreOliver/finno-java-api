@@ -99,9 +99,9 @@ class EssentialAndFixedCostIntegrationTest {
   void fixedCostIsInstallmentsAndRepeatingPlannedItemsAndMinimumCostIsTheEssentialCategories() {
     LocalDate openedOn = thisMonth.minusMonths(2).atDay(1);
     AccountResponse bank = accountService.create(owner,
-        new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, true, null));
+        new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, true, null, null));
     AccountResponse card = accountService.create(owner,
-        new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null, null));
+        new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null, null, null));
     LocalDate day = openedOn.plusDays(4);
     transactionService.create(owner, expense(TransactionType.ENTRADA, 1_000_000, bank, salary, day, null));
     // Fixos: aluguel mensal, seguro anual e as duas parcelas que caem nos dois meses encerrados.

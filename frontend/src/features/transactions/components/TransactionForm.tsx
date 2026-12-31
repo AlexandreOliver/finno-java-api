@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import { MAX_INSTALLMENTS, splitInstallments } from '../../../shared/lib/installments';
-import { moneyAccounts } from '../../accounts/model/account';
+import { isOutsideNetWorth, moneyAccounts } from '../../accounts/model/account';
 import type { Account, Category, SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
 
 type TransactionFormProps = {
@@ -215,6 +215,9 @@ export default function TransactionForm({
               <option key={account.id} value={account.id}>{account.label}</option>
             ))}
           </select>
+          {accounts.some(account => account.id === accountId && isOutsideNetWorth(account)) && (
+            <span className="mt-1 block text-[11px]">Só muda o saldo desta conta: a recarga já contou como despesa.</span>
+          )}
         </label>
 
         {canSplit && (

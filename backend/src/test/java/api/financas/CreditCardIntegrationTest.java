@@ -71,8 +71,8 @@ class CreditCardIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = thisMonth.minusMonths(6).atDay(1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Nubank", 100_000, openedOn, null, null, null, null));
-    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Nubank", 0, openedOn, 6, 13, null, null));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Nubank", 100_000, openedOn, null, null, null, null, null));
+    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Nubank", 0, openedOn, 6, 13, null, null, null));
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
 
     LocalDateTime purchasedAt = thisMonth.minusMonths(1).atDay(10).atTime(12, 0);
@@ -131,7 +131,7 @@ class CreditCardIntegrationTest {
     assertEquals(0, first.paidCents());
 
     transferService.create(owner, new SaveTransferRequest(
-        bank.id(), card.id(), 10_000, LocalDateTime.now(ZoneId.of(TIME_ZONE)).minusMinutes(5), TIME_ZONE, "Fatura"));
+        bank.id(), card.id(), 10_000, LocalDateTime.now(ZoneId.of(TIME_ZONE)).minusMinutes(5), TIME_ZONE, "Fatura", null));
 
     var paid = cardInvoiceService.invoices(owner, card.id(), TIME_ZONE).invoices().stream()
         .filter(invoice -> invoice.month().equals(thisMonth.toString()))
@@ -144,8 +144,8 @@ class CreditCardIntegrationTest {
   void onlyCardsHaveInvoicesAndDays() {
     assertThrows(ResponseStatusException.class, () -> cardInvoiceService.invoices(owner, bank.id(), TIME_ZONE));
     assertThrows(ResponseStatusException.class, () -> accountService.create(owner, new CreateAccountRequest(
-        "Outro", AccountType.CREDIT_CARD, null, 0, LocalDate.now(), null, 13, null, null)));
+        "Outro", AccountType.CREDIT_CARD, null, 0, LocalDate.now(), null, 13, null, null, null)));
     assertThrows(ResponseStatusException.class, () -> accountService.create(owner, new CreateAccountRequest(
-        "Outro", AccountType.BANK, null, 0, LocalDate.now(), 6, 13, null, null)));
+        "Outro", AccountType.BANK, null, 0, LocalDate.now(), 6, 13, null, null, null)));
   }
 }

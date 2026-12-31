@@ -4,7 +4,7 @@ import MonthNavigator from '../../../shared/components/MonthNavigator';
 import { ErrorNote, LoadingNote } from '../../../shared/components/Status';
 import { formatBRL, formatChange, formatMonthLabel, formatPercent } from '../../../shared/lib/format';
 import { useAsync } from '../../../shared/lib/useAsync';
-import { isOutsideAvailable, splitBalance, type BalanceParts } from '../../accounts/model/account';
+import { isOutsideAvailable, outsideAccountIds, splitBalance, type BalanceParts } from '../../accounts/model/account';
 import { useFinanceData } from '../../finance/FinanceDataContext';
 import { monthRange, previousMonthOf, savingsRate } from '../../finance/summary';
 import { fetchMovements } from '../../movements/api/movementsApi';
@@ -213,6 +213,7 @@ export default function OverviewPage({
               categories={categories}
               emptyMessage={`Nenhum lançamento em ${monthName}.`}
               movements={recent.data.items}
+              outsideAccountIds={outsideAccountIds(accounts)}
             />
           )}
         </section>

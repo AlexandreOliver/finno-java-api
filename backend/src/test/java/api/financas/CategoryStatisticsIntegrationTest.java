@@ -64,8 +64,8 @@ class CategoryStatisticsIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = LocalDate.of(year - 1, 6, 1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, null, 0, openedOn, null, null, null, null));
-    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, null, 0, openedOn, 6, 13, null, null));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, null, 0, openedOn, null, null, null, null, null));
+    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, null, 0, openedOn, 6, 13, null, null, null));
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
     health = categoryRepository.findSystemByLabel("Saúde").orElseThrow();
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();
@@ -81,7 +81,7 @@ class CategoryStatisticsIntegrationTest {
     record(TransactionType.ENTRADA, salary, 400_000, bank, LocalDate.of(year, 3, 1), null);
     // Transferências não são receita nem despesa.
     transferService.create(owner, new SaveTransferRequest(bank.id(), card.id(), 7_000,
-        LocalDate.of(year, 3, 25).atTime(12, 0), TIME_ZONE, "Fatura"));
+        LocalDate.of(year, 3, 25).atTime(12, 0), TIME_ZONE, "Fatura", null));
 
     CategoryStatisticsResponse expenses = service.byCategory(owner, year, TransactionType.SAIDA, TIME_ZONE);
     assertEquals(year, expenses.year());

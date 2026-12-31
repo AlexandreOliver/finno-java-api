@@ -43,6 +43,7 @@ public class RefundService {
     }
     AccountEntity account = lockAccount(owner, request.accountId());
     LoanService.requireNotReceivable(account);
+    AccountService.requireInNetWorth(account);
 
     MovementEntity refund = new MovementEntity();
     refund.setOwner(owner);

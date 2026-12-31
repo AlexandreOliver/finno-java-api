@@ -14,7 +14,7 @@ import AccountBalanceBars from '../components/AccountBalanceBars';
 import AccountForm from '../components/AccountForm';
 import BalanceSummary from '../components/BalanceSummary';
 import CardInvoices from '../components/CardInvoices';
-import { moneyAccounts, type CardInvoice } from '../model/account';
+import { isOutsideNetWorth, moneyAccounts, netWorthAccounts, type CardInvoice } from '../model/account';
 import { createLoan } from '../../loans/api/loansApi';
 import LoanForm from '../../loans/components/LoanForm';
 import LoansPanel from '../../loans/components/LoansPanel';
@@ -155,8 +155,8 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
     openPanel({
       kind: 'transfer',
       payment: {
-        sourceId: accounts.find(account => account.type === 'BANK')?.id
-          ?? moneyAccounts(accounts).find(account => account.type !== 'CREDIT_CARD')?.id,
+        sourceId: netWorthAccounts(accounts).find(account => account.type === 'BANK')?.id
+          ?? netWorthAccounts(accounts).find(account => account.type !== 'CREDIT_CARD')?.id,
         targetId: card.id,
         amountCents: invoice.totalCents - invoice.paidCents,
         description: `Fatura de ${formatMonthLabel(invoice.month).toLowerCase()}`,
@@ -174,6 +174,7 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
   const outlineButton = `${onPhone} inline-flex h-10 items-center gap-2 rounded-lg border border-finno-line bg-finno-panel px-3.5 font-semibold hover:bg-finno-raised`;
   const greenButton = `${onPhone} inline-flex h-10 items-center gap-2 rounded-lg bg-finno-green px-3.5 font-bold text-finno-green-ink hover:brightness-110`;
   const shortMonth = point ? formatShortMonth(point.month) : '';
+  const canTransfer = netWorthAccounts(accounts).length > 0 && moneyAccounts(accounts).length >= 2;
   const transfersNet = point ? point.transfersInCents - point.transfersOutCents : 0;
 
   return (
@@ -181,13 +182,13 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="text-[22px] font-semibold">Contas</h1>
         <div className="ml-auto flex gap-2 max-sm:w-full">
-          {moneyAccounts(accounts).length >= 2 && (
+          {canTransfer && (
             <button className={outlineButton} onClick={() => openPanel({ kind: 'transfer' })} type="button">
               <ArrowLeftRight aria-hidden="true" size={16} />
               Transferir
             </button>
           )}
-          {moneyAccounts(accounts).length > 0 && (
+          {netWorthAccounts(accounts).length > 0 && (
             <button className={outlineButton} onClick={() => openPanel({ kind: 'loan' })} type="button">
               <HandCoins aria-hidden="true" size={16} />
               Emprestar
@@ -267,7 +268,7 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
                 <CardInvoices
                   card={selected}
                   key={selected.id}
-                  onPay={moneyAccounts(accounts).length >= 2 ? invoice => payInvoice(selected, invoice) : undefined}
+                  onPay={canTransfer ? invoice => payInvoice(selected, invoice) : undefined}
                   timeZone={timeZone}
                   version={version}
                 />
@@ -367,18 +368,19 @@ export default function AccountsPage({ now, timeZone = browserTimeZone(), onSeeT
         <SidePanel
           description={panel.payment
             ? 'Paga a fatura com uma transferência para o cartão. Não conta como despesa: as compras já contaram.'
-            : 'Move dinheiro entre suas contas. Não conta como receita nem despesa e não muda o seu total.'}
+            : 'Move dinheiro entre suas contas. Só conta como despesa quando vai para uma conta fora do patrimônio.'}
           onClose={() => setPanel(null)}
           title={panel.payment ? 'Pagar fatura' : 'Nova transferência'}
         >
           <TransferForm
             accounts={accounts}
+            categories={categories}
             feedback={transferError}
             feedbackType="error"
             initialAmountCents={panel.payment?.amountCents}
             initialDescription={panel.payment?.description}
             initialSourceId={panel.payment ? panel.payment.sourceId : selected?.id}
-            initialTargetId={panel.payment?.targetId}
+            initialTargetId={panel.payment?.targetId ?? (selected && isOutsideNetWorth(selected) ? selected.id : undefined)}
             isSubmitting={transferSubmitting}
             now={now}
             onCancel={() => setPanel(null)}

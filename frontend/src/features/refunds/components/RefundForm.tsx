@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
-import { moneyAccounts, type Account } from '../../accounts/model/account';
+import { netWorthAccounts, type Account } from '../../accounts/model/account';
 import FormFooter from '../../loans/components/FormFooter';
 import { refundableCents, type Movement } from '../../movements/model/movement';
 import { createRefund, expectRefund } from '../api/refundsApi';
@@ -23,7 +23,7 @@ type RefundFormProps = {
 export default function RefundForm({
   purchase, kind, accounts: allAccounts, onSubmit, onCancel, now = nowLocalDateTime(), timeZone = browserTimeZone(),
 }: RefundFormProps) {
-  const accounts = moneyAccounts(allAccounts);
+  const accounts = netWorthAccounts(allAccounts);
   const receiving = kind === 'receive';
   const total = purchase.installment?.totalAmountCents ?? purchase.amountCents;
   const purchasedAt = purchase.installment?.purchasedAt ?? purchase.occurredAt;

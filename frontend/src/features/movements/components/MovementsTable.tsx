@@ -2,7 +2,7 @@ import { ArrowLeftRight, Clock, Undo2, X } from 'lucide-react';
 import { formatLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, formatDayMonth } from '../../../shared/lib/format';
 import type { Category } from '../../finance/model';
-import { movementKey, netAmountCents, refundableCents, transferKind, type Movement } from '../model/movement';
+import { isTopUp, movementKey, netAmountCents, refundableCents, transferKind, type Movement } from '../model/movement';
 import MovementMenu, { type MovementAction } from './MovementMenu';
 
 export type MovementSelection = {
@@ -33,6 +33,8 @@ type MovementsTableProps = {
   onRefund?: (movement: Movement, action: RefundAction) => void;
   /** Com `selection`, cada linha ganha uma caixa de seleção e o cabeçalho, a da página inteira (ADR 0032). */
   selection?: MovementSelection;
+  /** Contas fora do patrimônio: o que se lança nelas não conta como receita nem despesa (ADR 0043). */
+  outsideAccountIds?: ReadonlySet<string>;
   editingId?: string | null;
   busyId?: string | null;
   /** Trava editar e excluir em todas as linhas, como durante a exclusão em lote. */
@@ -67,9 +69,10 @@ function refundActions(movement: Movement, onRefund: MovementsTableProps['onRefu
 /**
  * Receitas, despesas e transferências na mesma lista (ADR 0022). Transferências levam a marca
  * "⇄ Transferência", o caminho entre as contas e o valor sem sinal, porque não mudam o total.
+ * A exceção é a recarga (ADR 0043), que aparece como a despesa que é.
  * Reembolsos (ADR 0042) também vêm sem sinal: o valor deles já está descontado da compra.
  */
-export default function MovementsTable({ movements, categories, caption, emptyMessage, onEdit, onDelete, onRefund, selection, editingId, busyId, actionsDisabled }: MovementsTableProps) {
+export default function MovementsTable({ movements, categories, caption, emptyMessage, onEdit, onDelete, onRefund, selection, outsideAccountIds, editingId, busyId, actionsDisabled }: MovementsTableProps) {
   const actions = onEdit && onDelete ? { onEdit, onDelete } : null;
   const columns = 5 + (actions ? 1 : 0) + (selection ? 1 : 0);
   const selectedOnPage = selection ? movements.filter(movement => selection.keys.has(movementKey(movement))).length : 0;
@@ -126,7 +129,9 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
           {movements.map((movement, index) => {
             const isTransfer = movement.type === 'TRANSFERENCIA';
             const isRefund = movement.type === 'REEMBOLSO';
-            const neutral = isTransfer || isRefund;
+            const topUp = isTopUp(movement);
+            const neutral = (isTransfer && !topUp) || isRefund;
+            const uncounted = movement.accountId !== null && Boolean(outsideAccountIds?.has(movement.accountId));
             const name = movementName(movement);
             const key = movementKey(movement);
             const selected = selection?.keys.has(key) ?? false;
@@ -179,7 +184,7 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                   {/* Em telas estreitas, categoria e conta descem para baixo da descrição. */}
                   <span className="block text-xs font-normal text-finno-muted sm:hidden">
                     {selection && `${formatDayMonth(movement.occurredAt.slice(0, 10))} · `}
-                    {isTransfer ? `⇄ ${transferKind(movement)}` : `${isRefund ? '↩ Reembolso' : movement.categoryLabel} · ${movement.accountLabel}`}
+                    {isTransfer ? `⇄ ${transferKind(movement)}${topUp ? ` · ${movement.categoryLabel}` : ''}` : `${isRefund ? '↩ Reembolso' : movement.categoryLabel} · ${movement.accountLabel}`}
                   </span>
                 </td>
                 <td className={`${cell} hidden sm:table-cell`}>
@@ -197,8 +202,8 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                 </td>
                 <td className={`${cell} hidden text-finno-muted md:table-cell`}>{isTransfer ? '—' : movement.accountLabel}</td>
                 <td className={`${cell} num text-right font-medium ${
-                  neutral ? 'text-finno-muted' : movement.type === 'ENTRADA' ? 'text-finno-green' : 'text-finno-ink'
-                }`}>
+                  neutral || uncounted ? 'text-finno-muted' : movement.type === 'ENTRADA' ? 'text-finno-green' : 'text-finno-ink'
+                }`} title={uncounted ? 'Só muda o saldo desta conta' : undefined}>
                   {neutral ? formatBRL(movement.amountCents) : signed === 0 ? formatBRL(0) : formatBRL(signed, { signed: true })}
                   {Boolean(movement.refundedCents) && (
                     <span className="block text-[11px] font-normal text-finno-muted">de {formatBRL(movement.amountCents)}</span>
@@ -212,7 +217,7 @@ export default function MovementsTable({ movements, categories, caption, emptyMe
                       installment={Boolean(movement.installment)}
                       name={name}
                       onDelete={() => actions.onDelete(movement)}
-                      onEdit={neutral || movement.accountType === 'RECEIVABLE' ? undefined : () => actions.onEdit(movement)}
+                      onEdit={isTransfer || isRefund || movement.accountType === 'RECEIVABLE' ? undefined : () => actions.onEdit(movement)}
                     />
                   </td>
                 )}

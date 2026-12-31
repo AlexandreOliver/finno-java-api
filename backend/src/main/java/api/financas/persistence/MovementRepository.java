@@ -24,14 +24,17 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
 
   /**
    * Soma das receitas e das despesas do período, pela data de cada linha, uma linha por tipo
-   * presente. Transferências ficam de fora.
+   * presente. Das transferências, só entram as recargas, que têm categoria e são despesa; o que se lança numa
+   * conta fora do patrimônio não conta (ADR 0043).
    */
   @Query("""
       select new api.financas.persistence.summary.SummaryProjections$KindTotal(movement.kind, sum(abs(entry.amount) - entry.refunded))
       from LedgerEntryEntity entry
       join entry.movement movement
       where movement.owner.id = :ownerId
-        and movement.kind in (api.financas.enums.MovementKind.ENTRADA, api.financas.enums.MovementKind.SAIDA)
+        and entry.account.wealthTreatment <> api.financas.enums.WealthTreatment.OUTSIDE
+        and (movement.kind in (api.financas.enums.MovementKind.ENTRADA, api.financas.enums.MovementKind.SAIDA)
+          or (movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA and movement.category is not null))
         and entry.occurredAt >= :fromAt
         and entry.occurredAt < :toExclusive
       group by movement.kind
@@ -42,7 +45,7 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
       @Param("toExclusive") LocalDateTime toExclusive
   );
 
-  /** Soma por categoria das receitas ou despesas do período, pela data de cada linha, da maior para a menor. */
+  /** Soma por categoria das receitas ou despesas do período, pela data de cada linha, da maior para a menor. As recargas contam nas despesas (ADR 0043). */
   @Query("""
       select new api.financas.persistence.summary.SummaryProjections$CategoryTotal(
           category.id, category.label, sum(abs(entry.amount) - entry.refunded))
@@ -50,7 +53,9 @@ public interface MovementRepository extends JpaRepository<MovementEntity, UUID>,
       join entry.movement movement
       join movement.category category
       where movement.owner.id = :ownerId
-        and movement.kind = :kind
+        and entry.account.wealthTreatment <> api.financas.enums.WealthTreatment.OUTSIDE
+        and (movement.kind = :kind
+          or (:kind = api.financas.enums.MovementKind.SAIDA and movement.kind = api.financas.enums.MovementKind.TRANSFERENCIA))
         and entry.occurredAt >= :fromAt
         and entry.occurredAt < :toExclusive
       group by category.id, category.label

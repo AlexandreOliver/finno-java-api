@@ -5,7 +5,7 @@ export type MovementType = 'ENTRADA' | 'SAIDA' | 'TRANSFERENCIA' | 'REEMBOLSO';
 
 /**
  * Item de `GET /api/v1/movements` (ADR 0021). Receitas e despesas preenchem `account*` e
- * `category*`; transferências preenchem `sourceAccount*` e `targetAccount*`;
+ * `category*`; transferências preenchem `sourceAccount*` e `targetAccount*`, e as recargas também a categoria (ADR 0043);
  * reembolsos (ADR 0042), só `account*`, a conta em que o dinheiro entrou. Os campos do outro
  * tipo vêm `null`.
  */
@@ -54,8 +54,16 @@ export function refundableCents(movement: Movement): number {
     : 0;
 }
 
-/** "Empréstimo" ou "Devolução" numa transferência com a conta de empréstimos; "Transferência" nas outras (ADR 0041). */
+/** Uma transferência para uma conta fora do patrimônio: só ela tem categoria, e conta como despesa (ADR 0043). */
+export function isTopUp(movement: Movement): boolean {
+  return movement.type === 'TRANSFERENCIA' && movement.categoryId !== null;
+}
+
+/** "Recarga" para uma conta fora do patrimônio; "Empréstimo" ou "Devolução" numa transferência com a conta de empréstimos; "Transferência" nas outras (ADR 0041). */
 export function transferKind(movement: Movement): string {
+  if (isTopUp(movement)) {
+    return 'Recarga';
+  }
   if (movement.targetAccountType === 'RECEIVABLE') {
     return 'Empréstimo';
   }

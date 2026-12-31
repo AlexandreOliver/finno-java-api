@@ -80,9 +80,9 @@ class RefundIntegrationTest {
   void seed() {
     owner = user();
     bank = accountService.create(owner, new CreateAccountRequest(
-        "Conta", AccountType.BANK, "Banco", 100_000, thisMonth.minusMonths(6).atDay(1), null, null, null, null));
+        "Conta", AccountType.BANK, "Banco", 100_000, thisMonth.minusMonths(6).atDay(1), null, null, null, null, null));
     card = accountService.create(owner, new CreateAccountRequest(
-        "Cartão", AccountType.CREDIT_CARD, "Banco", 0, thisMonth.minusMonths(6).atDay(1), 6, 13, null, null));
+        "Cartão", AccountType.CREDIT_CARD, "Banco", 0, thisMonth.minusMonths(6).atDay(1), 6, 13, null, null, null));
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
   }
 

@@ -254,6 +254,7 @@ public class PlannedItemService {
     AccountEntity account = accountRepository.findOwnedByIdForUpdate(request.accountId(), owner.getId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Local não encontrado."));
     LoanService.requireNotReceivable(account);
+    AccountService.requireInNetWorth(account);
     CategoryEntity category = categoryRepository.findVisibleById(request.categoryId(), owner.getId())
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada."));
     if (category.getAppliesTo() != request.type()) {

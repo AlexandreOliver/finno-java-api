@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Tag, Trash2 } from 'lucide-react';
 import { formatBRL } from '../../../shared/lib/format';
-import { netAmountCents, type Movement, type MovementPage } from '../../movements/model/movement';
+import { isTopUp, netAmountCents, type Movement, type MovementPage } from '../../movements/model/movement';
 
 export type Totals = Pick<MovementPage, 'revenueCents' | 'expenseCents' | 'transfersCents' | 'refundsCents'>;
 
@@ -9,6 +9,8 @@ type MovementTotalsProps = {
   totals: Totals;
   /** Itens marcados na lista; com algum, os números passam a ser o subtotal deles. */
   selected: Movement[];
+  /** Contas fora do patrimônio: o que se lança nelas não entra no subtotal (ADR 0043). */
+  outsideAccountIds?: ReadonlySet<string>;
   confirming: boolean;
   /** Quantos lançamentos já foram processados na exclusão em curso; `null` fora dela. */
   deletedSoFar: number | null;
@@ -25,9 +27,12 @@ function signedTotal(cents: number): string {
   return cents === 0 ? formatBRL(0) : formatBRL(cents, { signed: true });
 }
 
-/** Soma por tipo, sem o reembolsado das despesas (ADR 0042); uma parcela entra com o valor dela, não com o da compra. */
-export function sumMovements(movements: Movement[]): Totals {
-  const sum = (type: Movement['type']) => movements.reduce((total, item) => (item.type === type ? total + netAmountCents(item) : total), 0);
+/** Soma por tipo, sem o reembolsado das despesas (ADR 0042); uma parcela entra com o valor dela, não com o da compra. A recarga soma nas despesas, e os
+ * lançamentos das contas fora do patrimônio não somam, como na API (ADR 0043). */
+export function sumMovements(movements: Movement[], outsideAccountIds: ReadonlySet<string> = new Set()): Totals {
+  const counted = movements.filter(item => item.accountId === null || !outsideAccountIds.has(item.accountId) || item.type === 'REEMBOLSO');
+  const sum = (type: Movement['type']) => counted.reduce(
+    (total, item) => ((isTopUp(item) ? 'SAIDA' : item.type) === type ? total + netAmountCents(item) : total), 0);
   return { revenueCents: sum('ENTRADA'), expenseCents: sum('SAIDA'), transfersCents: sum('TRANSFERENCIA'), refundsCents: sum('REEMBOLSO') };
 }
 
@@ -37,10 +42,10 @@ export function sumMovements(movements: Movement[]): Totals {
  * existe sempre, para a lista não se mexer quando a primeira caixa é marcada.
  */
 export default function MovementTotals({
-  totals, selected, confirming, deletedSoFar, onClear, onChangeCategory, onAskDelete, onCancelDelete, onConfirmDelete,
+  totals, selected, outsideAccountIds, confirming, deletedSoFar, onClear, onChangeCategory, onAskDelete, onCancelDelete, onConfirmDelete,
 }: MovementTotalsProps) {
   const hasSelection = selected.length > 0;
-  const shown = hasSelection ? sumMovements(selected) : totals;
+  const shown = hasSelection ? sumMovements(selected, outsideAccountIds) : totals;
   // Parcelas da mesma compra são um lançamento só na exclusão.
   const deleteCount = new Set(selected.map(item => item.id)).size;
   const hasInstallments = selected.some(item => item.installment);

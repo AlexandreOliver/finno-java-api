@@ -81,8 +81,8 @@ class ReserveIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = thisMonth.minusMonths(6).atDay(1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null, null));
-    cdb = accountService.create(owner, new CreateAccountRequest("CDB liquidez diária", AccountType.INVESTMENT, "Banco", 0, openedOn, null, null, true, null));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null, null, null));
+    cdb = accountService.create(owner, new CreateAccountRequest("CDB liquidez diária", AccountType.INVESTMENT, "Banco", 0, openedOn, null, null, true, null, null));
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
     CategoryEntity custom = new CategoryEntity();
@@ -99,10 +99,10 @@ class ReserveIntegrationTest {
       record(TransactionType.SAIDA, food, 100_000, bank, day);
     }
     transferService.create(owner, new SaveTransferRequest(
-        bank.id(), cdb.id(), 100_000, thisMonth.minusMonths(1).atDay(15).atTime(12, 0), TIME_ZONE, "Reserva"));
+        bank.id(), cdb.id(), 100_000, thisMonth.minusMonths(1).atDay(15).atTime(12, 0), TIME_ZONE, "Reserva", null));
     // Neste mês: salário de 500.000, 150.000 guardados e um rendimento de 2.000 no CDB.
     record(TransactionType.ENTRADA, salary, 500_000, bank, now());
-    transferService.create(owner, new SaveTransferRequest(bank.id(), cdb.id(), 150_000, now(), TIME_ZONE, "Reserva"));
+    transferService.create(owner, new SaveTransferRequest(bank.id(), cdb.id(), 150_000, now(), TIME_ZONE, "Reserva", null));
     record(TransactionType.ENTRADA, yields, 2_000, cdb, now());
   }
 
@@ -111,14 +111,14 @@ class ReserveIntegrationTest {
     assertTrue(cdb.emergencyReserve());
     assertEquals(AccountType.INVESTMENT, cdb.type());
     ResponseStatusException card = assertThrows(ResponseStatusException.class, () -> accountService.create(owner,
-        new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, thisMonth.atDay(1), 6, 13, true, null)));
+        new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, thisMonth.atDay(1), 6, 13, true, null, null)));
     assertEquals(HttpStatus.BAD_REQUEST, card.getStatusCode());
     // Editar sem informar a marca mantém como está; falso tira da reserva.
     AccountResponse kept = accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, null, null));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, null, null, null));
     assertTrue(kept.emergencyReserve());
     AccountResponse removed = accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null, null));
     assertFalse(removed.emergencyReserve());
   }
 
@@ -189,7 +189,7 @@ class ReserveIntegrationTest {
   @Test
   void withoutReserveAccountsTheReserveIsTheWholeBalance() {
     accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null, null));
     StatisticsResponse statistics = analysisService.statistics(owner, null, TIME_ZONE);
     assertFalse(statistics.usesReserveAccounts());
     // 1.200.000 + 500.000 + 2.000 de receitas, menos 300.000 de gastos.
@@ -206,19 +206,19 @@ class ReserveIntegrationTest {
   void onlyInvestmentsOutsideTheReserveChooseIfTheyAreAvailable() {
     LocalDate opened = thisMonth.minusMonths(6).atDay(1);
     AccountResponse liquid = accountService.create(owner,
-        new CreateAccountRequest("Caixinha", AccountType.INVESTMENT, null, 0, opened, null, null, null, true));
+        new CreateAccountRequest("Caixinha", AccountType.INVESTMENT, null, 0, opened, null, null, null, true, null));
     assertTrue(liquid.countsAsAvailable());
     assertFalse(accountService.create(owner,
-        new CreateAccountRequest("Tesouro", AccountType.INVESTMENT, null, 0, opened, null, null, null, null)).countsAsAvailable());
+        new CreateAccountRequest("Tesouro", AccountType.INVESTMENT, null, 0, opened, null, null, null, null, null)).countsAsAvailable());
     assertThrows(ResponseStatusException.class, () -> accountService.create(owner,
-        new CreateAccountRequest("Outra", AccountType.BANK, null, 0, opened, null, null, null, true)));
+        new CreateAccountRequest("Outra", AccountType.BANK, null, 0, opened, null, null, null, true, null)));
     assertThrows(ResponseStatusException.class, () -> accountService.create(owner,
-        new CreateAccountRequest("Outra", AccountType.INVESTMENT, null, 0, opened, null, null, true, true)));
+        new CreateAccountRequest("Outra", AccountType.INVESTMENT, null, 0, opened, null, null, true, true, null)));
     // Nulo mantém como está; virar reserva desliga a opção.
     assertTrue(accountService.update(owner, liquid.id(),
-        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, null, null)).countsAsAvailable());
+        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, null, null, null)).countsAsAvailable());
     AccountResponse reserve = accountService.update(owner, liquid.id(),
-        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, true, null));
+        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, true, null, null));
     assertTrue(reserve.emergencyReserve());
     assertFalse(reserve.countsAsAvailable());
   }
@@ -226,8 +226,8 @@ class ReserveIntegrationTest {
   @Test
   void investingCountsForTheSavingsGoalOnlyAfterTheReserveIsComplete() {
     AccountResponse treasury = accountService.create(owner, new CreateAccountRequest("Tesouro", AccountType.INVESTMENT,
-        null, 0, thisMonth.minusMonths(6).atDay(1), null, null, null, null));
-    transferService.create(owner, new SaveTransferRequest(bank.id(), treasury.id(), 40_000, now(), TIME_ZONE, "Investir"));
+        null, 0, thisMonth.minusMonths(6).atDay(1), null, null, null, null, null));
+    transferService.create(owner, new SaveTransferRequest(bank.id(), treasury.id(), 40_000, now(), TIME_ZONE, "Investir", null));
     record(TransactionType.ENTRADA, yields, 9_000, treasury, now());
     GoalResponse savings = goalService.create(owner,
         new SaveGoalRequest(GoalKind.SAVINGS, null, GoalPeriod.MONTHLY, null, 40, null, thisMonth, null));

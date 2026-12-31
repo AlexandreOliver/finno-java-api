@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { parseAmountToCents, todayISO } from '../../../shared/lib/format';
 import { accountTypeLabel, type Account, type AccountType, type CreateAccountInput, type UpdateAccountInput } from '../../finance/model';
+import { treatmentOf, type WealthTreatment } from '../model/account';
 
 type AccountFormProps = {
   /** Conta em edição; sem ela, o formulário cria uma nova. */
@@ -15,6 +16,16 @@ type AccountFormProps = {
 };
 
 type Errors = Partial<Record<'label' | 'openingBalance' | 'openedOn' | 'cardDays', string>>;
+
+const treatments: { value: WealthTreatment; label: string; hint: string }[] = [
+  { value: 'AVAILABLE', label: 'Disponível', hint: 'Dinheiro que você pode gastar. Conta no saldo disponível e no patrimônio.' },
+  { value: 'NET_WORTH_ONLY', label: 'Só patrimônio', hint: 'Continua sendo seu, mas não é para gastar no dia a dia, como uma reserva ou um investimento.' },
+  {
+    value: 'OUTSIDE',
+    label: 'Fora do patrimônio',
+    hint: 'Dinheiro que não volta, como o de um cartão de transporte. Transferir para cá conta como despesa, e o que você gastar aqui só baixa o saldo desta conta. Depois do primeiro lançamento, esta opção não muda mais.',
+  },
+];
 
 const types: AccountType[] = ['BANK', 'INVESTMENT', 'CASH', 'CREDIT_CARD'];
 /** Limites da API: saldos são inteiros de 32 bits, em centavos. */
@@ -63,9 +74,10 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
   const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : '');
   const [openedOn, setOpenedOn] = useState(editing?.openedOn ?? today);
   const [emergencyReserve, setEmergencyReserve] = useState(editing?.emergencyReserve ?? false);
-  const [countsAsAvailable, setCountsAsAvailable] = useState(editing?.countsAsAvailable ?? false);
-  /** A reserva nunca é disponível, e as outras contas sempre são (ADR 0037). */
-  const canBeAvailable = type === 'INVESTMENT' && !emergencyReserve;
+  /** Sem uma escolha, vale o comum do tipo: só o investimento fica fora do disponível (ADR 0043). */
+  const [chosenTreatment, setChosenTreatment] = useState<WealthTreatment | null>(editing ? treatmentOf(editing) : null);
+  const treatment: WealthTreatment = isCard ? 'AVAILABLE' : chosenTreatment ?? (type === 'INVESTMENT' ? 'NET_WORTH_ONLY' : 'AVAILABLE');
+  const isReserve = treatment === 'NET_WORTH_ONLY' && emergencyReserve;
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -106,8 +118,9 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
       openedOn,
       closingDay: isCard ? closing : null,
       dueDay: isCard ? due : null,
-      emergencyReserve: !isCard && emergencyReserve,
-      countsAsAvailable: canBeAvailable && countsAsAvailable,
+      emergencyReserve: isReserve,
+      countsAsAvailable: type === 'INVESTMENT' && treatment === 'AVAILABLE',
+      wealthTreatment: treatment,
     };
     setSubmitting(true);
     const error = editing ? await onUpdate(editing.id, fields) : await onCreate({ ...fields, type });
@@ -252,6 +265,31 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
         </p>
 
         {!isCard && (
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1 text-xs text-finno-muted">Como este dinheiro conta</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-finno-line bg-finno-field p-1">
+              {treatments.map(option => (
+                <label
+                  className={`grid min-h-10 cursor-pointer place-items-center rounded-md px-1 text-center text-[12px] leading-tight has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-finno-green min-[400px]:text-[13px] ${treatment === option.value ? 'bg-finno-raised font-semibold text-finno-ink' : 'text-finno-muted hover:text-finno-ink'}`}
+                  key={option.value}
+                >
+                  <input
+                    checked={treatment === option.value}
+                    className="sr-only"
+                    name="wealthTreatment"
+                    onChange={() => setChosenTreatment(option.value)}
+                    type="radio"
+                    value={option.value}
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+            <p className="text-[11px] text-finno-muted">{treatments.find(option => option.value === treatment)?.hint}</p>
+          </fieldset>
+        )}
+
+        {treatment === 'NET_WORTH_ONLY' && (
           <div className="flex flex-col gap-1 rounded-lg border border-finno-line bg-finno-field px-3 py-2.5">
             <label className="flex items-center gap-2.5 text-[13px] text-finno-ink">
               <input
@@ -264,28 +302,9 @@ export default function AccountForm({ editing, onCreate, onUpdate, onCancel, tod
               É reserva de emergência
             </label>
             <p className="text-[11px] text-finno-muted">
-              Fica fora do saldo disponível. O saldo desta conta conta na meta de reserva, e as transferências para ela, na meta de poupança.
+              O saldo desta conta conta na meta de reserva, e as transferências para ela, na meta de poupança.
               Prefira algo com resgate rápido, como um CDB com liquidez diária. Lance os rendimentos como
               receita nesta conta.
-            </p>
-          </div>
-        )}
-
-        {canBeAvailable && (
-          <div className="flex flex-col gap-1 rounded-lg border border-finno-line bg-finno-field px-3 py-2.5">
-            <label className="flex items-center gap-2.5 text-[13px] text-finno-ink">
-              <input
-                checked={countsAsAvailable}
-                className="size-4 accent-[var(--color-finno-green)]"
-                name="countsAsAvailable"
-                onChange={event => setCountsAsAvailable(event.target.checked)}
-                type="checkbox"
-              />
-              Conta como saldo disponível
-            </label>
-            <p className="text-[11px] text-finno-muted">
-              Marque só se você consegue resgatar o dinheiro a qualquer momento e pretende usá-lo no dia a dia.
-              Desmarcada, a conta aparece em Investido.
             </p>
           </div>
         )}

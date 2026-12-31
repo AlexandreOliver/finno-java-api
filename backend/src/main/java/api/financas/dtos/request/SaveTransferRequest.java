@@ -17,5 +17,7 @@ public record SaveTransferRequest(
     @NotNull LocalDateTime executedAt,
     /** Fuso IANA de quem registra, como "America/Sao_Paulo". */
     @NotBlank @Size(max = 64) String timeZone,
-    @Size(max = 200) String description
+    @Size(max = 200) String description,
+    /** Categoria de despesa; obrigatória quando o destino está fora do patrimônio e proibida nos outros (ADR 0043). */
+    UUID categoryId
 ) { }

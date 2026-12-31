@@ -76,8 +76,8 @@ class DailyBudgetIntegrationTest {
     owner.setUpdatedAt(Instant.now());
     owner = userRepository.save(owner);
     LocalDate openedOn = last.minusMonths(3).atDay(1);
-    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null, null));
-    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null, null));
+    bank = accountService.create(owner, new CreateAccountRequest("Conta", AccountType.BANK, "Banco", 0, openedOn, null, null, null, null, null));
+    card = accountService.create(owner, new CreateAccountRequest("Cartão", AccountType.CREDIT_CARD, "Banco", 0, openedOn, 6, 13, null, null, null));
     salary = categoryRepository.findSystemByLabel("Salário").orElseThrow();
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
   }
@@ -128,7 +128,7 @@ class DailyBudgetIntegrationTest {
     goalService.create(owner, new SaveGoalRequest(GoalKind.SAVINGS, null, GoalPeriod.MONTHLY, null, 30, null, last, null));
     DailyBudgetResponse before = budget(last);
     AccountResponse reserve = accountService.create(owner, new CreateAccountRequest("CDB", AccountType.INVESTMENT, null,
-        100_000, last.minusMonths(3).atDay(1), null, null, true, null));
+        100_000, last.minusMonths(3).atDay(1), null, null, true, null, null));
     record("Rendimento", TransactionType.ENTRADA, salary, 7_000, reserve, last.atDay(2), null);
     record("Conserto do carro", TransactionType.SAIDA, food, 50_000, reserve, last.atDay(3), null);
 

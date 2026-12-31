@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * Um item da lista unificada (ADR 0021). Receitas e despesas preenchem a conta e a categoria;
- * transferências preenchem a origem e o destino; reembolsos, só a conta. Os campos do outro tipo vêm {@code null}.
+ * transferências preenchem a origem e o destino, e as recargas também a categoria (ADR 0043); reembolsos, só a conta. Os campos do outro tipo vêm {@code null}.
  *
  * @param amountCents valor nominal, positivo; o sentido vem de {@code type} e das contas. Numa compra
  *                    parcelada, o valor desta parcela (ADR 0025)

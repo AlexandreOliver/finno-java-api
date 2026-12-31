@@ -2,6 +2,7 @@
  * Tipos que as telas usam. Contas, movimentações e transferências seguem o contrato da
  * API (ADRs 0008 a 0015). A cor das categorias é do frontend: a API não a guarda.
  */
+import type { WealthTreatment } from '../accounts/model/account';
 import type { ApiCategory } from '../categories/model/category';
 
 export type { CreateCategoryInput } from '../categories/model/category';
@@ -24,6 +25,7 @@ type AccountNaming = {
   institutionName: string | null;
   emergencyReserve?: boolean;
   countsAsAvailable?: boolean;
+  wealthTreatment?: WealthTreatment;
 };
 
 /** Compara nomes sem diferenciar maiúsculas, acentos e espaços repetidos. */
@@ -41,9 +43,11 @@ export function distinctInstitution(account: AccountNaming): string | null {
   return institution && !sameName(institution, account.label) ? institution : null;
 }
 
-/** Linha de apoio sob o nome da conta: o tipo, a instituição (se não repetir o nome) e se é reserva ou investimento disponível. */
+/** Linha de apoio sob o nome da conta: o tipo, a instituição (se não repetir o nome) e o tratamento, quando não é o comum do tipo. */
 export function accountDetail(account: AccountNaming): string {
-  const part = account.emergencyReserve ? 'Reserva de emergência' : account.countsAsAvailable ? 'Disponível' : null;
+  const part = account.emergencyReserve ? 'Reserva de emergência' : account.countsAsAvailable ? 'Disponível'
+    : account.wealthTreatment === 'OUTSIDE' ? 'Fora do patrimônio'
+    : account.wealthTreatment === 'NET_WORTH_ONLY' && (account.type === 'BANK' || account.type === 'CASH') ? 'Só patrimônio' : null;
   return [accountTypeLabel[account.type], distinctInstitution(account), part]
     .filter(Boolean)
     .join(' · ');
