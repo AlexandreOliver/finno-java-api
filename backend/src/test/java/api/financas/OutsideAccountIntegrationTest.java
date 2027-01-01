@@ -16,7 +16,9 @@ import api.financas.dtos.response.MonthlySummaryResponse;
 import api.financas.dtos.response.MovementPageResponse;
 import api.financas.dtos.response.MovementResponse;
 import api.financas.dtos.response.ProjectionResponse;
+import api.financas.dtos.response.TransactionResponse;
 import api.financas.dtos.response.TransferResponse;
+import api.financas.entity.AccountEntity;
 import api.financas.entity.CategoryEntity;
 import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
@@ -27,6 +29,7 @@ import api.financas.enums.MovementKind;
 import api.financas.enums.PlannedFrequency;
 import api.financas.enums.TransactionType;
 import api.financas.enums.WealthTreatment;
+import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.UserRepository;
 import api.financas.services.AccountService;
@@ -71,6 +74,7 @@ class OutsideAccountIntegrationTest {
   private static final ZoneId ZONE = ZoneId.of(TIME_ZONE);
 
   @Autowired private UserRepository userRepository;
+  @Autowired private AccountRepository accountRepository;
   @Autowired private CategoryRepository categoryRepository;
   @Autowired private AccountService accountService;
   @Autowired private TransactionService transactionService;
@@ -109,14 +113,14 @@ class OutsideAccountIntegrationTest {
     food = categoryRepository.findSystemByLabel("Alimentação").orElseThrow();
   }
 
-  /** Salário de 300.000, comida de 20.000, recarga de 10.000 e duas passagens de 238, além de um crédito no cartão. */
+  /** Salário de 300.000, comida de 20.000, recarga de 10.000 e duas passagens de 238, além de uma receita antiga no cartão. */
   private TransferResponse useTheCard() {
     record(TransactionType.ENTRADA, salary, 300_000, bank);
     record(TransactionType.SAIDA, food, 20_000, bank);
     TransferResponse topUp = topUp(10_000, null);
     record(TransactionType.SAIDA, transport, 238, transit);
     record(TransactionType.SAIDA, transport, 238, transit);
-    record(TransactionType.ENTRADA, salary, 500, transit);
+    oldRevenue(500);
     return topUp;
   }
 
@@ -255,6 +259,47 @@ class OutsideAccountIntegrationTest {
     return accountService.create(owner, new CreateAccountRequest(label, type, null, 0, openedOn, null, null, reserve, null, treatment));
   }
 
+  @Test
+  void revenueIsRefusedButAnOldOneCanBeMovedOrDeleted() {
+    assertStatus(HttpStatus.BAD_REQUEST, () -> transactionService.create(owner, request(TransactionType.ENTRADA, salary, 500, transit)));
+    TransactionResponse fare = transactionService.create(owner, request(TransactionType.SAIDA, transport, 238, transit));
+    assertStatus(HttpStatus.BAD_REQUEST,
+        () -> transactionService.update(owner, fare.id(), request(TransactionType.ENTRADA, salary, 238, transit)));
+    TransactionResponse pay = transactionService.create(owner, request(TransactionType.ENTRADA, salary, 1_000, bank));
+    assertStatus(HttpStatus.BAD_REQUEST,
+        () -> transactionService.update(owner, pay.id(), request(TransactionType.ENTRADA, salary, 1_000, transit)));
+    assertEquals(-238, balanceOf(transit));
+
+    TransactionResponse moved = oldRevenue(500);
+    TransactionResponse deleted = oldRevenue(700);
+    assertEquals(962, balanceOf(transit));
+    transactionService.update(owner, moved.id(), request(TransactionType.ENTRADA, salary, 500, bank));
+    transactionService.delete(owner, deleted.id());
+    assertEquals(-238, balanceOf(transit));
+    assertEquals(1_500, balanceOf(bank));
+  }
+
+  @Test
+  void aNetWorthPotStillTakesRevenue() {
+    AccountResponse trip = create("Viagem", AccountType.POT, null, WealthTreatment.NET_WORTH_ONLY);
+    record(TransactionType.ENTRADA, salary, 500, trip);
+    assertEquals(500, balanceOf(trip));
+  }
+
+  /** Uma receita de antes da recusa: a conta só fica fora do patrimônio depois dela. */
+  private TransactionResponse oldRevenue(int amount) {
+    AccountEntity account = accountRepository.findById(transit.id()).orElseThrow();
+    account.setWealthTreatment(WealthTreatment.AVAILABLE);
+    TransactionResponse revenue = transactionService.create(owner, request(TransactionType.ENTRADA, salary, amount, transit));
+    account.setWealthTreatment(WealthTreatment.OUTSIDE);
+    accountRepository.saveAndFlush(account);
+    return revenue;
+  }
+
+  private static SaveTransactionRequest request(TransactionType type, CategoryEntity category, int amount, AccountResponse account) {
+    return new SaveTransactionRequest("Lançamento", type, amount, now(), TIME_ZONE, account.id(), category.getId(), null);
+  }
+
   /** O cartão de transporte já usado vira caixinha sem mudar nenhum número (ADR 0044). */
   @Test
   void aUsedAccountBecomesAPotKeepingItsEntriesAndTreatment() {
@@ -310,8 +355,7 @@ class OutsideAccountIntegrationTest {
   }
 
   private void record(TransactionType type, CategoryEntity category, int amount, AccountResponse account) {
-    transactionService.create(owner, new SaveTransactionRequest(
-        "Lançamento", type, amount, now(), TIME_ZONE, account.id(), category.getId(), null));
+    transactionService.create(owner, request(type, category, amount, account));
   }
 
   private MovementPageResponse search(MovementKind kind, UUID accountId, UUID categoryId) {

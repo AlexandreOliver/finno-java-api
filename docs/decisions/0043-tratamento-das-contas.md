@@ -33,7 +33,11 @@ Um tipo de conta só para o transporte resolveria este caso e mais nenhum. O usu
 
 ### O que se lança na conta
 
-Receitas e despesas numa conta fora do patrimônio só mudam o saldo dela. Aparecem na lista e no dia do calendário, mas não somam em nenhum total. Empréstimos, reembolsos, planejados e o simulador recusam a conta.
+Despesas numa conta fora do patrimônio, como as passagens, só mudam o saldo dela. Aparecem na lista e no dia do calendário, mas não somam em nenhum total.
+
+Receitas são recusadas (`400`), ao lançar e ao editar: o dinheiro só entra pela recarga ou pelo saldo inicial. As que foram lançadas antes dessa regra continuam sem somar e podem ser excluídas, movidas para outra conta ou viradas em despesa. Uma recarga paga por outra pessoa ou pela empresa ainda não tem registro próprio.
+
+Empréstimos, reembolsos, planejados e o simulador recusam a conta.
 
 ### Mudar depois
 
