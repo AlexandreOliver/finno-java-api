@@ -10,6 +10,7 @@ import api.financas.entity.UserEntity;
 import api.financas.enums.AccountType;
 import api.financas.enums.MovementKind;
 import api.financas.enums.TransactionType;
+import api.financas.enums.WealthTreatment;
 import api.financas.persistence.AccountRepository;
 import api.financas.persistence.CategoryRepository;
 import api.financas.persistence.MovementRepository;
@@ -49,6 +50,7 @@ public class TransactionService {
 
     AccountEntity account = accounts.get(request.accountId());
     LoanService.requireNotReceivable(account);
+    requireRevenueAllowed(request.type(), account);
     int installments = Installments.countOf(request.installments(), request.type(), account, request.amountCents());
 
     MovementEntity movement = new MovementEntity();
@@ -74,6 +76,7 @@ public class TransactionService {
     }
     AccountEntity account = accounts.get(request.accountId());
     LoanService.requireNotReceivable(account);
+    requireRevenueAllowed(request.type(), account);
     List<MovementEntity> refunds = movementRepository.findAllByRefundOf_IdOrderByOccurredAt(transactionId);
     int refunded = movement.refundedAmount();
     boolean refundable = request.type() == TransactionType.SAIDA && account.getType() == AccountType.CREDIT_CARD;
@@ -130,6 +133,17 @@ public class TransactionService {
     LedgerPosting.reverse(movement, accounts);
     accountRepository.saveAll(accounts.values());
     movementRepository.delete(movement);
+  }
+
+  /**
+   * Fora do patrimônio, o dinheiro só entra pela recarga, que sai de outra conta (ADR 0043). As receitas lançadas
+   * antes desta regra continuam e podem ser excluídas, movidas para outra conta ou viradas em despesa.
+   */
+  private static void requireRevenueAllowed(TransactionType type, AccountEntity account) {
+    if (type == TransactionType.ENTRADA && account.getWealthTreatment() == WealthTreatment.OUTSIDE) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Numa conta fora do patrimônio, o dinheiro só entra por transferência.");
+    }
   }
 
   /** Uma compra com reembolsos continua no cartão, vale pelo menos o reembolsado e é anterior a eles (ADR 0042). */

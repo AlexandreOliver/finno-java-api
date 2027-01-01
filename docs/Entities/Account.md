@@ -56,7 +56,7 @@ Representa um local onde a pessoa mantém dinheiro, em espécie ou num banco, ou
 ### Fora do patrimônio
 
 - Uma conta `OUTSIDE`, como um cartão de transporte, não entra no disponível nem no patrimônio ([ADR 0043](../decisions/0043-tratamento-das-contas.md)). Transferir para ela é uma recarga: exige uma categoria de despesa e conta como despesa.
-- As receitas e despesas lançadas nela só mudam o saldo dela e não somam em nenhum total. Ela não é origem de transferências nem entra em empréstimos, reembolsos, planejados ou no simulador (`400`).
+- As despesas lançadas nela só mudam o saldo dela e não somam em nenhum total. Receitas são recusadas (`400`): o dinheiro só entra por transferência ou pelo saldo inicial. Ela não é origem de transferências nem entra em empréstimos, reembolsos, planejados ou no simulador (`400`).
 - Com lançamentos ou planejados, a conta não entra nem sai de `OUTSIDE` (`409`).
 
 ### Empréstimos

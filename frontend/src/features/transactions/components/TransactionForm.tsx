@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { browserTimeZone, nowLocalDateTime } from '../../../shared/lib/dateTime';
 import { formatBRL, parseAmountToCents } from '../../../shared/lib/format';
 import { MAX_INSTALLMENTS, splitInstallments } from '../../../shared/lib/installments';
-import { isOutsideNetWorth, moneyAccounts } from '../../accounts/model/account';
+import { isOutsideNetWorth, moneyAccounts, netWorthAccounts } from '../../accounts/model/account';
 import type { Account, Category, SaveTransactionInput, Transaction, TransactionType } from '../../finance/model';
 
 type TransactionFormProps = {
@@ -49,15 +49,20 @@ export default function TransactionForm({
 }: TransactionFormProps) {
   const firstCategory = (type: TransactionType) => categories.find(category => category.appliesTo === type)?.id ?? '';
   const start = editing ?? initial;
-  const accounts = moneyAccounts(allAccounts);
   const startType = start?.type ?? 'SAIDA';
+  // Fora do patrimônio, o dinheiro só entra por transferência (ADR 0043).
+  const accountsFor = (kind: TransactionType) => (kind === 'ENTRADA' ? netWorthAccounts(allAccounts) : moneyAccounts(allAccounts));
   const [type, setType] = useState<TransactionType>(startType);
   const [amount, setAmount] = useState(start?.amountCents ? centsToInput(start.amountCents) : '');
   const [description, setDescription] = useState(start?.description ?? '');
   const [categoryId, setCategoryId] = useState(start?.categoryId ?? firstCategory(startType));
-  const [accountId, setAccountId] = useState(start?.accountId ?? accounts[0]?.id ?? '');
+  const [chosenAccountId, setAccountId] = useState(start?.accountId ?? accountsFor(startType)[0]?.id ?? '');
   const [paidAt, setPaidAt] = useState(start?.paidAt ?? now);
   const [installments, setInstallments] = useState(start?.installments ?? 1);
+  const accounts = accountsFor(type);
+  // A conta que não aceita o tipo fica sem escolha, em vez de trocar por outra sem avisar.
+  const accountId = accounts.some(account => account.id === chosenAccountId) ? chosenAccountId : '';
+  const refusedAccount = accountId ? undefined : allAccounts.find(account => account.id === chosenAccountId && isOutsideNetWorth(account));
   // Parcelar só vale para despesa no cartão; em outra conta ou tipo, a compra é à vista.
   const canSplit = type === 'SAIDA' && accounts.find(account => account.id === accountId)?.type === 'CREDIT_CARD';
   const effectiveInstallments = canSplit ? installments : 1;
@@ -211,12 +216,16 @@ export default function TransactionForm({
         <label className="block text-xs text-finno-muted">
           Conta
           <select className="field mt-1" name="account" onChange={event => setAccountId(event.target.value)} value={accountId}>
+            {!accountId && <option disabled value="">Escolha uma conta</option>}
             {accounts.map(account => (
               <option key={account.id} value={account.id}>{account.label}</option>
             ))}
           </select>
           {accounts.some(account => account.id === accountId && isOutsideNetWorth(account)) && (
             <span className="mt-1 block text-[11px]">Só muda o saldo desta conta: a recarga já contou como despesa.</span>
+          )}
+          {refusedAccount && (
+            <span className="mt-1 block text-[11px]">Em {refusedAccount.label}, o dinheiro só entra por transferência.</span>
           )}
         </label>
 

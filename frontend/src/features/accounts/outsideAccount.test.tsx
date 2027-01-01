@@ -4,6 +4,7 @@ import type { Category } from '../finance/model';
 import MovementsTable from '../movements/components/MovementsTable';
 import type { Movement } from '../movements/model/movement';
 import { sumMovements } from '../transactions/components/MovementTotals';
+import TransactionForm from '../transactions/components/TransactionForm';
 import TransferForm from '../transfers/components/TransferForm';
 import AccountForm from './components/AccountForm';
 import BalanceSummary from './components/BalanceSummary';
@@ -68,6 +69,24 @@ describe('conta fora do patrimônio', () => {
     fireEvent.change(category, { target: { value: 'transport' } });
     fireEvent.click(screen.getByRole('button', { name: 'Transferir' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ targetAccountId: 'transit', categoryId: 'transport' })));
+  });
+
+  test('uma receita não pode ser lançada na conta, nem trocando o tipo de uma passagem', async () => {
+    const onSubmit = vi.fn(async () => '');
+    render(<TransactionForm accounts={[transit, bank]} categories={categories} initial={{ accountId: 'transit', amountCents: 238, description: 'Passagem' }}
+      now="2026-12-31T15:00" onCancel={vi.fn()} onSubmit={onSubmit} timeZone="America/Sao_Paulo" />);
+    const select = () => screen.getByRole('combobox', { name: /^Conta/ }) as HTMLSelectElement;
+    expect(select().value).toBe('transit');
+    fireEvent.click(screen.getByRole('button', { name: 'Receita' }));
+    expect(select().value).toBe('');
+    expect(within(select()).queryByText('Transporte')).toBeNull();
+    expect(screen.getByText(/só entra por transferência/)).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/escolha uma conta/i);
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.change(select(), { target: { value: 'bank' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'ENTRADA', accountId: 'bank' })));
   });
 
   test('o subtotal conta a recarga como despesa e ignora as passagens, como a API', () => {
