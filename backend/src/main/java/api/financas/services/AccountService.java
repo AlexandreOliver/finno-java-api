@@ -106,7 +106,8 @@ public class AccountService {
   }
 
   /**
-   * Substitui nome, instituição, saldo inicial e data de abertura (ADR 0015). O tipo não muda.
+   * Substitui nome, instituição, saldo inicial e data de abertura (ADR 0015). O tipo só muda para
+   * caixinha, mantendo os lançamentos (ADR 0044).
    * O saldo atual muda pela mesma diferença do saldo inicial, porque é o saldo inicial mais os
    * lançamentos, que não mudam aqui.
    */
@@ -116,18 +117,20 @@ public class AccountService {
     if (account.getType() == AccountType.RECEIVABLE) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A conta de empréstimos não pode ser editada.");
     }
+    AccountType type = request.type() == null ? account.getType() : request.type();
+    requireTypeChangeAllowed(account.getType(), type);
     String label = TextNormalizer.normalize(request.label());
     if (label.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o nome do local.");
     }
-    String institutionName = normalizeInstitutionName(account.getType(), request.institutionName());
+    String institutionName = normalizeInstitutionName(type, request.institutionName());
     requireValidOpeningDate(request.openedOn());
-    requireCardDays(account.getType(), request.closingDay(), request.dueDay());
+    requireCardDays(type, request.closingDay(), request.dueDay());
     boolean reserve = request.emergencyReserve() == null ? account.isEmergencyReserve() : request.emergencyReserve();
-    requireReserveAllowed(account.getType(), reserve);
-    requireAvailableAllowed(account.getType(), reserve, Boolean.TRUE.equals(request.countsAsAvailable()));
+    requireReserveAllowed(type, reserve);
+    requireAvailableAllowed(type, reserve, Boolean.TRUE.equals(request.countsAsAvailable()));
     WealthTreatment treatment = treatmentAfter(account, request, reserve);
-    requireTreatmentAllowed(account.getType(), reserve, treatment);
+    requireTreatmentAllowed(type, reserve, treatment);
     requireTreatmentChangeAllowed(account, treatment);
     if (accountRepository.existsWithLabelAndInstitutionExcept(
         owner.getId(), accountId, label, institutionName == null ? "" : institutionName)) {
@@ -143,6 +146,7 @@ public class AccountService {
     }
 
     account.setLabel(label);
+    account.setType(type);
     account.setInstitutionName(institutionName);
     account.setOpeningBalance(request.openingBalanceCents());
     account.setOpenedOn(request.openedOn());
@@ -247,10 +251,24 @@ public class AccountService {
         : account.getWealthTreatment();
   }
 
-  /** A dívida do cartão sempre desconta do disponível, e a reserva conta só no patrimônio (ADR 0043). */
+  /** Banco e espécie viram caixinha; nenhum outro tipo muda, nem a caixinha volta (ADR 0044). */
+  private static void requireTypeChangeAllowed(AccountType current, AccountType next) {
+    boolean becomesPot = next == AccountType.POT && (current == AccountType.BANK || current == AccountType.CASH);
+    if (next != current && !becomesPot) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Só uma conta de banco ou espécie muda de tipo, e só para caixinha.");
+    }
+  }
+
+  /**
+   * A dívida do cartão sempre desconta do disponível, a reserva conta só no patrimônio (ADR 0043), e a caixinha
+   * nunca é disponível (ADR 0044).
+   */
   private static void requireTreatmentAllowed(AccountType type, boolean reserve, WealthTreatment treatment) {
     if (type == AccountType.CREDIT_CARD && treatment != WealthTreatment.AVAILABLE) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O cartão de crédito sempre conta no saldo disponível.");
+    }
+    if (type == AccountType.POT && treatment == WealthTreatment.AVAILABLE) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escolha se a caixinha conta só no patrimônio ou fica fora dele.");
     }
     if (reserve && treatment != WealthTreatment.NET_WORTH_ONLY) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reserva de emergência conta só no patrimônio.");

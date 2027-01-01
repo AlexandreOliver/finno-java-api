@@ -1,5 +1,6 @@
 package api.financas.dtos.request;
 
+import api.financas.enums.AccountType;
 import api.financas.enums.WealthTreatment;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -9,8 +10,7 @@ import java.time.LocalDate;
 
 /**
  * Corpo de {@code PUT /api/v1/accounts/{id}}: substitui os campos editáveis (ADR 0015).
- * O tipo ({@code CASH}, {@code BANK}, {@code INVESTMENT} ou {@code CREDIT_CARD}) não muda; o saldo atual é recalculado
- * a partir do saldo inicial. Fechamento e vencimento só existem no cartão (ADR 0025).
+ * O saldo atual é recalculado a partir do saldo inicial. Fechamento e vencimento só existem no cartão (ADR 0025).
  *
  * @param openingBalanceCents novo saldo na data de abertura, em centavos; pode ser negativo
  * @param openedOn            nova data local de abertura; não pode ser futura
@@ -19,6 +19,7 @@ import java.time.LocalDate;
  *                            conta como reserva o desliga
  * @param wealthTreatment     disponível, só patrimônio ou fora dele (ADR 0043); nulo mantém como está e o que
  *                            {@code countsAsAvailable} pedir
+ * @param type                nulo mantém o tipo; só {@code CASH} e {@code BANK} mudam, e só para {@code POT} (ADR 0044)
  */
 public record UpdateAccountRequest(
     @NotBlank @Size(max = 100) String label,
@@ -29,5 +30,6 @@ public record UpdateAccountRequest(
     Integer dueDay,
     Boolean emergencyReserve,
     Boolean countsAsAvailable,
-    WealthTreatment wealthTreatment
+    WealthTreatment wealthTreatment,
+    AccountType type
 ) { }

@@ -255,9 +255,49 @@ class OutsideAccountIntegrationTest {
     return accountService.create(owner, new CreateAccountRequest(label, type, null, 0, openedOn, null, null, reserve, null, treatment));
   }
 
+  /** O cartão de transporte já usado vira caixinha sem mudar nenhum número (ADR 0044). */
+  @Test
+  void aUsedAccountBecomesAPotKeepingItsEntriesAndTreatment() {
+    useTheCard();
+    MonthlySummaryResponse before = summaryService.monthly(owner, month);
+    int balance = balanceOf(transit);
+
+    AccountResponse pot = become(transit, AccountType.POT, null);
+
+    assertEquals(AccountType.POT, pot.type());
+    assertEquals(WealthTreatment.OUTSIDE, pot.wealthTreatment());
+    assertEquals(balance, balanceOf(pot));
+    MonthlySummaryResponse after = summaryService.monthly(owner, month);
+    assertEquals(before.month(), after.month());
+    transit = pot;
+    topUp(1_000, null);
+    assertStatus(HttpStatus.CONFLICT, () -> change(pot, WealthTreatment.NET_WORTH_ONLY));
+    assertStatus(HttpStatus.BAD_REQUEST, () -> become(pot, AccountType.BANK, null));
+  }
+
+  @Test
+  void aPotIsNeverAvailableAndOnlyBankOrCashBecomeOne() {
+    assertStatus(HttpStatus.BAD_REQUEST, () -> create("Viagem", AccountType.POT, null, null));
+    assertStatus(HttpStatus.BAD_REQUEST, () -> create("Viagem", AccountType.POT, null, WealthTreatment.AVAILABLE));
+    assertEquals(WealthTreatment.NET_WORTH_ONLY, create("Viagem", AccountType.POT, null, WealthTreatment.NET_WORTH_ONLY).wealthTreatment());
+
+    assertStatus(HttpStatus.BAD_REQUEST, () -> become(bank, AccountType.POT, null));
+    assertEquals(AccountType.POT, become(bank, AccountType.POT, WealthTreatment.NET_WORTH_ONLY).type());
+    AccountResponse cash = create("Cofre", AccountType.CASH, null, null);
+    assertStatus(HttpStatus.BAD_REQUEST, () -> become(cash, AccountType.BANK, null));
+    assertEquals(AccountType.POT, become(cash, AccountType.POT, WealthTreatment.OUTSIDE).type());
+    AccountResponse invested = create("CDB", AccountType.INVESTMENT, null, null);
+    assertStatus(HttpStatus.BAD_REQUEST, () -> become(invested, AccountType.POT, null));
+  }
+
+  private AccountResponse become(AccountResponse account, AccountType type, WealthTreatment treatment) {
+    return accountService.update(owner, account.id(), new UpdateAccountRequest(
+        account.label(), null, 0, openedOn, null, null, null, null, treatment, type));
+  }
+
   private AccountResponse change(AccountResponse account, WealthTreatment treatment) {
     return accountService.update(owner, account.id(), new UpdateAccountRequest(
-        account.label(), null, 0, openedOn, null, null, null, null, treatment));
+        account.label(), null, 0, openedOn, null, null, null, null, treatment, null));
   }
 
   private TransferResponse topUp(int amount, String description) {

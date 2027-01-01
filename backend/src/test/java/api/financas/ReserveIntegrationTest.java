@@ -115,10 +115,10 @@ class ReserveIntegrationTest {
     assertEquals(HttpStatus.BAD_REQUEST, card.getStatusCode());
     // Editar sem informar a marca mantém como está; falso tira da reserva.
     AccountResponse kept = accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, null, null, null));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, null, null, null, null));
     assertTrue(kept.emergencyReserve());
     AccountResponse removed = accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null, null));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null, null, null));
     assertFalse(removed.emergencyReserve());
   }
 
@@ -189,7 +189,7 @@ class ReserveIntegrationTest {
   @Test
   void withoutReserveAccountsTheReserveIsTheWholeBalance() {
     accountService.update(owner, cdb.id(),
-        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null, null));
+        new UpdateAccountRequest("CDB", "Banco", 0, thisMonth.minusMonths(6).atDay(1), null, null, false, null, null, null));
     StatisticsResponse statistics = analysisService.statistics(owner, null, TIME_ZONE);
     assertFalse(statistics.usesReserveAccounts());
     // 1.200.000 + 500.000 + 2.000 de receitas, menos 300.000 de gastos.
@@ -216,9 +216,9 @@ class ReserveIntegrationTest {
         new CreateAccountRequest("Outra", AccountType.INVESTMENT, null, 0, opened, null, null, true, true, null)));
     // Nulo mantém como está; virar reserva desliga a opção.
     assertTrue(accountService.update(owner, liquid.id(),
-        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, null, null, null)).countsAsAvailable());
+        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, null, null, null, null)).countsAsAvailable());
     AccountResponse reserve = accountService.update(owner, liquid.id(),
-        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, true, null, null));
+        new UpdateAccountRequest("Caixinha", null, 0, opened, null, null, true, null, null, null));
     assertTrue(reserve.emergencyReserve());
     assertFalse(reserve.countsAsAvailable());
   }

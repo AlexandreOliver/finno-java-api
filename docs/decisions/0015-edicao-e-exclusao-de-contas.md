@@ -1,6 +1,6 @@
 # ADR 0015: Edição e exclusão de contas
 
-- Status: Adotada
+- Status: Adotada; a [ADR 0044](0044-caixinha.md) deixa banco e espécie virarem caixinha.
 
 ## Contexto
 

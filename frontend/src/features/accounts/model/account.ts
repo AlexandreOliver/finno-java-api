@@ -1,8 +1,8 @@
-/** Espécie, banco, investimento, cartão de crédito ou o que outras pessoas devem (ADRs 0009, 0025, 0030 e 0041). */
-export type AccountType = 'CASH' | 'BANK' | 'INVESTMENT' | 'CREDIT_CARD' | 'RECEIVABLE';
+/** Espécie, banco, investimento, cartão de crédito, o que outras pessoas devem ou caixinha (ADRs 0009, 0025, 0030, 0041 e 0044). */
+export type AccountType = 'CASH' | 'BANK' | 'INVESTMENT' | 'CREDIT_CARD' | 'RECEIVABLE' | 'POT';
 
 export function isAccountType(value: unknown): value is AccountType {
-  return value === 'CASH' || value === 'BANK' || value === 'INVESTMENT' || value === 'CREDIT_CARD' || value === 'RECEIVABLE';
+  return ['CASH', 'BANK', 'INVESTMENT', 'CREDIT_CARD', 'RECEIVABLE', 'POT'].includes(value as string);
 }
 
 /**
@@ -56,9 +56,11 @@ export interface CreateAccountInput {
   wealthTreatment: WealthTreatment;
 }
 
-/** Campos editáveis de uma conta (ADR 0015). O tipo não muda. */
+/** Campos editáveis de uma conta (ADR 0015). */
 export interface UpdateAccountInput {
   label: string;
+  /** Só muda de banco ou espécie para caixinha (ADR 0044). */
+  type: AccountType;
   institutionName: string | null;
   /** Novo saldo na data de abertura; o saldo atual muda pela mesma diferença. */
   openingBalanceCents: number;

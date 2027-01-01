@@ -1,6 +1,6 @@
 # ADR 0043: Disponível, só patrimônio ou fora do patrimônio
 
-- Status: Adotada
+- Status: Adotada; a [ADR 0044](0044-caixinha.md) acrescenta a caixinha, que nunca é disponível.
 - Substitui a marca `countsAsAvailable` da [ADR 0037](0037-saldo-disponivel-reserva-e-investido.md) e abre uma exceção na regra das transferências da [ADR 0007](0007-transferencias-entre-locais.md).
 
 ## Contexto

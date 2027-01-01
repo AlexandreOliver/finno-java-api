@@ -1085,7 +1085,7 @@ describe('accounts', () => {
 
     expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
     expect(requests('PUT', '/api/v1/accounts/acc-cash')[0].body).toEqual({
-      label: 'Carteira',
+      type: 'CASH', label: 'Carteira',
       institutionName: null,
       openingBalanceCents: 25000,
       openedOn: '2026-01-01',
